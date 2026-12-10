@@ -1,0 +1,42 @@
+{
+ "agent": 1200,
+ "family": "e3a",
+ "resources": {
+  "cpus": 2,
+  "memory": 4096,
+  "storage": 20480
+ },
+ "restores": [
+  [
+   10,
+   8
+  ],
+  [
+   12,
+   6
+  ]
+ ],
+ "rollback": {
+  "note": "the first tool after each restore is the timed cargo build alone (E4): its bash duration and CARGO_BUILD_SECONDS. cargo and rustc register without rustup by their installer manifests. Admitted: the rlib and rmeta rustc publishes from temporary directories, each hard-link group (deps/e3a-* with target/debug/e3a, the promoted libe3a rlib with its deps/ name) as a whole, the incremental session, dep-info and fingerprints, Cargo.lock, and cargo's home in the workspace (.agentsfs-state/home/.cargo) as a subtree; each build collects the previous session, a dead subtree route reclaimed without a whiteout",
+  "restores": [
+   {
+    "absent": "only paths under target/ (among them both names of each hard-link group and the incremental session), Cargo.lock and .agentsfs-state/home/.cargo",
+    "after": 10,
+    "base": "exact_except_sidecar",
+    "observe": "exact",
+    "opt": "exact_except_sidecar",
+    "persistent": "exact",
+    "to": 8
+   },
+   {
+    "absent": "only paths under target/ (among them both names of each hard-link group and the incremental session), Cargo.lock and .agentsfs-state/home/.cargo",
+    "after": 12,
+    "base": "exact_except_sidecar",
+    "observe": "exact",
+    "opt": "exact_except_sidecar",
+    "persistent": "exact",
+    "to": 6
+   }
+  ]
+ }
+}

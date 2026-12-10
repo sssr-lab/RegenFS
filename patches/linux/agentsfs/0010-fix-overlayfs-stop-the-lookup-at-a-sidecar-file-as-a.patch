@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(overlayfs): stop the lookup at a sidecar file, as at an upper file
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/namei.c b/fs/overlayfs/namei.c
+index 1a9564247..4a5601661 100644
+--- a/fs/overlayfs/namei.c
++++ b/fs/overlayfs/namei.c
+@@ -1208,6 +1208,16 @@ struct dentry *ovl_lookup(struct inode *dir, struct dentry *dentry,
+ 						d.opaque = true;
+ 						upperopaque = true;
+ 					}
++				} else {
++					/*
++					 * A sidecar file is its name's only
++					 * version, as an upper file is: an older
++					 * version of the name in a lower layer
++					 * must not join its stack as if the file
++					 * were its copy-up.
++					 */
++					d.is_dir = false;
++					d.stop = true;
+ 				}
+ 			} else {
+ 				dput(sidecardentry);
+-- 
+2.43.0
+

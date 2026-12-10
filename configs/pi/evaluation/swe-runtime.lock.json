@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "suite": "swe-bench-verified",
+  "harness_lock": "benchmark/tasks/swe-harness-lock.json",
+  "harness_lock_sha256": "9cf9ffd1927d45b29299cd04670ad1de0b195cdd03a2ea63a00a70cfaf600abc",
+  "release": "v4.1.0",
+  "platforms": [
+    "linux-x86_64"
+  ],
+  "installation": "hashed_binary_or_explicit_verified_donor",
+  "required_imports": [
+    "pyarrow.parquet",
+    "swebench.harness.run_evaluation"
+  ],
+  "dependency_policy": "Explicit fresh preparation installs the reviewed CPython3.13/Linuxx86_64 binary closure with pip require-hashes, only-binary, no-deps and pip check, then uses the same original source/import/adoption checks. Explicit retained donors remain supported.",
+  "fresh": {
+    "python": "3.13",
+    "requirements": "configs/pi/evaluation/swe-runtime.requirements.lock",
+    "requirements_sha256": "4ee5ff2ba1475fa96cedf53cee02e47b0fe09872f866df5b4bd27910ce1fe549"
+  }
+}

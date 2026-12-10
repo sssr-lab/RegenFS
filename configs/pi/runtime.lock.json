@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "pi": {
+    "repository": "https://github.com/earendil-works/pi.git",
+    "path": "pi",
+    "version": "1.2.0",
+    "commit": "06a466935536f8c9bcacb2d5efc0fc021be1bdff",
+    "tree": "e8872645392bc4d214e3153104864e4b69d99ed0",
+    "patches": [],
+    "package_lock_sha256": "ba5e0b40c10cb67baf8b43c6c64c91fe5b5853c6acdd08674aae60f938479fac",
+    "source_packages_lock_sha256": "69053b8832174f4bd3f06f6ea9461cd701f5ad4c1c9e7108f0a607dc26e320b5"
+  },
+  "goal": {
+    "name": "pi-codex-goal",
+    "version": "0.6.1",
+    "repository": "https://github.com/fitchmultz/pi-codex-goal",
+    "commit": "ca2f312161c0902f174d52ac61fa388b51016dd1",
+    "integrity": "sha512-bK6FdlEGeJynMJ780ypgb7GfZ9acMTBULZXS54Vq8/cgmIMjirGsjZjPF5p1M4eq4T3pg/xb1e1xGuMZrr2t0Q=="
+  },
+  "toolchain": {
+    "node": "24.19.0",
+    "npm": "12.2.0",
+    "typescript": "7.0.2",
+    "typebox": "1.3.27",
+    "npm_archive": {
+      "url": "https://registry.npmjs.org/npm/-/npm-12.2.0.tgz",
+      "integrity": "sha512-ZsJjKpTnlmSXOLLXiU1xDCzC4Wlok4IwZmh/aw2KUuXytU7q6qMv/cUT7MoeSf95Slwuw/lRXYefGzGCspHPNQ=="
+    },
+    "platforms": {
+      "darwin-arm64": {
+        "url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-darwin-arm64.tar.gz",
+        "sha256": "8294b7aa9b03997481c06babf1e8b270c859358f27da57a11509afe537ac381d"
+      },
+      "darwin-x64": {
+        "url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-darwin-x64.tar.gz",
+        "sha256": "d1b5e999db158c62fe8f7267a4476b035d8bd93b1a605bac24a3f0dd166e3316"
+      },
+      "linux-arm64": {
+        "url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-arm64.tar.gz",
+        "sha256": "d28c8a5bf0a808f0ed434a1dce8c54ae98f0371c0bd86ac58abc613f73e6643f"
+      },
+      "linux-x64": {
+        "url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.gz",
+        "sha256": "f625d97cd707df4ff96254916fbc5ff014f09c09effe5a1e0ca8f6d41a8789d4"
+      }
+    }
+  },
+  "model_catalog": {
+    "url": "https://pi.dev/api/models/revisions/sha256-439c53478c84ed27a58f8b54e1c3bd45810e5a969515b4e3666a3898d51ee22f?types=chat,image,classifier",
+    "sha256": "439c53478c84ed27a58f8b54e1c3bd45810e5a969515b4e3666a3898d51ee22f"
+  },
+  "build": {
+    "install_args": [
+      "ci",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund"
+    ],
+    "pack_args": [
+      "scripts/pack-packages.mjs",
+      "--offline-model-data"
+    ],
+    "worker_entry": "dist/worker.js",
+    "runtime_install": false
+  },
+  "baselines": {
+    "baseline/branchfs": {
+      "commit": "a4b6592d31aacb4d2f94d0c80f43d47d38063fa9",
+      "tree": "6d31de3ea531ae9fddf00853353aafc2a3ff702b",
+      "policy": "pinned-unmodified",
+      "patches": []
+    },
+    "baseline/contextfs": {
+      "commit": "5daff08f620cfcd04384e16f5fe34829a874bba9",
+      "tree": "e95f1b0c11c1a03e50f0dcf6e6ad8a2d1c8bb5cc",
+      "policy": "pinned-unmodified",
+      "patches": []
+    },
+    "baseline/crab": {
+      "commit": "9607d61a41dc44358cf078c4b438bfd971c8ee9d",
+      "tree": "30af9dfe1b43a899d5d293e5c3f8adb6e86f841b",
+      "policy": "pinned-unmodified",
+      "patches": []
+    },
+    "baseline/deltabox": {
+      "commit": "7bf5dd3787b350c0b424d0d4499e9a02f42a0544",
+      "tree": "5d3aef894a4c398af8cf24052b78b1da6a379735",
+      "policy": "pinned-unmodified",
+      "patches": []
+    }
+  }
+}

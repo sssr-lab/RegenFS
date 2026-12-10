@@ -1,0 +1,1 @@
+W4 W4S task `w4s-ip-07`: a target of 1 GiB and padding, synced, then 3 overwrites in place of its first 67108864 bytes; no restore. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

@@ -1,0 +1,43 @@
+{
+ "agent": 1200,
+ "family": "e3a",
+ "resources": {
+  "cpus": 2,
+  "memory": 4096,
+  "storage": 20480
+ },
+ "restores": [
+  [
+   8,
+   6
+  ],
+  [
+   10,
+   5
+  ]
+ ],
+ "rollback": {
+  "note": "the harness PIN .agentsfs-tmp holds one route from generation 1, so save 3 routes build/prog and 126 cold objects (14 cold objects and main.o stay persistent); save 6 evicts 4 cold routes for the 4 hot objects; the evicted names come from the restored-tree manifests of the oracle (workspace-after-recovery) and the branch PRESENT_OBJECTS, never fixed here",
+  "restores": [
+   {
+    "absent": "hot objects, build/prog, other cold routes",
+    "after": 8,
+    "base": "exact_except_sidecar",
+    "observe": "exact",
+    "opt": "exact_except_sidecar",
+    "persistent": "exact",
+    "present": "the 4 cold objects evicted at save 6, content as at save 6 (18 cold objects present)",
+    "to": 6
+   },
+   {
+    "absent": "the 4 cold objects evicted at save 6, among all 127 ADD routes (14 cold objects present)",
+    "after": 10,
+    "base": "exact_except_sidecar",
+    "observe": "exact",
+    "opt": "exact_except_sidecar",
+    "persistent": "exact",
+    "to": 5
+   }
+  ]
+ }
+}

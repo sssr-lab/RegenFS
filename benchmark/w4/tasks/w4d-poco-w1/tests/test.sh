@@ -1,0 +1,3 @@
+#!/bin/bash
+(python3 /opt/commit-replay/apply_commit.py verify --root /app --step /opt/commit-replay/steps/040.json --state after && cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner Net-testrunner)
+if [ $? -eq 0 ]; then echo 1 > /logs/verifier/reward.txt; else echo 0 > /logs/verifier/reward.txt; fi

@@ -1,0 +1,141 @@
+{
+ "agent": 21600,
+ "family": "w4d",
+ "provenance": {
+  "archive": "https://codeload.github.com/pocoproject/poco/tar.gz/",
+  "archives": {
+   "a74871684ffd73b6b504439cb149efe1a50e22f8": "cdeaabe3edea5cd34df276823432c257f97d19cb154bdb7116ec22e6cce9b3e4"
+  },
+  "branch": "main",
+  "configure": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF",
+  "cutoff_utc": "2026-11-01T00:00:00Z",
+  "extra_options": [],
+  "folded": {
+   "28": [
+    "8cbdda1c977af61cce49dee348ecd141ea9af22c",
+    "81eddf2b6649cf0f9fb3730c08a1b903976c0ebf",
+    "b63114245fa9dadb1f824f450a9669364ce93a22"
+   ],
+   "30": [
+    "fba4d33a45827adf400d06784916dffda1a5241e"
+   ],
+   "34": [
+    "85d98be75ce2fff21adc884951c9df3e0a4d75cb"
+   ],
+   "36": [
+    "275793aef59a91a9da195ea7119471504cc917c7"
+   ],
+   "4": [
+    "7bc1606e72896e141688fc1926d38001b98c9183",
+    "44b364a942cefca1fd9b4ba4c820f497b45cf281"
+   ]
+  },
+  "head_at_clone": "00c0f149ebbe1ecf6ae477b78626c35b4d4e4f42",
+  "inputs": {
+   "extra_options_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "plan_sha256": "5eb649fd776c2b053a9738625aab24879292494ef249989140843148064c4d36",
+   "window_sha256": "d300c4aff0a77cae93891ef8f9f29060a8662a9ffc585f9355400f03bf575d36"
+  },
+  "payload_sha256": "d3fd4247271b579a8258fec46b07ba9ae3ca571db8794a5e1c3fe0380972d56f",
+  "ranks": [
+   1,
+   40
+  ],
+  "replay_sha256": "e2b64b971c6e9cd17baabaa08d3ca7cfb5ffa8db81945f5c155fa2f3872706ea",
+  "repository": "https://github.com/pocoproject/poco",
+  "rule": "eligible = first-parent commit strictly before cutoff whose diff vs first parent changes a .h/.hpp/.c/.cpp path under <C>/src|include|testsuite/ of a component C (directory whose own CMakeLists.txt declares add_library(Poco::X ALIAS X), at the commit or its first parent); rank 1 = most recent; W1 = ranks 1-40, W2 = 41-80, W3 = 81-120",
+  "setup_build": "cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip",
+  "start": "a74871684ffd73b6b504439cb149efe1a50e22f8",
+  "steps": [
+   "cde4783fe9d943d65853dae1758dc6af66090fa1",
+   "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+   "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+   "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+   "385b6279f4952f8ea75efb78848dc2e806a2b403",
+   "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+   "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+   "8680d886741ed08676c58884bb0ca9780c4da447",
+   "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+   "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+   "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+   "7a446313b59e6b281bac6562826925cb2d86c120",
+   "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+   "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+   "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+   "e96945ea854015d705063e97d74e0245d2c9eaf8",
+   "b58ba5eba903ab782c0d557441cfb9392035b260",
+   "b84495bbffde307dd526d3e61853970979336397",
+   "d750377c8b6923402fc273bcba77e7614b96f8f3",
+   "42f2f639dd85f1517913fdb3291d586e00dc971e",
+   "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+   "c110e391aa48a8a197a24276148400759344e9bb",
+   "858410726d5e6b7044d479857909872889c34d3b",
+   "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+   "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+   "e8395c8c37c23c7aead03725347731bd83bbd65e",
+   "13dad9b1197fec078276cfc699818401c6c1876c",
+   "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+   "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+   "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+   "194b930296281b99fac06c29db2d4310bca8e6b2",
+   "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+   "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+   "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+   "b052203b6a6928a4352e2ab7d056ab41550cce88",
+   "36baf627bbe542c8d3abf799157495884849a625",
+   "3515d600bd8579b4894aeca3c206db245fa47db5",
+   "5d052bb3db5df119fa572060209c0a1bcf728f13",
+   "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+   "2588236e969478880d0bda260985bad0e8925842"
+  ],
+  "tools_after_step": [
+   3,
+   6,
+   9,
+   12,
+   15,
+   18,
+   21,
+   24,
+   27,
+   30,
+   33,
+   36,
+   39,
+   42,
+   45,
+   48,
+   51,
+   54,
+   57,
+   60,
+   63,
+   66,
+   69,
+   72,
+   75,
+   78,
+   81,
+   84,
+   87,
+   90,
+   93,
+   96,
+   99,
+   102,
+   105,
+   108,
+   111,
+   114,
+   117,
+   120
+  ],
+  "window": "W1"
+ },
+ "resources": {
+  "cpus": 8,
+  "memory": 16384,
+  "storage": 40960
+ },
+ "restores": []
+}

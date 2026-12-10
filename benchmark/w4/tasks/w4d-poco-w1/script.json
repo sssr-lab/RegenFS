@@ -1,0 +1,730 @@
+{
+ "branches": {},
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/001.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/002.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/003.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/004.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip RemotingNGTCP-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/005.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/006.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/007.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/008.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/009.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/010.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/011.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/012.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/013.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/014.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/015.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/016.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/017.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/018.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/019.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/020.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/021.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/022.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/023.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip NetSSL-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/024.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/025.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/026.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/027.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/028.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/029.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/030.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip DataSQLite-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/031.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/032.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner JWT-testrunner Net-testrunner RemotingNGTCP-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/033.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/034.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/035.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/036.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Util-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/037.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Data-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/038.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/039.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Data-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/commit-replay/apply_commit.py apply --root /app --step /opt/commit-replay/steps/040.json"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner Net-testrunner"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && true"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted commit replay is complete."
+  }
+ ]
+}

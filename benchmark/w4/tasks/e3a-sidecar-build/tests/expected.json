@@ -1,0 +1,19 @@
+{
+ "files": {
+  "Makefile": {
+   "sha256": "62198d84f2ffd933e0fbf1325a578f7f466e83a14700b640f8417a5abeefa238"
+  },
+  "calculate.c": {
+   "sha256": "df1afd58a30d0aff6d3874cff378aabdcddbcffd86c47367d3804ba340f6f827"
+  },
+  "main.c": {
+   "sha256": "7e67beedfdfa9ef4907eec96ee72afe0153823314032eaf7255ae9b0fe72df04"
+  },
+  "message.c": {
+   "sha256": "f740ebb51382123613de5cd92ba94dc1ed2a74ed6180dd9b47752b89daebf1b8"
+  }
+ },
+ "present": [
+  "build/demo"
+ ]
+}

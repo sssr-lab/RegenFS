@@ -1,0 +1,84 @@
+{
+ "branches": {
+  "1": {
+   "start": 6,
+   "steps": [
+    {
+     "arguments": {
+      "command": "ls -la /app/build; make -C /app && /app/build/prog"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  },
+  "2": {
+   "start": 5,
+   "steps": [
+    {
+     "arguments": {
+      "command": "ls -la /app/build; make -C /app && /app/build/prog"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "int x(void) { return 7; }\n",
+    "path": "/app/x.c"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "#include <stdio.h>\nint x(void);\nint main(void) { printf(\"X=%d\\n\", x()); return 0; }\n",
+    "path": "/app/main.c"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": ".DELETE_ON_ERROR:\n.PHONY: all\nall: build/prog\nbuild/x.o: x.c\n\tmkdir -p build\n\tclang -c x.c -o build/x.o\n\t$(if $(FAIL),false)\nbuild/main.o: main.c\n\tmkdir -p build\n\tclang -c main.c -o build/main.o\nbuild/prog: build/main.o build/x.o\n\tclang build/main.o build/x.o -o build/prog\n",
+    "path": "/app/Makefile"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "mkdir -p /app/build && printf 'old foreign version\\n' > /app/build/x.o"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "make -C /app -B && /app/build/prog"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "make -C /app -B FAIL=1 build/x.o; test ! -e /app/build/x.o"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "ls -la /app/build"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

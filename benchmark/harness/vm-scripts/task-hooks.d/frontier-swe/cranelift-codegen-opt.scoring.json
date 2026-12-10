@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "identity": "frontier-swe:cranelift-codegen-opt",
+  "status": "implemented_shape_runtime_unvalidated",
+  "reason": "fixed Harbor 0.2.0 original Verifier parses unchanged test.sh/compute_reward outputs; continuous reward and all private artifacts retained; isolated SDK/image/live qualification still required",
+  "entrypoint_sha256": "c55116e3ec7fc28e79666e572cabec4d92013ae0ae08b8bf84286e30251577f5",
+  "required_artifacts": [
+    "reward.txt",
+    "reward.json"
+  ]
+}

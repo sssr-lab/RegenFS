@@ -1,0 +1,80 @@
+{
+  "acquired_on": "2026-10-11",
+  "schema_version": 1,
+  "sources": {
+    "frontier-swe": {
+      "artifact": {
+        "bytes": 425613965,
+        "cache_filename": "frontier-swe-111464af7933002a9192240798cbcf65d2790296.tar.gz",
+        "sha256": "7b0e478503ff60130b489e5b225225de1e004493ec2aa1de21fc9d4f15a5f1df",
+        "url": "https://codeload.github.com/Proximal-Labs/frontier-swe/tar.gz/111464af7933002a9192240798cbcf65d2790296"
+      },
+      "dataset_version": "git:111464af7933002a9192240798cbcf65d2790296",
+      "git_commit": "111464af7933002a9192240798cbcf65d2790296",
+      "kind": "git_task_tree",
+      "official_url": "https://github.com/Proximal-Labs/frontier-swe.git",
+      "population": 17
+    },
+    "swe-bench-verified": {
+      "artifact": {
+        "bytes": 2096679,
+        "cache_filename": "swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a.parquet",
+        "sha256": "a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd",
+        "url": "https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified/resolve/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet"
+      },
+      "dataset_revision": "c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+      "dataset_version": "hf:c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+      "kind": "huggingface_parquet",
+      "official_url": "https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified",
+      "population": 500,
+      "private_fields": [
+        "patch",
+        "test_patch",
+        "FAIL_TO_PASS",
+        "PASS_TO_PASS"
+      ],
+      "public_prompt_fields": [
+        "problem_statement"
+      ],
+      "split": "test"
+    },
+    "swe-marathon": {
+      "artifact": {
+        "bytes": 26116233,
+        "cache_filename": "swe-marathon-1ae44d4656c40ad9f8891bccb8820d31286d0590.tar.gz",
+        "sha256": "60d010e412371b43b84bdee1b7ed3d7d7f0d61612f1603fa3f68b99e1b6fe47d",
+        "url": "https://codeload.github.com/abundant-ai/swe-marathon/tar.gz/1ae44d4656c40ad9f8891bccb8820d31286d0590"
+      },
+      "dataset_version": "git:1ae44d4656c40ad9f8891bccb8820d31286d0590",
+      "git_commit": "1ae44d4656c40ad9f8891bccb8820d31286d0590",
+      "kind": "git_task_tree",
+      "official_url": "https://github.com/abundant-ai/swe-marathon.git",
+      "population": 20
+    },
+    "terminal-bench": {
+      "artifact": {
+        "bytes": 40265307,
+        "cache_filename": "terminal-bench-69671fbaac6d67a7ef0dfec016cc38a64ef7a77c.tar.gz",
+        "sha256": "afcd2b9813fc08e8d2b955db8165cc057acf0e37f74e55d26fc2506da196cebe",
+        "url": "https://codeload.github.com/harbor-framework/terminal-bench-2/tar.gz/69671fbaac6d67a7ef0dfec016cc38a64ef7a77c"
+      },
+      "dataset_version": "2.0",
+      "git_commit": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+      "kind": "git_task_tree",
+      "official_url": "https://github.com/harbor-framework/terminal-bench-2.git",
+      "population": 89,
+      "registry": {
+        "canonical_url_redirect": "https://github.com/harbor-framework/terminal-bench-2.git",
+        "entry_name": "terminal-bench",
+        "entry_sha256": "012c9ed45f71a20d0d99740872ea5e32f69a7fd36b557fc024adc7f07acef810",
+        "entry_version": "2.0",
+        "git_commit": "dc933be707feafbb9efcdf092cb8a0e391332617",
+        "registered_git_url": "https://github.com/laude-institute/terminal-bench-2.git",
+        "sha256": "da1446bce05eabbd72a25eb9eef5a2f5db94645ce88c28e2497581433b3d2e60",
+        "url": "https://raw.githubusercontent.com/harbor-framework/harbor/dc933be707feafbb9efcdf092cb8a0e391332617/registry.json"
+      },
+      "registry_entry_file": "terminal-bench-2.0-registry-entry.json"
+    }
+  },
+  "status": "source_snapshots_pinned_runtime_unvalidated"
+}

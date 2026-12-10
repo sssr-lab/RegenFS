@@ -1,0 +1,1131 @@
+{
+ "branches": {
+  "1": {
+   "start": 23,
+   "steps": [
+    {
+     "arguments": {
+      "command": "cd /app && cargo build --offline"
+     },
+     "tool": "bash"
+    },
+    {
+     "arguments": {
+      "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "TBD\n===\nUnreleased changes. Release notes have not yet been written.\n\n\n14.1.1 (2024-09-08)\n",
+      "oldText": "14.1.1 (2024-09-08)\n"
+     }
+    ],
+    "path": "/app/CHANGELOG.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    fn get(&self, i: usize) -> Option<Match>;\n\n    /// Return the overall match for the capture.\n    ///\n    /// This returns the match for index `0`. That is it is equivalent to\n    /// `get(0).unwrap()`\n    #[inline]\n    fn as_match(&self) -> Match {\n        self.get(0).unwrap()\n    }\n\n",
+      "oldText": "    fn get(&self, i: usize) -> Option<Match>;\n\n"
+     }
+    ],
+    "path": "/app/crates/matcher/src/lib.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  version '14.1.1'\n",
+      "oldText": "  version '14.1.0'\n"
+     },
+     {
+      "newText": "      url \"https://github.com/BurntSushi/ripgrep/releases/download/#{version}/ripgrep-#{version}-x86_64-apple-darwin.tar.gz\"\n      sha256 \"fc87e78f7cb3fea12d69072e7ef3b21509754717b746368fd40d88963630e2b3\"\n  elsif OS.linux?\n      url \"https://github.com/BurntSushi/ripgrep/releases/download/#{version}/ripgrep-#{version}-x86_64-unknown-linux-musl.tar.gz\"\n      sha256 \"4cf9f2741e6c465ffdb7c26f38056a59e2a2544b51f7cc128ef28337eeae4d8e\"\n  end\n",
+      "oldText": "      url \"https://github.com/BurntSushi/ripgrep/releases/download/#{version}/ripgrep-#{version}-x86_64-apple-darwin.tar.gz\"\n      sha256 \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n  elsif OS.linux?\n      url \"https://github.com/BurntSushi/ripgrep/releases/download/#{version}/ripgrep-#{version}-x86_64-unknown-linux-musl.tar.gz\"\n      sha256 \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n  end\n"
+     }
+    ],
+    "path": "/app/pkg/brew/ripgrep-bin.rb"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "     # Setup and compile on the wasm32-wasip1 target\n",
+      "oldText": "     # Setup and compile on the wasm32-wasi target\n"
+     },
+     {
+      "newText": "    - name: Add wasm32-wasip1 target\n      run: rustup target add wasm32-wasip1\n",
+      "oldText": "    - name: Add wasm32-wasi target\n      run: rustup target add wasm32-wasi\n"
+     }
+    ],
+    "path": "/app/.github/workflows/ci.yml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "installed for you automatically. If not, you can generate completions using\n",
+      "oldText": "installed for you automatically. If not, you can generate completes using\n"
+     },
+     {
+      "newText": "For **zsh**, the recommended approach is:\n\n```zsh\n$ dir=\"$HOME/.zsh-complete\"\n",
+      "oldText": "For **zsh**:\n\n```\n$ dir=\"$HOME/.zsh-complete\"\n"
+     },
+     {
+      "newText": "$ rg --generate complete-zsh > \"$dir/_rg\"\n```\n\nAnd then add `$HOME/.zsh-complete` to your `fpath` in, e.g., your\n`$HOME/.zshrc` file:\n\n```zsh\nfpath=($HOME/.zsh-complete $fpath)\n```\n\nOr if you'd prefer to load and generate completions at the same time, you can\nadd the following to your `$HOME/.zshrc` file:\n\n```zsh\n$ source <(rg --generate complete-zsh)\n```\n\nNote though that while this approach is easier to setup, is generally slower\nthan the previous method, and will add more time to loading your shell prompt.\n\nFor **PowerShell**, create the completions:\n",
+      "oldText": "$ rg --generate complete-zsh > \"$dir/_rg\"\n```\n\nFor **PowerShell**, create the completions:\n"
+     }
+    ],
+    "path": "/app/FAQ.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "# Don't run the completion function when being sourced by itself.\n#\n# See https://github.com/BurntSushi/ripgrep/issues/2956\n# See https://github.com/BurntSushi/ripgrep/pull/2957\nif [[ $funcstack[1] == _rg ]] || (( ! $+functions[compdef] )); then\n  _rg \"$@\"\nelse\n  compdef _rg rg\nfi\n",
+      "oldText": "_rg \"$@\"\n"
+     }
+    ],
+    "path": "/app/crates/core/flags/complete/rg.zsh"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "ripgrep will automatically detect if stdin is a readable file and search stdin\nfor a regex pattern, e.g. \\fBls | rg foo\\fP. In some environments, stdin may\nexist when it shouldn't. To turn off stdin detection, one can explicitly\nspecify the directory to search, e.g. \\fBrg foo ./\\fP.\n",
+      "oldText": "ripgrep will automatically detect if stdin exists and search stdin for a regex\npattern, e.g. \\fBls | rg foo\\fP. In some environments, stdin may exist when\nit shouldn't. To turn off stdin detection, one can explicitly specify the\ndirectory to search, e.g. \\fBrg foo ./\\fP.\n"
+     }
+    ],
+    "path": "/app/crates/core/flags/doc/template.rg.1"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    };\n    log::trace!(\"found byte-order mark (BOM) for encoding {enc:?}\");\n    [encoding_rs::UTF_16LE, encoding_rs::UTF_16BE, encoding_rs::UTF_8]\n",
+      "oldText": "    };\n    [encoding_rs::UTF_16LE, encoding_rs::UTF_16BE, encoding_rs::UTF_8]\n"
+     }
+    ],
+    "path": "/app/crates/searcher/src/searcher/mod.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "/// example, `*` becomes `[*]`.\n///\n/// # Example\n///\n/// ```\n/// use globset::escape;\n///\n/// assert_eq!(escape(\"foo*bar\"), \"foo[*]bar\");\n/// assert_eq!(escape(\"foo?bar\"), \"foo[?]bar\");\n/// assert_eq!(escape(\"foo[bar\"), \"foo[[]bar\");\n/// assert_eq!(escape(\"foo]bar\"), \"foo[]]bar\");\n/// assert_eq!(escape(\"foo{bar\"), \"foo[{]bar\");\n/// assert_eq!(escape(\"foo}bar\"), \"foo[}]bar\");\n/// ```\npub fn escape(s: &str) -> String {\n",
+      "oldText": "/// example, `*` becomes `[*]`.\npub fn escape(s: &str) -> String {\n"
+     },
+     {
+      "newText": "            '?' | '*' | '[' | ']' | '{' | '}' => {\n",
+      "oldText": "            '?' | '*' | '[' | ']' => {\n"
+     }
+    ],
+    "path": "/app/crates/globset/src/lib.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "version = \"0.4.16\"\n",
+      "oldText": "version = \"0.4.15\"\n"
+     }
+    ],
+    "path": "/app/Cargo.lock"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "version = \"0.4.16\"  #:version\n",
+      "oldText": "version = \"0.4.15\"  #:version\n"
+     }
+    ],
+    "path": "/app/crates/globset/Cargo.toml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    (&[\"scala\"], &[\"*.scala\", \"*.sbt\"]),\n    (&[\"seed7\"], &[\"*.s7d\", \"*.s7i\"]),\n    (&[\"sh\"], &[\n",
+      "oldText": "    (&[\"scala\"], &[\"*.scala\", \"*.sbt\"]),\n    (&[\"sh\"], &[\n"
+     }
+    ],
+    "path": "/app/crates/ignore/src/default_types.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    (&[\"seed7\"], &[\"*.sd7\", \"*.s7i\"]),\n",
+      "oldText": "    (&[\"seed7\"], &[\"*.s7d\", \"*.s7i\"]),\n"
+     }
+    ],
+    "path": "/app/crates/ignore/src/default_types.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "          rust: 1.88.0\n",
+      "oldText": "          rust: 1.74.0\n"
+     }
+    ],
+    "path": "/app/.github/workflows/ci.yml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "version = \"1.0.98\"\n",
+      "oldText": "version = \"1.0.87\"\n"
+     },
+     {
+      "newText": "checksum = \"e16d2d3311acee920a9eb8d33b8cbc1787ce4a264e85f964c2404b969bdcd487\"\n\n[[package]]\nname = \"bitflags\"\nversion = \"2.9.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"1b8e56985ec62d17e9c1001dc89c88ecd7dc08e47eba5ec7c29c7b5eeecde967\"\n",
+      "oldText": "checksum = \"10f00e1f6e58a40e807377c75c6a7f97bf9044fab57816f2414e6f5f4499d7b8\"\n"
+     },
+     {
+      "newText": "version = \"1.12.0\"\n",
+      "oldText": "version = \"1.10.0\"\n"
+     },
+     {
+      "newText": "checksum = \"234113d19d0d7d613b40e86fb654acf958910802bcceab913a4f9e7cda03b1a4\"\n",
+      "oldText": "checksum = \"40723b8fb387abc38f4f4a37c09073622e41dd12327033091ef8950659e6dc0c\"\n"
+     },
+     {
+      "newText": "version = \"1.2.28\"\n",
+      "oldText": "version = \"1.1.18\"\n"
+     },
+     {
+      "newText": "checksum = \"4ad45f4f74e4e20eaa392913b7b33a7091c87e59628f4dd27888205ad888843c\"\n",
+      "oldText": "checksum = \"b62ac837cdb5cb22e10a256099b4fc502b1dfe560cb282963a974d7abd80e476\"\n"
+     },
+     {
+      "newText": "version = \"1.0.1\"\n",
+      "oldText": "version = \"1.0.0\"\n"
+     },
+     {
+      "newText": "checksum = \"9555578bc9e57714c812a1f84e4fc5b4d21fcb063490c624de019f7464c91268\"\n",
+      "oldText": "checksum = \"baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd\"\n"
+     },
+     {
+      "newText": "version = \"0.5.15\"\n",
+      "oldText": "version = \"0.5.13\"\n"
+     },
+     {
+      "newText": "checksum = \"82b8f8f868b36967f9606790d1903570de9ceaf870a7bf9fbbd3016d636a2cb2\"\n",
+      "oldText": "checksum = \"33480d6946193aa8033910124896ca395333cae7e2d1113d1fef6c3272217df2\"\n"
+     },
+     {
+      "newText": "version = \"0.8.6\"\n",
+      "oldText": "version = \"0.8.5\"\n"
+     },
+     {
+      "newText": "checksum = \"9dd111b7b7f7d55b72c0a6ae361660ee5853c9af73f70c3c2ef6858b950e2e51\"\n",
+      "oldText": "checksum = \"613f8cc01fe9cf1a3eb3d7f488fd2fa8388403e97039e2f73692932e291a770d\"\n"
+     },
+     {
+      "newText": "version = \"0.8.21\"\n",
+      "oldText": "version = \"0.8.20\"\n"
+     },
+     {
+      "newText": "checksum = \"d0a5c400df2834b80a4c3327b3aad3a4c4cd4de0629063962b03235697506a28\"\n",
+      "oldText": "checksum = \"22ec99545bb0ed0ea7bb9b8e1e9122ea386ff8a48c0922e43f36d45ab09e0e80\"\n"
+     },
+     {
+      "newText": "version = \"0.8.35\"\n",
+      "oldText": "version = \"0.8.34\"\n"
+     },
+     {
+      "newText": "checksum = \"75030f3c4f45dafd7586dd6780965a8c7e8e285a5ecb86713e63a79c5b2766f3\"\n",
+      "oldText": "checksum = \"b45de904aa0b010bce2ab45264d0631681847fa7b6f2eaa7dab7619943bc4f59\"\n"
+     },
+     {
+      "newText": "[[package]]\nname = \"getrandom\"\nversion = \"0.3.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"26145e563e54f2cadc477553f1ec5ee650b00862f0a58bcd12cbdc5f0ea2d2f4\"\ndependencies = [\n \"cfg-if\",\n \"libc\",\n \"r-efi\",\n \"wasi\",\n]\n\n[[package]]\nname = \"glob\"\nversion = \"0.3.2\"\n",
+      "oldText": "[[package]]\nname = \"glob\"\nversion = \"0.3.1\"\n"
+     },
+     {
+      "newText": "checksum = \"a8d1add55171497b4705a648c6b583acafb01d58050a51727785f0b2c8e0a2b2\"\n",
+      "oldText": "checksum = \"d2fabcfbdc87f4758337ca535fb41a6d701b65693ce38287d856d1674551ec9b\"\n"
+     },
+     {
+      "newText": "version = \"1.0.15\"\n",
+      "oldText": "version = \"1.0.11\"\n"
+     },
+     {
+      "newText": "checksum = \"4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c\"\n",
+      "oldText": "checksum = \"49f1f14873335454500d59611f1cf4a4b0f786f9ac11f4312a78e4cf2566695b\"\n"
+     },
+     {
+      "newText": "version = \"0.1.33\"\n",
+      "oldText": "version = \"0.1.32\"\n"
+     },
+     {
+      "newText": "checksum = \"38f262f097c174adebe41eb73d66ae9c06b2844fb0da69969647bbddd9b0538a\"\ndependencies = [\n \"getrandom\",\n \"libc\",\n]\n",
+      "oldText": "checksum = \"48d1dbcbbeb6a7fec7e059840aa538bd62aaccf972c7346c4d9d2059312853d0\"\ndependencies = [\n \"libc\",\n]\n"
+     },
+     {
+      "newText": "version = \"0.3.1\"\n",
+      "oldText": "version = \"0.3.0\"\n"
+     },
+     {
+      "newText": "checksum = \"9fa0e2a1fcbe2f6be6c42e342259976206b383122fc152e872795338b5a3f3a7\"\n",
+      "oldText": "checksum = \"baff4b617f7df3d896f97fe922b64817f6cd9a756bb81d40f8883f2f66dcb401\"\n"
+     },
+     {
+      "newText": "version = \"0.2.174\"\n",
+      "oldText": "version = \"0.2.158\"\n"
+     },
+     {
+      "newText": "checksum = \"1171693293099992e19cddea4e8b849964e9846f4acee11b3948bcc337be8776\"\n",
+      "oldText": "checksum = \"d8adc4bb1803a324070e64a98ae98f38934d91957a99cfb3a43dcbc01bc56439\"\n"
+     },
+     {
+      "newText": "version = \"0.4.27\"\n",
+      "oldText": "version = \"0.4.22\"\n"
+     },
+     {
+      "newText": "checksum = \"13dc2df351e3202783a1fe0d44375f7295ffb4049267b0f3018346dc122a1d94\"\n",
+      "oldText": "checksum = \"a7a70ba024b9dc04c27ea2f0c0548feb474ec5c54bba33a7f72f873a39d07b24\"\n"
+     },
+     {
+      "newText": "version = \"2.7.5\"\n",
+      "oldText": "version = \"2.7.4\"\n"
+     },
+     {
+      "newText": "checksum = \"32a282da65faaf38286cf3be983213fcf1d2e2a58700e808f83f4ea9a4804bc0\"\n",
+      "oldText": "checksum = \"78ca9ab1a0babb1e7d5695e3530886289c18cf2f87ec19a575a0abdce112e3a3\"\n"
+     },
+     {
+      "newText": "version = \"0.9.5\"\n",
+      "oldText": "version = \"0.9.4\"\n"
+     },
+     {
+      "newText": "checksum = \"fd3f7eed9d3848f8b98834af67102b720745c4ec028fcd0aa0239277e7de374f\"\n",
+      "oldText": "checksum = \"fe751422e4a8caa417e13c3ea66452215d7d63e19e604f4980461212f3ae1322\"\n"
+     },
+     {
+      "newText": "version = \"0.3.32\"\n",
+      "oldText": "version = \"0.3.30\"\n"
+     },
+     {
+      "newText": "checksum = \"7edddbd0b52d732b21ad9a5fab5c704c14cd949e5e9a1ec5929a24fded1b904c\"\n",
+      "oldText": "checksum = \"d231b230927b5e4ad203db57bbcbee2802f6bce620b1e4a9024a07d94e2907ec\"\n"
+     },
+     {
+      "newText": "version = \"1.0.95\"\n",
+      "oldText": "version = \"1.0.86\"\n"
+     },
+     {
+      "newText": "checksum = \"02b3e5e68a3a1a02aad3ec490a98007cbc13c37cbe84a3cd7b8e406d76e7f778\"\n",
+      "oldText": "checksum = \"5e719e8df665df0d1c8fbfd238015744736151d4445ec0836b8e628aae103b77\"\n"
+     },
+     {
+      "newText": "version = \"1.0.40\"\n",
+      "oldText": "version = \"1.0.37\"\n"
+     },
+     {
+      "newText": "checksum = \"1885c039570dc00dcb4ff087a89e185fd56bae234ddc7f056a945bf36467248d\"\n",
+      "oldText": "checksum = \"b5b9d34b8991d19d98081b46eacdd8eb58c6f2b201139f7c5f643cc155a633af\"\n"
+     },
+     {
+      "newText": "[[package]]\nname = \"r-efi\"\nversion = \"5.3.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f\"\n\n[[package]]\nname = \"regex\"\nversion = \"1.11.1\"\n",
+      "oldText": "[[package]]\nname = \"regex\"\nversion = \"1.10.6\"\n"
+     },
+     {
+      "newText": "checksum = \"b544ef1b4eac5dc2db33ea63606ae9ffcfac26c1416a2806ae0bf5f56b201191\"\n",
+      "oldText": "checksum = \"4219d74c6b67a3654a9fbebc4b419e22126d13d2f3c4a07ee0cb61ff79a79619\"\n"
+     },
+     {
+      "newText": "version = \"0.4.9\"\n",
+      "oldText": "version = \"0.4.7\"\n"
+     },
+     {
+      "newText": "checksum = \"809e8dc61f6de73b46c85f4c96486310fe304c434cfa43669d7b40f711150908\"\n",
+      "oldText": "checksum = \"38caf58cc5ef2fed281f89292ef23f6365465ed9a41b7a7754eb4e26496c92df\"\n"
+     },
+     {
+      "newText": "version = \"0.8.5\"\n",
+      "oldText": "version = \"0.8.4\"\n"
+     },
+     {
+      "newText": "checksum = \"2b15c43186be67a4fd63bee50d0303afffcef381492ebe2c5d87f324e1b8815c\"\n",
+      "oldText": "checksum = \"7a66a03ae7c801facd77a29370b4faec201768915ac14a721ba36f20bc9c209b\"\n"
+     },
+     {
+      "newText": "version = \"1.0.20\"\n",
+      "oldText": "version = \"1.0.18\"\n"
+     },
+     {
+      "newText": "checksum = \"28d3b2b1366ec20994f1fd18c3c594f05c5dd4bc44d8bb0c1c632c8d6829481f\"\n",
+      "oldText": "checksum = \"f3cb5ba0dc43242ce17de99c180e96db90b235b8a9fdc9543c96d2209116bd9f\"\n"
+     },
+     {
+      "newText": "name = \"serde\"\nversion = \"1.0.219\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"5f0e2c6ed6606019b4e29e69dbaba95b11854410e5347d525002456dbbb786b6\"\n",
+      "oldText": "name = \"serde\"\nversion = \"1.0.210\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"c8e3592472072e6e22e0a54d5904d9febf8508f65fb8552499a1abc7d1078c3a\"\n"
+     },
+     {
+      "newText": "name = \"serde_derive\"\nversion = \"1.0.219\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"5b0276cf7f2c73365f7157c8123c21cd9a50fbbd844757af28ca1f5925fc2a00\"\n",
+      "oldText": "name = \"serde_derive\"\nversion = \"1.0.210\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"243902eda00fad750862fc144cea25caca5e20d615af0a81bee94ca738f1df1f\"\n"
+     },
+     {
+      "newText": "version = \"1.0.140\"\n",
+      "oldText": "version = \"1.0.128\"\n"
+     },
+     {
+      "newText": "checksum = \"20068b6e96dc6c9bd23e01df8827e6c7e1f2fddd43c21810382803c136b99373\"\n",
+      "oldText": "checksum = \"6ff5456707a1de34e7e37f2a6fd3d3f808c318259cbd01ab6377795054b483d8\"\n"
+     },
+     {
+      "newText": "version = \"2.0.104\"\n",
+      "oldText": "version = \"2.0.77\"\n"
+     },
+     {
+      "newText": "checksum = \"17b6f705963418cdb9927482fa304bc562ece2fdd4f616084c50b7023b435a40\"\n",
+      "oldText": "checksum = \"9f35bcdf61fd8e7be6caf75f429fdca8beb3ed76584befb503b1569faee373ed\"\n"
+     },
+     {
+      "newText": "version = \"0.16.2\"\n",
+      "oldText": "version = \"0.16.1\"\n"
+     },
+     {
+      "newText": "checksum = \"c13547615a44dc9c452a8a534638acdf07120d4b6847c8178705da06306a3057\"\n",
+      "oldText": "checksum = \"23d434d3f8967a09480fb04132ebe0a3e088c173e6d0ee7897abbdf4eab0f8b9\"\n"
+     },
+     {
+      "newText": "version = \"1.0.18\"\n",
+      "oldText": "version = \"1.0.12\"\n"
+     },
+     {
+      "newText": "checksum = \"5a5f39404a5da50712a4c1eecf25e90dd62b613502b7e925fd4e4d19b5c96512\"\n",
+      "oldText": "checksum = \"3354b9ac3fae1ff6755cb6db53683adb661634f67557942dea4facebec0fee4b\"\n"
+     },
+     {
+      "newText": " \"same-file\",\n \"winapi-util\",\n]\n\n[[package]]\nname = \"wasi\"\nversion = \"0.14.2+wasi-0.2.4\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"9683f9a5a998d873c0d21fcbe3c083009670149a8fab228644b8bd36b2c48cb3\"\ndependencies = [\n \"wit-bindgen-rt\",\n]\n\n",
+      "oldText": " \"same-file\",\n \"winapi-util\",\n]\n\n"
+     },
+     {
+      "newText": "checksum = \"589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec\"\n\n[[package]]\nname = \"wit-bindgen-rt\"\nversion = \"0.39.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"6f42320e61fe2cfd34354ecb597f86f413484a798ba44a8ca1165c58d42da6c1\"\ndependencies = [\n \"bitflags\",\n]\n",
+      "oldText": "checksum = \"589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec\"\n"
+     }
+    ],
+    "path": "/app/Cargo.lock"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "rust-version = \"1.88\"\n",
+      "oldText": "rust-version = \"1.72\"\n"
+     }
+    ],
+    "path": "/app/Cargo.toml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "$ curl -LO https://github.com/BurntSushi/ripgrep/releases/download/14.1.0/ripgrep_14.1.1-1_amd64.deb\n$ sudo dpkg -i ripgrep_14.1.1-1_amd64.deb\n",
+      "oldText": "$ curl -LO https://github.com/BurntSushi/ripgrep/releases/download/14.1.0/ripgrep_14.1.0-1_amd64.deb\n$ sudo dpkg -i ripgrep_14.1.0-1_amd64.deb\n"
+     },
+     {
+      "newText": "* Note that the minimum supported version of Rust for ripgrep is **1.88.0**,\n",
+      "oldText": "* Note that the minimum supported version of Rust for ripgrep is **1.72.0**,\n"
+     },
+     {
+      "newText": "ripgrep compiles with Rust 1.88.0 (stable) or newer. In general, ripgrep tracks\n",
+      "oldText": "ripgrep compiles with Rust 1.72.0 (stable) or newer. In general, ripgrep tracks\n"
+     }
+    ],
+    "path": "/app/README.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    MESSAGES.load(Ordering::Relaxed)\n",
+      "oldText": "    MESSAGES.load(Ordering::SeqCst)\n"
+     },
+     {
+      "newText": "    MESSAGES.store(yes, Ordering::Relaxed)\n",
+      "oldText": "    MESSAGES.store(yes, Ordering::SeqCst)\n"
+     },
+     {
+      "newText": "    IGNORE_MESSAGES.load(Ordering::Relaxed)\n",
+      "oldText": "    IGNORE_MESSAGES.load(Ordering::SeqCst)\n"
+     },
+     {
+      "newText": "    IGNORE_MESSAGES.store(yes, Ordering::Relaxed)\n",
+      "oldText": "    IGNORE_MESSAGES.store(yes, Ordering::SeqCst)\n"
+     },
+     {
+      "newText": "    ERRORED.load(Ordering::Relaxed)\n",
+      "oldText": "    ERRORED.load(Ordering::SeqCst)\n"
+     },
+     {
+      "newText": "    ERRORED.store(true, Ordering::Relaxed);\n",
+      "oldText": "    ERRORED.store(true, Ordering::SeqCst);\n"
+     }
+    ],
+    "path": "/app/crates/core/messages.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "crossbeam-channel = \"0.5.15\"\n",
+      "oldText": "crossbeam-channel = \"0.5.8\"\n"
+     }
+    ],
+    "path": "/app/crates/ignore/Cargo.toml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "                let count = COUNTER.fetch_add(1, Ordering::Relaxed);\n",
+      "oldText": "                let count = COUNTER.fetch_add(1, Ordering::SeqCst);\n"
+     }
+    ],
+    "path": "/app/crates/ignore/src/lib.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);\n",
+      "oldText": "        let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);\n"
+     }
+    ],
+    "path": "/app/tests/util.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "Unreleased changes. Release notes have not yet been written.\n\nFeature enhancements:\n\n* [FEATURE #2708](https://github.com/BurntSushi/ripgrep/pull/2708):\n  Completions for the fish shell take ripgrep's config file into account.\n\n",
+      "oldText": "Unreleased changes. Release notes have not yet been written.\n\n"
+     }
+    ],
+    "path": "/app/CHANGELOG.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    \"complete -c rg -l !NEGATED! -n '__rg_contains_opt !LONG! !SHORT!' -d '!DOC!'\\n\";\n",
+      "oldText": "    \"complete -c rg -l !NEGATED! -n '__fish_contains_opt !SHORT! !LONG!' -d '!DOC!'\\n\";\n"
+     },
+     {
+      "newText": "/// Generate completions for Fish.\n///\n/// Reference: <https://fishshell.com/docs/current/completions.html>\npub(crate) fn generate() -> String {\n    let mut out = String::new();\n    out.push_str(include_str!(\"prelude.fish\"));\n    out.push('\\n');\n    for flag in FLAGS.iter() {\n",
+      "oldText": "/// Generate completions for Fish.\npub(crate) fn generate() -> String {\n    let mut out = String::new();\n    for flag in FLAGS.iter() {\n"
+     },
+     {
+      "newText": "        if let Some(negated) = flag.name_negated() {\n            let short = match flag.name_short() {\n                None => \"\".to_string(),\n                Some(byte) => char::from(byte).to_string(),\n            };\n            out.push_str(\n",
+      "oldText": "        if let Some(negated) = flag.name_negated() {\n            out.push_str(\n"
+     }
+    ],
+    "path": "/app/crates/core/flags/complete/fish.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "content": "# Usage: __rg_contains_opt LONG [SHORT]\nfunction __rg_contains_opt --description 'Specialized __fish_contains_opt'\n    # Cache the config file because this function is called many times per\n    # completion attempt.\n    # The cache will persist for the entire shell session (even if the\n    # variable or the file contents change).\n    if not set -q __rg_config\n        set -g __rg_config\n        if set -qx RIPGREP_CONFIG_PATH\n            set __rg_config (\n                cat -- $RIPGREP_CONFIG_PATH 2>/dev/null \\\n                | string trim \\\n                | string match -rv '^$|^#'\n            )\n        end\n    end\n\n    set -l commandline (commandline -cpo) (commandline -ct) $__rg_config\n\n    if contains -- \"--$argv[1]\" $commandline\n        return 0\n    end\n\n    if set -q argv[2]\n        if string match -qr -- \"^-[^-]*$argv[2]\" $commandline\n            return 0\n        end\n    end\n\n    return 1\nend\n",
+    "path": "/app/crates/core/flags/complete/prelude.fish"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "Unreleased changes. Release notes have not yet been written.\n\nBug fixes:\n\n* [BUG #829](https://github.com/BurntSushi/ripgrep/issues/829),\n  [BUG #2731](https://github.com/BurntSushi/ripgrep/issues/2731),\n  [BUG #2747](https://github.com/BurntSushi/ripgrep/issues/2747),\n  [BUG #2778](https://github.com/BurntSushi/ripgrep/issues/2778),\n  [BUG #2836](https://github.com/BurntSushi/ripgrep/issues/2836),\n  [BUG #2933](https://github.com/BurntSushi/ripgrep/pull/2933):\n  Fix bug related to gitignores from parent directories.\n\n",
+      "oldText": "Unreleased changes. Release notes have not yet been written.\n\n"
+     }
+    ],
+    "path": "/app/CHANGELOG.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "                let path = abs_parent_path.join(\n                    self.parents()\n                        .take_while(|ig| !ig.0.is_absolute_parent)\n                        .last()\n                        .map_or(path, |ig| {\n                            strip_if_is_prefix(\n                                \"/\",\n                                strip_if_is_prefix(\n                                    strip_if_is_prefix(\n                                        \"./\",\n                                        ig.0.dir.as_path(),\n                                    ),\n                                    path,\n                                ),\n                            )\n                        }),\n                );\n",
+      "oldText": "                let dirpath = self.0.dir.as_path();\n                let path_prefix = match strip_prefix(\"./\", dirpath) {\n                    None => dirpath,\n                    Some(stripped_dot_slash) => stripped_dot_slash,\n                };\n                let path = match strip_prefix(path_prefix, path) {\n                    None => abs_parent_path.join(path),\n                    Some(p) => {\n                        let p = match strip_prefix(\"/\", p) {\n                            None => p,\n                            Some(p) => p,\n                        };\n                        abs_parent_path.join(p)\n                    }\n                };\n"
+     },
+     {
+      "newText": "\n/// Strips `prefix` from `path` if it's a prefix, otherwise returns `path`\n/// unchanged.\nfn strip_if_is_prefix<'a, P: AsRef<Path> + ?Sized>(\n    prefix: &'a P,\n    path: &'a Path,\n) -> &'a Path {\n    strip_prefix(prefix, path).map_or(path, |p| p)\n}\n\n#[cfg(test)]\n",
+      "oldText": "\n#[cfg(test)]\n"
+     }
+    ],
+    "path": "/app/crates/ignore/src/dir.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "\n// See: https://github.com/BurntSushi/ripgrep/issues/829\nrgtest!(r829_original, |dir: Dir, _cmd: TestCommand| {\n    dir.create_dir(\"a/b\");\n    dir.create(\".ignore\", \"/a/b\");\n    dir.create(\"a/b/test.txt\", \"Sample text\");\n\n    {\n        let mut cmd = dir.command();\n        cmd.args(&[\"Sample\"]).assert_err();\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.args(&[\"Sample\", \"a\"]).assert_err();\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.current_dir(dir.path().join(\"a\"));\n        cmd.args(&[\"Sample\"]).assert_err();\n    }\n});\n\n// See: https://github.com/BurntSushi/ripgrep/issues/2731\nrgtest!(r829_2731, |dir: Dir, _cmd: TestCommand| {\n    dir.create_dir(\"some_dir/build\");\n    dir.create(\"some_dir/build/foo\", \"string\");\n    dir.create(\".ignore\", \"build/\\n!/some_dir/build/\");\n\n    {\n        let mut cmd = dir.command();\n        eqnice!(\"some_dir/build/foo\\n\", cmd.arg(\"-l\").arg(\"string\").stdout());\n    }\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"some_dir/build/foo\\n\",\n            cmd.arg(\"-l\").arg(\"string\").arg(\"some_dir\").stdout()\n        );\n    }\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"./some_dir/build/foo\\n\",\n            cmd.arg(\"-l\").arg(\"string\").arg(\"./some_dir\").stdout()\n        );\n    }\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"some_dir/build/foo\\n\",\n            cmd.arg(\"-l\").arg(\"string\").arg(\"some_dir/build\").stdout()\n        );\n    }\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"./some_dir/build/foo\\n\",\n            cmd.arg(\"-l\").arg(\"string\").arg(\"./some_dir/build\").stdout()\n        );\n    }\n});\n\n// See: https://github.com/BurntSushi/ripgrep/issues/2747\nrgtest!(r829_2747, |dir: Dir, _cmd: TestCommand| {\n    dir.create_dir(\"a/c/b\");\n    dir.create_dir(\"a/src/f/b\");\n    dir.create(\"a/c/b/foo\", \"\");\n    dir.create(\"a/src/f/b/foo\", \"\");\n    dir.create(\".ignore\", \"/a/*/b\");\n\n    {\n        let mut cmd = dir.command();\n        eqnice!(\"a/src/f/b/foo\\n\", cmd.arg(\"--files\").stdout());\n    }\n    {\n        let mut cmd = dir.command();\n        eqnice!(\"a/src/f/b/foo\\n\", cmd.arg(\"--files\").arg(\"a/src\").stdout());\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.current_dir(dir.path().join(\"a/src\"));\n        eqnice!(\"f/b/foo\\n\", cmd.arg(\"--files\").stdout());\n    }\n});\n\n// See: https://github.com/BurntSushi/ripgrep/issues/2778\nrgtest!(r829_2778, |dir: Dir, _cmd: TestCommand| {\n    dir.create_dir(\"parent/subdir\");\n    dir.create(\".ignore\", \"/parent/*.txt\");\n    dir.create(\"parent/ignore-me.txt\", \"\");\n    dir.create(\"parent/subdir/dont-ignore-me.txt\", \"\");\n\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"parent/subdir/dont-ignore-me.txt\\n\",\n            cmd.arg(\"--files\").stdout()\n        );\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.current_dir(dir.path().join(\"parent\"));\n        eqnice!(\"subdir/dont-ignore-me.txt\\n\", cmd.arg(\"--files\").stdout());\n    }\n});\n\n// See: https://github.com/BurntSushi/ripgrep/issues/2836\nrgtest!(r829_2836, |dir: Dir, _cmd: TestCommand| {\n    dir.create_dir(\"testdir/sub/sub2\");\n    dir.create(\".ignore\", \"/testdir/sub/sub2/\\n\");\n    dir.create(\"testdir/sub/sub2/foo\", \"\");\n\n    {\n        let mut cmd = dir.command();\n        cmd.arg(\"--files\").assert_err();\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.current_dir(dir.path().join(\"testdir\"));\n        cmd.arg(\"--files\").assert_err();\n    }\n});\n\n// See: https://github.com/BurntSushi/ripgrep/pull/2933\nrgtest!(r829_2933, |dir: Dir, mut cmd: TestCommand| {\n    dir.create_dir(\"testdir/sub/sub2\");\n    dir.create(\".ignore\", \"/testdir/sub/sub2/\");\n    dir.create(\"testdir/sub/sub2/testfile\", \"needle\");\n\n    let args = &[\"--files-with-matches\", \"needle\"];\n    cmd.current_dir(dir.path().join(\"testdir\"));\n    cmd.args(args).assert_err();\n});\n\n// See: https://github.com/BurntSushi/ripgrep/issues/900\n",
+      "oldText": "\n// See: https://github.com/BurntSushi/ripgrep/issues/900\n"
+     },
+     {
+      "newText": "    eqnice!(\"./rust/source.rs\\n\", dir.command().args(args).stdout());\n\n    dir.create_dir(\"rust1/target/onemore\");\n    dir.create(\".ignore\", \"rust1/target/onemore\");\n    dir.create(\"rust1/source.rs\", \"needle\");\n    dir.create(\"rust1/target/onemore/rustdoc-output.html\", \"needle\");\n    let args = &[\"--files-with-matches\", \"needle\", \"rust1\"];\n    eqnice!(\"rust1/source.rs\\n\", dir.command().args(args).stdout());\n    let args = &[\"--files-with-matches\", \"needle\", \"./rust1\"];\n    eqnice!(\"./rust1/source.rs\\n\", dir.command().args(args).stdout());\n});\n",
+      "oldText": "    eqnice!(\"./rust/source.rs\\n\", dir.command().args(args).stdout());\n});\n"
+     }
+    ],
+    "path": "/app/tests/regression.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    eqnice!(\".a/c/file:test\\n\", cmd.arg(\"--hidden\").arg(\"test\").stdout());\n});\n\n// See: https://github.com/BurntSushi/ripgrep/pull/2711\n//\n// Note that this isn't a regression test. In particular, this didn't fail\n// with ripgrep 14.1.1. I couldn't figure out how to turn what the OP gave me\n// into a failing test.\nrgtest!(r2711, |dir: Dir, _cmd: TestCommand| {\n    dir.create_dir(\"a/b\");\n    dir.create(\"a/.ignore\", \".foo\");\n    dir.create(\"a/b/.foo\", \"\");\n\n    {\n        let mut cmd = dir.command();\n        eqnice!(\"a/.ignore\\n\", cmd.arg(\"--hidden\").arg(\"--files\").stdout());\n    }\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"./a/.ignore\\n\",\n            cmd.arg(\"--hidden\").arg(\"--files\").arg(\"./\").stdout()\n        );\n    }\n\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"a/.ignore\\n\",\n            cmd.arg(\"--hidden\").arg(\"--files\").arg(\"a\").stdout()\n        );\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.arg(\"--hidden\").arg(\"--files\").arg(\"a/b\").assert_err();\n    }\n    {\n        let mut cmd = dir.command();\n        eqnice!(\n            \"./a/.ignore\\n\",\n            cmd.arg(\"--hidden\").arg(\"--files\").arg(\"./a\").stdout()\n        );\n    }\n\n    {\n        let mut cmd = dir.command();\n        cmd.current_dir(dir.path().join(\"a\"));\n        eqnice!(\".ignore\\n\", cmd.arg(\"--hidden\").arg(\"--files\").stdout());\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.current_dir(dir.path().join(\"a\").join(\"b\"));\n        cmd.arg(\"--hidden\").arg(\"--files\").assert_err();\n    }\n    {\n        let mut cmd = dir.command();\n        cmd.current_dir(dir.path().join(\"./a\"));\n        eqnice!(\".ignore\\n\", cmd.arg(\"--hidden\").arg(\"--files\").stdout());\n    }\n});\n",
+      "oldText": "    eqnice!(\".a/c/file:test\\n\", cmd.arg(\"--hidden\").arg(\"test\").stdout());\n});\n"
+     }
+    ],
+    "path": "/app/tests/regression.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        run: cargo doc --no-deps --document-private-items --workspace\n\n  fuzz_testing:\n    name: Compile Fuzz Test Targets\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout repository\n        uses: actions/checkout@v4\n\n      - name: Install required packages (Ubuntu)\n        run: |\n          sudo apt-get update\n          sudo apt-get install g++ --yes\n\n      - name: Install Rust\n        uses: dtolnay/rust-toolchain@master\n        with:\n          toolchain: stable\n\n      - name: Install Fuzzer\n        run: cargo install cargo-fuzz\n        working-directory: fuzz\n\n      - name: Verify fuzz targets build\n        run: cargo check\n        working-directory: fuzz\n",
+      "oldText": "        run: cargo doc --no-deps --document-private-items --workspace\n"
+     }
+    ],
+    "path": "/app/.github/workflows/ci.yml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "checksum = \"e16d2d3311acee920a9eb8d33b8cbc1787ce4a264e85f964c2404b969bdcd487\"\n\n[[package]]\nname = \"arbitrary\"\nversion = \"1.4.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"dde20b3d026af13f561bdd0f15edf01fc734f0dafcedbaf42bba506a9517f223\"\ndependencies = [\n \"derive_arbitrary\",\n]\n\n",
+      "oldText": "checksum = \"e16d2d3311acee920a9eb8d33b8cbc1787ce4a264e85f964c2404b969bdcd487\"\n\n"
+     },
+     {
+      "newText": "[[package]]\nname = \"derive_arbitrary\"\nversion = \"1.4.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"30542c1ad912e0e3d22a1935c290e12e8a29d704a420177a31faad4a601a0800\"\ndependencies = [\n \"proc-macro2\",\n \"quote\",\n \"syn\",\n]\n\n[[package]]\nname = \"encoding_rs\"\n",
+      "oldText": "[[package]]\nname = \"encoding_rs\"\n"
+     },
+     {
+      "newText": " \"aho-corasick\",\n \"arbitrary\",\n \"bstr\",\n",
+      "oldText": " \"aho-corasick\",\n \"bstr\",\n"
+     }
+    ],
+    "path": "/app/Cargo.lock"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  \"/scripts/\",\n  \"/crates/fuzz\",\n]\n",
+      "oldText": "  \"/scripts/\",\n]\n"
+     }
+    ],
+    "path": "/app/Cargo.toml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  zsh xz-utils liblz4-tool musl-tools brotli zstd g++\n",
+      "oldText": "  zsh xz-utils liblz4-tool musl-tools brotli zstd\n"
+     }
+    ],
+    "path": "/app/ci/ubuntu-install-packages"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "aho-corasick = \"1.1.1\"\narbitrary = { version = \"1.3.2\", optional = true, features = [\"derive\"] }\nbstr = { version = \"1.6.2\", default-features = false, features = [\"std\"] }\n",
+      "oldText": "aho-corasick = \"1.1.1\"\nbstr = { version = \"1.6.2\", default-features = false, features = [\"std\"] }\n"
+     },
+     {
+      "newText": "default = [\"log\"]\narbitrary = [\"dep:arbitrary\"]\n# DEPRECATED. It is a no-op. SIMD is done automatically through runtime\n",
+      "oldText": "default = [\"log\"]\n# DEPRECATED. It is a no-op. SIMD is done automatically through runtime\n"
+     }
+    ],
+    "path": "/app/crates/globset/Cargo.toml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "#[derive(Clone, Debug, Eq)]\n#[cfg_attr(feature = \"arbitrary\", derive(arbitrary::Arbitrary))]\npub struct Glob {\n",
+      "oldText": "#[derive(Clone, Debug, Eq)]\npub struct Glob {\n"
+     },
+     {
+      "newText": "#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]\n#[cfg_attr(feature = \"arbitrary\", derive(arbitrary::Arbitrary))]\nstruct GlobOptions {\n",
+      "oldText": "#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]\nstruct GlobOptions {\n"
+     },
+     {
+      "newText": "#[derive(Clone, Debug, Default, Eq, PartialEq)]\n#[cfg_attr(feature = \"arbitrary\", derive(arbitrary::Arbitrary))]\nstruct Tokens(Vec<Token>);\n",
+      "oldText": "#[derive(Clone, Debug, Default, Eq, PartialEq)]\nstruct Tokens(Vec<Token>);\n"
+     },
+     {
+      "newText": "#[derive(Clone, Debug, Eq, PartialEq)]\n#[cfg_attr(feature = \"arbitrary\", derive(arbitrary::Arbitrary))]\nenum Token {\n",
+      "oldText": "#[derive(Clone, Debug, Eq, PartialEq)]\nenum Token {\n"
+     }
+    ],
+    "path": "/app/crates/globset/src/glob.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "or to enable case insensitive matching.\n\n# Crate Features\n\nThis crate includes optional features that can be enabled if necessary.\nThese features are not required but may be useful depending on the use case.\n\nThe following features are available:\n\n* **arbitrary** -\n  Enabling this feature introduces a public dependency on the\n  [`arbitrary`](https://crates.io/crates/arbitrary)\n  crate. Namely, it implements the `Arbitrary` trait from that crate for the\n  [`Glob`] type. This feature is disabled by default.\n*/\n",
+      "oldText": "or to enable case insensitive matching.\n*/\n"
+     }
+    ],
+    "path": "/app/crates/globset/src/lib.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "content": "target\ncorpus\nartifacts\ncoverage\n",
+    "path": "/app/fuzz/.gitignore"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\nversion = 4\n\n[[package]]\nname = \"aho-corasick\"\nversion = \"1.1.2\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"b2969dcb958b36655471fc61f7e416fa76033bdd4bfed0678d8fee1e2d07a1f0\"\ndependencies = [\n \"memchr\",\n]\n\n[[package]]\nname = \"arbitrary\"\nversion = \"1.3.2\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"7d5a26814d8dcb93b0e5a0ff3c6d80a8843bafb21b39e8e18a6f05471870e110\"\ndependencies = [\n \"derive_arbitrary\",\n]\n\n[[package]]\nname = \"bstr\"\nversion = \"1.9.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"c48f0051a4b4c5e0b6d365cd04af53aeaa209e3cc15ec2cdb69e73cc87fbd0dc\"\ndependencies = [\n \"memchr\",\n \"serde\",\n]\n\n[[package]]\nname = \"cc\"\nversion = \"1.0.83\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"f1174fb0b6ec23863f8b971027804a42614e347eafb0a95bf0b12cdae21fc4d0\"\ndependencies = [\n \"jobserver\",\n \"libc\",\n]\n\n[[package]]\nname = \"derive_arbitrary\"\nversion = \"1.3.2\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"67e77553c4162a157adbf834ebae5b415acbecbeafc7a74b0e886657506a7611\"\ndependencies = [\n \"proc-macro2\",\n \"quote\",\n \"syn\",\n]\n\n[[package]]\nname = \"fuzz\"\nversion = \"0.0.1\"\ndependencies = [\n \"globset\",\n \"libfuzzer-sys\",\n]\n\n[[package]]\nname = \"globset\"\nversion = \"0.4.16\"\ndependencies = [\n \"aho-corasick\",\n \"arbitrary\",\n \"bstr\",\n \"log\",\n \"regex-automata\",\n \"regex-syntax\",\n]\n\n[[package]]\nname = \"jobserver\"\nversion = \"0.1.27\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"8c37f63953c4c63420ed5fd3d6d398c719489b9f872b9fa683262f8edd363c7d\"\ndependencies = [\n \"libc\",\n]\n\n[[package]]\nname = \"libc\"\nversion = \"0.2.152\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"13e3bf6590cbc649f4d1a3eefc9d5d6eb746f5200ffb04e5e142700b8faa56e7\"\n\n[[package]]\nname = \"libfuzzer-sys\"\nversion = \"0.4.7\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"a96cfd5557eb82f2b83fed4955246c988d331975a002961b07c81584d107e7f7\"\ndependencies = [\n \"arbitrary\",\n \"cc\",\n \"once_cell\",\n]\n\n[[package]]\nname = \"log\"\nversion = \"0.4.20\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"b5e6163cb8c49088c2c36f57875e58ccd8c87c7427f7fbd50ea6710b2f3f2e8f\"\n\n[[package]]\nname = \"memchr\"\nversion = \"2.7.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"523dc4f511e55ab87b694dc30d0f820d60906ef06413f93d4d7a1385599cc149\"\n\n[[package]]\nname = \"once_cell\"\nversion = \"1.19.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"3fdb12b2476b595f9358c5161aa467c2438859caa136dec86c26fdd2efe17b92\"\n\n[[package]]\nname = \"proc-macro2\"\nversion = \"1.0.78\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"e2422ad645d89c99f8f3e6b88a9fdeca7fabeac836b1002371c4367c8f984aae\"\ndependencies = [\n \"unicode-ident\",\n]\n\n[[package]]\nname = \"quote\"\nversion = \"1.0.35\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"291ec9ab5efd934aaf503a6466c5d5251535d108ee747472c3977cc5acc868ef\"\ndependencies = [\n \"proc-macro2\",\n]\n\n[[package]]\nname = \"regex-automata\"\nversion = \"0.4.4\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"3b7fa1134405e2ec9353fd416b17f8dacd46c473d7d3fd1cf202706a14eb792a\"\ndependencies = [\n \"aho-corasick\",\n \"memchr\",\n \"regex-syntax\",\n]\n\n[[package]]\nname = \"regex-syntax\"\nversion = \"0.8.2\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"c08c74e62047bb2de4ff487b251e4a92e24f48745648451635cec7d591162d9f\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.195\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"63261df402c67811e9ac6def069e4786148c4563f4b50fd4bf30aa370d626b02\"\ndependencies = [\n \"serde_derive\",\n]\n\n[[package]]\nname = \"serde_derive\"\nversion = \"1.0.195\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"46fe8f8603d81ba86327b23a2e9cdf49e1255fb94a4c5f297f6ee0547178ea2c\"\ndependencies = [\n \"proc-macro2\",\n \"quote\",\n \"syn\",\n]\n\n[[package]]\nname = \"syn\"\nversion = \"2.0.48\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"0f3531638e407dfc0814761abb7c00a5b54992b849452a0646b7f65c9f770f3f\"\ndependencies = [\n \"proc-macro2\",\n \"quote\",\n \"unicode-ident\",\n]\n\n[[package]]\nname = \"unicode-ident\"\nversion = \"1.0.12\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"3354b9ac3fae1ff6755cb6db53683adb661634f67557942dea4facebec0fee4b\"\n",
+    "path": "/app/fuzz/Cargo.lock"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "[package]\nname = \"fuzz\"\nversion = \"0.0.1\"\npublish = false\nedition = \"2021\"\n\n[package.metadata]\ncargo-fuzz = true\n\n[dependencies]\nlibfuzzer-sys = \"0.4\"\nglobset = { path = \"../crates/globset\", features = [\"arbitrary\"] }\n\n# Prevent this from interfering with workspaces\n[workspace]\nmembers = [\".\"]\n\n[profile.release]\ndebug = 1\n\n[[bin]]\nname = \"fuzz_glob\"\npath = \"fuzz_targets/fuzz_glob.rs\"\ntest = false\ndoc = false\n",
+    "path": "/app/fuzz/Cargo.toml"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "# Fuzz Testing\n\n## Introduction\n\nFuzz testing produces pseudo-random / arbitrary data that is used to find\nstability issues within a code base. While Rust provides a strong type system,\nthis does not guarantee that an object will convert properly from one struct\nto another. It is the responsibility of the developer to ensure that a struct\nis converted properly. Fuzz testing will generate input within the domain of\neach property. This arbitrary data can then be used to convert from ObjectA\nto ObjectB and then back. This type of testing will help catch bugs that the\ntype system is not able to see.\n\n## Installation\n\nThis crate relies on the `cargo-fuzz` component. To install this component,\nrun the following from the `fuzz` directory:\n\n```bash\ncargo install cargo-fuzz\n```\n\n## Listing Targets\n\nOnce installed, fuzz targets can be listed by running the following command:\n\n```bash\ncargo fuzz list\n```\n\nThis command will print out a list of all targets that can be tested.\n\n## Running Fuzz Tests\n\nTo run a fuzz test, the target must be specified:\n\n```bash\ncargo fuzz run <target>\n```\n\nNote that the above will run the fuzz test indefinitely. Use the\n`-max_total_time=<num seconds>` flag to specify how many seconds the test\nshould run for:\n\n```bash\ncargo fuzz run <target> -- -max_total_time=5\n```\n\nThe above command will run the fuzz test for five seconds. If the test\ncompletes without error it will show how many tests were run successfully.\nThe test will abort and return a non-zero error code if it is able to produce\nan error. The arbitrary input will be displayed in the event of a failure.\n",
+    "path": "/app/fuzz/README.md"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "#![no_main]\n\nuse std::str::FromStr;\n\nuse globset::Glob;\n\nlibfuzzer_sys::fuzz_target!(|glob_str: &str| {\n    let Ok(glob) = Glob::new(glob_str) else {\n        return;\n    };\n\n    let Ok(glob2) = Glob::from_str(glob_str) else {\n        return;\n    };\n\n    // Verify that a `Glob` constructed with `new` is the same as a `Glob`` constructed\n    // with `from_str`.\n    assert_eq!(glob, glob2);\n\n    // Verify that `Glob::glob` produces the same string as the original.\n    assert_eq!(glob.glob(), glob_str);\n});\n",
+    "path": "/app/fuzz/fuzz_targets/fuzz_glob.rs"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        \"WORKSPACE\", \"WORKSPACE.bazel\", \"WORKSPACE.bzlmod\",\n",
+      "oldText": "        \"WORKSPACE\", \"WORKSPACE.bazel\",\n"
+     }
+    ],
+    "path": "/app/crates/ignore/src/default_types.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        bytes = &mut bytes[i + 1..];\n\n        // To search for adjacent `src` bytes we use a different strategy.\n        // Since binary data tends to have long runs of NUL terminators,\n        // it is faster to compare one-byte-at-a-time than to stop and start\n        // memchr (through `find_byte`) for every byte in a sequence.\n        while bytes.get(0) == Some(&src) {\n",
+      "oldText": "        bytes = &mut bytes[i + 1..];\n        while bytes.get(0) == Some(&src) {\n"
+     },
+     {
+      "newText": "    fn replace() {\n        assert_eq!(replace_str(\"\", b'b', b'z'), (s(\"\"), None));\n        assert_eq!(replace_str(\"a\", b'a', b'a'), (s(\"a\"), None));\n        assert_eq!(replace_str(\"a\", b'b', b'z'), (s(\"a\"), None));\n        assert_eq!(replace_str(\"abc\", b'b', b'z'), (s(\"azc\"), Some(1)));\n",
+      "oldText": "    fn replace() {\n        assert_eq!(replace_str(\"abc\", b'b', b'z'), (s(\"azc\"), Some(1)));\n"
+     }
+    ],
+    "path": "/app/crates/searcher/src/line_buffer.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  Fix bug related to gitignores from parent directories.\n* [BUG #2177](https://github.com/BurntSushi/ripgrep/issues/2177):\n  Ignore a UTF-8 BOM marker at the start of `.gitignore` (and similar files).\n\n",
+      "oldText": "  Fix bug related to gitignores from parent directories.\n\n"
+     }
+    ],
+    "path": "/app/CHANGELOG.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "            };\n\n            // Match Git's handling of .gitignore files that begin with the Unicode BOM\n            const UTF8_BOM: &str = \"\\u{feff}\";\n            let line =\n                if i == 0 { line.trim_start_matches(UTF8_BOM) } else { &line };\n\n            if let Err(err) = self.add_line(Some(path.to_path_buf()), &line) {\n",
+      "oldText": "            };\n            if let Err(err) = self.add_line(Some(path.to_path_buf()), &line) {\n"
+     }
+    ],
+    "path": "/app/crates/ignore/src/gitignore.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "content": "\ufeffignore/this/path\n# This file begins with a BOM (U+FEFF)\n",
+    "path": "/app/crates/ignore/tests/gitignore_skip_bom.gitignore"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "use ignore::gitignore::GitignoreBuilder;\n\nconst IGNORE_FILE: &'static str = \"tests/gitignore_skip_bom.gitignore\";\n\n/// Skip a Byte-Order Mark (BOM) at the beginning of the file, matching Git's\n/// behavior.\n///\n/// Ref: <https://github.com/BurntSushi/ripgrep/issues/2177>\n#[test]\nfn gitignore_skip_bom() {\n    let mut builder = GitignoreBuilder::new(\"ROOT\");\n    let error = builder.add(IGNORE_FILE);\n    assert!(error.is_none(), \"failed to open gitignore file\");\n    let g = builder.build().unwrap();\n\n    assert!(g.matched(\"ignore/this/path\", false).is_ignore());\n}\n",
+    "path": "/app/crates/ignore/tests/gitignore_skip_bom.rs"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "{process_time:0.6} seconds total\n",
+      "oldText": "{process_time:0.6} seconds\n"
+     }
+    ],
+    "path": "/app/crates/core/main.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  Completions for the fish shell take ripgrep's config file into account.\n* [FEATURE #2841](https://github.com/BurntSushi/ripgrep/pull/2841):\n  Add `italic` to the list of available style attributes in `--color`.\n\n",
+      "oldText": "  Completions for the fish shell take ripgrep's config file into account.\n\n"
+     }
+    ],
+    "path": "/app/CHANGELOG.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  `bold`, `nointense`, `intense`, `nounderline`, `underline`, `noitalic` or\n  `italic`. If `{attribute}` is `fg` or `bg`, then `{value}` should be a color.\n",
+      "oldText": "  `bold`, `nointense`, `intense`, `nounderline` or `underline`. If\n  `{attribute}` is `fg` or `bg`, then `{value}` should be a color.\n"
+     }
+    ],
+    "path": "/app/FAQ.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "\\fBnounderline\\fP, \\fBunderline\\fP, \\fBnoitalic\\fP or \\fBitalic\\fP.\n",
+      "oldText": "\\fBnounderline\\fP or \\fBunderline\\fP.\n"
+     }
+    ],
+    "path": "/app/crates/core/flags/defs.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "                 underline, noitalic, italic.\",\n",
+      "oldText": "                 underline.\",\n"
+     },
+     {
+      "newText": "/// `underline`, `nounderline`, `italic`, `noitalic`.\n",
+      "oldText": "/// `underline`, `nounderline`.\n"
+     },
+     {
+      "newText": "    NoUnderline,\n    Italic,\n    NoItalic,\n}\n",
+      "oldText": "    NoUnderline,\n}\n"
+     },
+     {
+      "newText": "                }\n                Style::Italic => {\n                    cspec.set_italic(true);\n                }\n                Style::NoItalic => {\n                    cspec.set_italic(false);\n                }\n            },\n",
+      "oldText": "                }\n            },\n"
+     },
+     {
+      "newText": "            \"nounderline\" => Ok(Style::NoUnderline),\n            \"italic\" => Ok(Style::Italic),\n            \"noitalic\" => Ok(Style::NoItalic),\n            _ => Err(ColorError::UnrecognizedStyle(s.to_string())),\n",
+      "oldText": "            \"nounderline\" => Ok(Style::NoUnderline),\n            _ => Err(ColorError::UnrecognizedStyle(s.to_string())),\n"
+     }
+    ],
+    "path": "/app/crates/printer/src/color.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "intense, nounderline, underline, noitalic, italic.\n",
+      "oldText": "intense, nounderline, underline.\n"
+     }
+    ],
+    "path": "/app/tests/regression.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo build --offline"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && cargo test --offline -q -p globset -p ignore -p grep-searcher"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

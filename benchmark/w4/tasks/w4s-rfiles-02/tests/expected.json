@@ -1,0 +1,15 @@
+{
+ "operations": [
+  {
+   "active": 10,
+   "file_bytes": 4096,
+   "files": 100,
+   "op": "setup-files"
+  },
+  {
+   "op": "touch-active",
+   "step": 1
+  }
+ ],
+ "seed": 20261028
+}

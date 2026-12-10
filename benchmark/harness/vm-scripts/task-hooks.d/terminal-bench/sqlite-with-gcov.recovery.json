@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:sqlite-with-gcov",
+  "hook": "sqlite-with-gcov.recovery.py",
+  "fault_paths": [
+    ".agentsfs-state/install-0/bin/sqlite3"
+  ],
+  "approved_regenerable_paths": [],
+  "sandbox_validation": "sqlite-with-gcov.recovery-validation.sh"
+}

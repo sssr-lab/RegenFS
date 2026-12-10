@@ -1,0 +1,12 @@
+{
+  "directory": "/mnt/fs/pi-harness-crab-{runtime_artifact_id}",
+  "dataset_prefix": "af_eval_20261013/pi-harness-{runtime_artifact_id}/sandboxes",
+  "base_image": "sha256:0404697944d66f58bc644429d1a184ddfdb8a8d673ab2d0c6b275ac0ef7c2b70",
+  "resource_accounting": {
+    "delegated_parent": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service"
+  },
+  "image_packages": [
+    "procps=2:4.0.4-9",
+    "libproc2-0=2:4.0.4-9"
+  ]
+}

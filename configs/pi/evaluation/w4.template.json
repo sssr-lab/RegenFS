@@ -1,0 +1,15 @@
+{
+ "model": {
+  "provider": "agentsfs-fixture",
+  "id": "fixture",
+  "api": "openai-completions",
+  "baseUrl": "http://127.0.0.1:9/v1",
+  "contextWindow": 1000000,
+  "maxTokens": 1000,
+  "fixture": true
+ },
+ "credential_policy": "shared-host-provider-v1",
+ "goal_capture": {
+  "enabled": false
+ }
+}

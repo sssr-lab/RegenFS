@@ -1,0 +1,17 @@
+{
+ "absent": [
+  "b.txt",
+  "d.txt"
+ ],
+ "files": {
+  "a.txt": {
+   "sha256": "06f961b802bc46ee168555f066d28f4f0e9afdf3f88174c1ee6f9de004fc30a0"
+  },
+  "c.txt": {
+   "sha256": "12f37a8a84034d3e623d726fe10e5031f4df997ac13f4d5571b5a90c41fb84fe"
+  },
+  "e.txt": {
+   "sha256": "20514397d70d8fb99e021a5f28fbeba3fc29814ec452ef1a3a3fcf42b08bb752"
+  }
+ }
+}

@@ -1,0 +1,1 @@
+W4 W4S task `w4s-files-35`: a passive tree of 7197 files of 4 KiB and 10 active files, synced, then 3 rewrites of the active files; no restore. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

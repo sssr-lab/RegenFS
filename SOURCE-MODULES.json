@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "modules": [
+    {
+      "path": "baseline/branchfs",
+      "commit": "a4b6592d31aacb4d2f94d0c80f43d47d38063fa9",
+      "url": "https://github.com/multikernel/branchfs.git"
+    },
+    {
+      "path": "baseline/contextfs",
+      "commit": "5daff08f620cfcd04384e16f5fe34829a874bba9",
+      "url": "https://github.com/thustorage/ContextFS.git"
+    },
+    {
+      "path": "baseline/crab",
+      "commit": "9607d61a41dc44358cf078c4b438bfd971c8ee9d",
+      "url": "https://github.com/open-agent-infra/crab.git"
+    },
+    {
+      "path": "baseline/deltabox",
+      "commit": "7bf5dd3787b350c0b424d0d4499e9a02f42a0544",
+      "url": "https://github.com/dongyunpeng-sjtu/deltabox.git"
+    },
+    {
+      "path": "benchmark/frontier-swe",
+      "commit": "111464af7933002a9192240798cbcf65d2790296",
+      "url": "https://github.com/Proximal-Labs/frontier-swe.git"
+    },
+    {
+      "path": "benchmark/swe-marathon",
+      "commit": "1ae44d4656c40ad9f8891bccb8820d31286d0590",
+      "url": "https://github.com/abundant-ai/swe-marathon.git"
+    },
+    {
+      "path": "linux-6.12",
+      "commit": "2538fbeff8a94ee2b54eb09d92209e24a1e650d4",
+      "url": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git"
+    },
+    {
+      "path": "pi",
+      "commit": "06a466935536f8c9bcacb2d5efc0fc021be1bdff",
+      "url": "https://github.com/earendil-works/pi.git"
+    }
+  ]
+}

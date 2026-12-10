@@ -1,0 +1,1 @@
+W4 W4M task `w4m-paths`: data path, metadata and checkpointed-file history on a persistent path (data/, a standalone engine) and a sidecar path (build/, the same engine loaded into make), 49 tool calls. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

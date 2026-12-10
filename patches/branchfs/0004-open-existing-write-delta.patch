@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): reopen an existing write delta without O_CREAT
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/fs.rs b/src/fs.rs
+index 50ec35e..326bd91 100644
+--- a/src/fs.rs
++++ b/src/fs.rs
+@@ -754,7 +754,6 @@ impl Filesystem for BranchFs {
+         // Open delta for writing and cache the fd
+         match std::fs::OpenOptions::new()
+             .write(true)
+-            .create(true)
+             .truncate(false)
+             .open(&delta)
+         {

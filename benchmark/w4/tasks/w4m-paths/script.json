@@ -1,0 +1,304 @@
+{
+ "branches": {},
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 1"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 2"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 3"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 4"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 5"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 6"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 7"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 8"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 9"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 10"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 11"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 12"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 13"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 14"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 15"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 16"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 17"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 18"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 19"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 20"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 21"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 22"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 23"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 24"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 25"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 26"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 27"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 28"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 29"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 30"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 31"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 32"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 33"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 34"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 35"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 36"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 37"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 38"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 39"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 40"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 41"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 42"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 43"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 44"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 45"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 46"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 47"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 48"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4m.py step 49"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

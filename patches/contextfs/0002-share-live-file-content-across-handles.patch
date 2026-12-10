@@ -1,0 +1,881 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(contextfs): share live file content across open handles
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/cas/daemon.cpp b/src/cas/daemon.cpp
+index fdbefbb..e94dbbc 100644
+--- a/src/cas/daemon.cpp
++++ b/src/cas/daemon.cpp
+@@ -239,11 +239,79 @@ void Daemon::release_fh(uint64_t fh) {
+     fh_table_.erase(fh);
+ }
+ 
++std::shared_ptr<LiveFileState> Daemon::live_file_for_path(const std::string& path, uint32_t branch_id) {
++    std::lock_guard<std::mutex> lk(fh_table_mu_);
++    for (const auto& item : fh_table_) {
++        const auto& state = item.second;
++        if (state && !state->stale && state->branch_id == branch_id && state->live &&
++            state->live->linked && state->live->path == path) return state->live;
++    }
++    return nullptr;
++}
++
++bool Daemon::load_live_base(LiveFileState& file) {
++    if (file.base_cache_loaded) return true;
++    if (file.base_blob != ZERO_HASH && !store_.read_blob(file.base_blob, file.base_cache)) return false;
++    file.base_cache_loaded = true;
++    return true;
++}
++
++bool Daemon::flush_live_file(LiveFileState& file, WorkingTree& wt) {
++    // Unlinked/replaced objects remain readable through their open FDs but
++    // never resurrect a path or overwrite a new inode created at that name.
++    if (!file.linked || !file.write_buf || !file.write_buf->is_dirty()) return true;
++    auto entry = wt.lookup(file.path);
++    if (!entry || entry->kind != EntryKind::Blob || !load_live_base(file)) return false;
++    auto data = file.write_buf->materialize(file.base_cache);
++    Hash blob = store_.write_blob(data);
++    if (blob == ZERO_HASH) return false;
++    auto next = std::make_unique<WriteBuffer>(blob, data.size());
++    wt.insert(file.path, {EntryKind::Blob, blob, entry->mode});
++    file.base_blob = blob;
++    file.base_size = data.size();
++    file.base_cache = std::move(data);
++    file.base_cache_loaded = true;
++    file.write_buf = std::move(next);
++    return true;
++}
++
++void Daemon::detach_live_file(const std::string& path, uint32_t branch_id) {
++    std::lock_guard<std::mutex> lk(fh_table_mu_);
++    for (const auto& item : fh_table_) {
++        const auto& state = item.second;
++        if (state && !state->stale && state->branch_id == branch_id && state->live && state->live->path == path)
++            state->live->linked = false;
++    }
++}
++
++void Daemon::rename_live_files(const std::string& from, const std::string& to,
++                              uint32_t branch_id, bool directory) {
++    std::lock_guard<std::mutex> lk(fh_table_mu_);
++    std::unordered_set<LiveFileState*> seen;
++    std::vector<std::shared_ptr<LiveFileState>> moved;
++    for (const auto& item : fh_table_) {
++        const auto& state = item.second;
++        if (!state || state->stale || state->branch_id != branch_id || !state->live || !state->live->linked) continue;
++        auto file = state->live;
++        if (!seen.insert(file.get()).second) continue;
++        if (file->path == from || (directory && file->path.compare(0, from.size()+1, from+"/") == 0))
++            moved.push_back(file);
++        else if (file->path == to) file->linked = false;
++    }
++    for (const auto& file : moved) file->path = to + file->path.substr(from.size());
++}
++
+ int64_t Daemon::dirty_fh_size_for_path(const std::string& path, uint32_t branch_id) {
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
+     for (auto& [_, state] : fh_table_) {
+-        if (!state || state->stale || !state->write_buf) continue;
+-        if (state->path != path) continue;
++        if (!state || state->stale) continue;
++        if (state->live) {
++            const auto& file = *state->live;
++            if (state->branch_id == branch_id && file.linked && file.path == path && file.write_buf->is_dirty())
++                return static_cast<int64_t>(file.write_buf->effective_size(file.base_size));
++            continue;
++        }
++        if (!state->write_buf || state->path != path) continue;
+         if (state->branch_id != branch_id) continue;
+         if (!state->write_buf->is_dirty()) continue;
+         uint64_t base = state->base_cache_loaded ? state->base_cache.size() : state->base_size;
+@@ -266,9 +334,14 @@ bool Daemon::flush_fhs_for_branch(uint32_t branch_id) {
+ 
+ bool Daemon::flush_fhs_for_branch(uint32_t branch_id, WorkingTree& wt) {
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
++    std::unordered_set<LiveFileState*> flushed;
+     for (auto& [_, state] : fh_table_) {
+         if (state->branch_id != branch_id) continue;
+         if (state->stale) continue;
++        if (state->live) {
++            if (flushed.insert(state->live.get()).second && !flush_live_file(*state->live, wt)) return false;
++            continue;
++        }
+         if (!state->write_buf || !state->write_buf->is_dirty()) continue;
+         if (!state->base_cache_loaded) {
+             if (state->base_blob != ZERO_HASH) store_.read_blob(state->base_blob, state->base_cache);
+@@ -292,7 +365,10 @@ bool Daemon::flush_fhs_for_branch(uint32_t branch_id, WorkingTree& wt) {
+ void Daemon::invalidate_fhs_for_branch(uint32_t branch_id) {
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
+     for (auto& [_, state] : fh_table_)
+-        if (state->branch_id == branch_id) state->stale = true;
++        if (state->branch_id == branch_id) {
++            state->stale = true;
++            if (state->live) state->live->linked = false;
++        }
+ }
+ 
+ std::shared_ptr<BranchContext> Daemon::branch(uint32_t id) {
+@@ -681,9 +757,15 @@ MemoryStats Daemon::collect_memory_stats() {
+     }
+     {
+         std::lock_guard<std::mutex> lk(fh_table_mu_);
++        std::unordered_set<LiveFileState*> counted;
+         for (auto& [fh, st] : fh_table_) {
+             (void)fh;
+-            if (st && st->write_buf) {
++            if (st && st->live) {
++                if (counted.insert(st->live.get()).second) {
++                    out.write_buffer_count++;
++                    out.write_buffer_dirty_bytes += st->live->write_buf->dirty_bytes();
++                }
++            } else if (st && st->write_buf) {
+                 out.write_buffer_count++;
+                 out.write_buffer_dirty_bytes += st->write_buf->dirty_bytes();
+             }
+@@ -722,6 +804,9 @@ static GcLiveRoots collect_live_roots_locked(
+         for (auto& [fh, st] : fh_table) {
+             (void)fh;
+             if (!st) continue;
++            // Retain both the FH's immutable reply object and current shared base.
++            if (st->live && st->live->base_blob != ZERO_HASH)
++                live.fh_blob_hashes.push_back(st->live->base_blob);
+             if (!(st->base_blob == ZERO_HASH))
+                 live.fh_blob_hashes.push_back(st->base_blob);
+             if (!(st->pinned_commit == ZERO_HASH))
+diff --git a/src/cas/daemon.h b/src/cas/daemon.h
+index c7a2cfc..32a99f2 100644
+--- a/src/cas/daemon.h
++++ b/src/cas/daemon.h
+@@ -40,7 +40,25 @@ using PlatformRuntimeProcessController = PosixRuntimeProcessController;
+ class TelemetryRegistry;
+ class CgroupWatch;
+ 
++// Linux handles share mutable content only within one live branch/path object.
++// Per-FH stale/commit/immutable BlobView ownership remains separate below.
++struct LiveFileState {
++    std::string path;
++    uint32_t mode = 0100644;
++    bool linked = true;
++    uint64_t version = 0;
++    Hash base_blob = ZERO_HASH;
++    uint64_t base_size = 0;
++    std::vector<uint8_t> base_cache;
++    bool base_cache_loaded = false;
++    std::unique_ptr<WriteBuffer> write_buf;
++};
++
+ struct FhState {
++    std::shared_ptr<LiveFileState> live;
++    int open_flags = 0;
++    uint64_t view_version = 0;
++    // Existing per-handle fields/API remain for unmodified non-Linux adapters.
+     std::string path;
+     uint32_t branch_id = 0;
+     Hash pinned_commit;
+@@ -79,7 +97,7 @@ struct BranchMemoryStats {
+ };
+ 
+ // Aggregated memory snapshot: per-branch tree stats, outstanding write-buffer
+-// dirty bytes summed across open file handles, and the process VmRSS. The
++// dirty bytes (shared Linux buffers counted once), and the process VmRSS. The
+ // stats.memory command serializes this verbatim (the JSON shape is a contract
+ // for the mem-and-gc benchmark harness).
+ struct MemoryStats {
+@@ -233,6 +251,14 @@ public:
+     int64_t dirty_fh_size_for_path(const std::string& path, uint32_t branch_id);
+ 
+     void ensure_base_cache(FhState& s);
++    // Caller holds the owning branch checkpoint_mu before taking fh_table_mu_.
++    std::shared_ptr<LiveFileState> live_file_for_path(const std::string& path, uint32_t branch_id);
++    bool load_live_base(LiveFileState& file);
++    bool flush_live_file(LiveFileState& file, WorkingTree& wt);
++    void detach_live_file(const std::string& path, uint32_t branch_id);
++    void rename_live_files(const std::string& from, const std::string& to,
++                           uint32_t branch_id, bool directory);
++
+ 
+     static bool is_hidden(const std::string& path);
+ 
+diff --git a/src/cas/platform/linux/fuse_adapter.cpp b/src/cas/platform/linux/fuse_adapter.cpp
+index 782afeb..8303cce 100644
+--- a/src/cas/platform/linux/fuse_adapter.cpp
++++ b/src/cas/platform/linux/fuse_adapter.cpp
+@@ -16,6 +16,7 @@
+ #include <cstring>
+ #include <ctime>
+ #include <fcntl.h>
++#include <linux/fs.h>
+ #include <sys/resource.h>
+ #include <sys/stat.h>
+ #include <sys/statvfs.h>
+@@ -135,6 +136,15 @@ static int cas_getattr(const char* path, struct stat* st, struct fuse_file_info*
+     std::unique_lock<std::mutex> lk(br->checkpoint_mu);
+     if (br->retired) return -ESTALE;
+     if (s && s->stale) return -ESTALE;
++    if (s && s->live) {
++        const auto& file = *s->live;
++        st->st_mode = file.mode;
++        st->st_nlink = file.linked ? 1 : 0;
++        st->st_uid = fuse_get_context()->uid;
++        st->st_gid = fuse_get_context()->gid;
++        st->st_size = static_cast<off_t>(file.write_buf->effective_size(file.base_size));
++        return 0;
++    }
+     auto entry = br->wt.lookup(path);
+     if (!entry) return -ENOENT;
+ 
+@@ -184,11 +194,34 @@ static int cas_getattr(const char* path, struct stat* st, struct fuse_file_info*
+     return 0;
+ }
+ 
++// Called with the branch checkpoint lock. Every open retains its own immutable
++// reply FD until RELEASE, even after its content version becomes obsolete.
++static int allocate_live_handle(Daemon* d, const std::shared_ptr<BranchContext>& br,
++                                const std::shared_ptr<LiveFileState>& file,
++                                struct fuse_file_info* fi) {
++    auto state = std::make_unique<FhState>();
++    state->path = file->path;
++    state->branch_id = br->branch_id;
++    state->pinned_commit = ZERO_HASH;
++    state->base_blob = ZERO_HASH;
++    d->refs().read_ref(br->name, state->pinned_commit);
++    state->live = file;
++    state->open_flags = fi->flags;
++    state->view_version = file->version;
++    if ((fi->flags & O_ACCMODE) != O_WRONLY && !file->write_buf->is_dirty() && file->base_blob != ZERO_HASH) {
++        int error = d->store().open_blob(file->base_blob, state->blob_view);
++        if (error) return -error;
++        state->base_blob = file->base_blob; // GC root for this retained reply view.
++        state->fd_read_eligible = true;
++    }
++    fi->fh = d->allocate_fh(std::move(state));
++    fi->direct_io = 1;
++    return 0;
++}
++
+ static int cas_open(const char* path, struct fuse_file_info* fi) {
+     if (is_fast_control_path(path)) {
+-        int accmode = fi->flags & O_ACCMODE;
+-        if (accmode != O_RDONLY) return -EACCES;
+-        if (fi->flags & (O_TRUNC | O_APPEND)) return -EACCES;
++        if ((fi->flags & O_ACCMODE) != O_RDONLY || (fi->flags & (O_TRUNC | O_APPEND))) return -EACCES;
+         fi->direct_io = 1;
+         return 0;
+     }
+@@ -196,160 +229,104 @@ static int cas_open(const char* path, struct fuse_file_info* fi) {
+     Daemon* d = get_daemon();
+     if (Daemon::is_hidden(path)) return -ENOENT;
+     if (auto* bs = d->bootstrap()) bs->ensure_path(path);
+-
+     auto br = resolve_branch(d);
+-    {
+-        std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-        if (br->retired) return -ESTALE;
+-        auto entry = br->wt.lookup(path);
+-        if (!entry) return -ENOENT;
+-        if (entry->kind != EntryKind::Blob) return -EISDIR;
+-
+-        // O_TRUNC via open() — FUSE delivers it atomically here by default
+-        // (FUSE_CAP_ATOMIC_O_TRUNC). Replace the blob with an empty one before
+-        // initializing FhState so the first write doesn't overlay onto the old
+-        // content's tail.
+-        Hash base_blob = entry->hash;
+-        uint64_t base_size = 0;
+-        bool truncated = (fi->flags & O_TRUNC) != 0;
+-        BlobView view;
+-        if (truncated) {
+-            base_blob = d->store().write_blob(nullptr, 0);
+-            br->wt.insert(path, {EntryKind::Blob, base_blob, entry->mode});
+-        } else if (base_blob != ZERO_HASH) {
+-            int blob_error = d->store().open_blob(base_blob, view);
+-            if (blob_error != 0) return -blob_error;
+-            base_size = view.payload_size();
++    std::lock_guard<std::mutex> lk(br->checkpoint_mu);
++    if (br->retired) return -ESTALE;
++    auto entry = br->wt.lookup(path);
++    if (!entry) return -ENOENT;
++    if (entry->kind != EntryKind::Blob) return -EISDIR;
++    auto file = d->live_file_for_path(path, br->branch_id);
++    if (!file) {
++        file = std::make_shared<LiveFileState>();
++        file->path = path;
++        file->mode = entry->mode;
++        file->base_blob = entry->hash;
++        if (entry->hash != ZERO_HASH) {
++            int error = d->store().blob_payload_size(entry->hash, file->base_size);
++            if (error) return -error;
+         }
+-
+-        auto state = std::make_unique<FhState>();
+-        state->path = path;
+-        state->branch_id = br->branch_id;
+-        d->refs().read_ref(br->name, state->pinned_commit);
+-        state->base_blob = base_blob;
+-        state->base_size = base_size;
+-        if (truncated) state->base_cache_loaded = true;  // known empty
+-        state->write_buf = std::make_unique<WriteBuffer>(base_blob, base_size);
+-        // Retain the fd-backed view only for read-capable, non-truncating
+-        // opens. Create/O_TRUNC handles stay ineligible (fd_read_eligible
+-        // remains false); the default BlobView is already invalid.
+-        // Eligibility also requires a valid view: a ZERO_HASH entry (failed
+-        // write_blob) has no object to open, and its reads must fall through
+-        // to the overlay path, which serves it as an empty file — matching
+-        // getattr — rather than EIO from an invalid fd.
+-        int accmode = fi->flags & O_ACCMODE;
+-        state->fd_read_eligible =
+-            !truncated && accmode != O_WRONLY && static_cast<bool>(view);
+-        if (state->fd_read_eligible) state->blob_view = std::move(view);
+-        fi->fh = d->allocate_fh(std::move(state));
++        file->write_buf = std::make_unique<WriteBuffer>(file->base_blob, file->base_size);
+     }
+-
+-    // Bypass kernel page cache so reads always go through our handler —
+-    // required for read-your-writes and for observing ESTALE after rollback.
+-    fi->direct_io = 1;
+-    return 0;
++    if (fi->flags & O_TRUNC) {
++        file->write_buf->truncate(0);
++        ++file->version;
++    }
++    return allocate_live_handle(d, br, file, fi);
+ }
+ 
+ static int cas_create(const char* path, mode_t mode, struct fuse_file_info* fi) {
+     if (touches_fast_control_path(path)) return fast_control_mutation_error(path);
+     Daemon* d = get_daemon();
+     if (Daemon::is_hidden(path)) return -EACCES;
+-
+     auto br = resolve_branch(d);
+-    {
+-        std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-        if (br->retired) return -ESTALE;
+-        Hash empty = d->store().write_blob(nullptr, 0);
+-        br->wt.insert(path, {EntryKind::Blob, empty, (uint32_t)(mode & 07777) | 0100000});
+-
+-        auto state = std::make_unique<FhState>();
+-        state->path = path;
+-        state->branch_id = br->branch_id;
+-        d->refs().read_ref(br->name, state->pinned_commit);
+-        state->base_blob = empty;
+-        state->base_size = 0;
+-        state->base_cache_loaded = true;
+-        state->write_buf = std::make_unique<WriteBuffer>(empty, 0);
+-        fi->fh = d->allocate_fh(std::move(state));
+-    }
+-
+-    // Bypass kernel page cache — see cas_open.
+-    fi->direct_io = 1;
+-    return 0;
++    std::lock_guard<std::mutex> lk(br->checkpoint_mu);
++    if (br->retired) return -ESTALE;
++    if (br->wt.lookup(path)) return -EEXIST;
++    Hash empty = d->store().write_blob(nullptr, 0);
++    if (empty == ZERO_HASH) return -EIO;
++    auto file = std::make_shared<LiveFileState>();
++    file->path = path;
++    file->mode = (mode & 07777) | S_IFREG;
++    file->base_blob = empty;
++    file->base_cache_loaded = true;
++    file->write_buf = std::make_unique<WriteBuffer>(empty, 0);
++    br->wt.insert(path, {EntryKind::Blob, empty, file->mode});
++    return allocate_live_handle(d, br, file, fi);
+ }
+ 
+ static int cas_read(const char*, char* buf, size_t size, off_t offset,
+-                     struct fuse_file_info* fi) {
++                    struct fuse_file_info* fi) {
+     Daemon* d = get_daemon();
+     auto s = d->get_fh(fi->fh);
+-    if (!s) return -EBADF;
++    if (!s || !s->live) return -EBADF;
+     auto br = branch_for_fh(d, s);
+-    // Serialize against the branch's checkpoint flush, concurrent
+-    // write-buffer mutations, and stale-handle invalidation.
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-    if (br->retired) return -ESTALE;
+-    if (s->stale) return -ESTALE;
+-    d->ensure_base_cache(*s);
+-    size_t n = s->write_buf->read((uint64_t)offset, (uint8_t*)buf, size, s->base_cache);
+-    return (int)n;
++    if (br->retired || s->stale) return -ESTALE;
++    if (offset < 0) return -EINVAL;
++    if (!d->load_live_base(*s->live)) return -EIO;
++    return static_cast<int>(s->live->write_buf->read(offset, reinterpret_cast<uint8_t*>(buf), size, s->live->base_cache));
+ }
+ 
+ static int cas_write(const char*, const char* buf, size_t size, off_t offset,
+-                      struct fuse_file_info* fi) {
++                     struct fuse_file_info* fi) {
+     Daemon* d = get_daemon();
+     auto s = d->get_fh(fi->fh);
+-    if (!s) return -EBADF;
++    if (!s || !s->live) return -EBADF;
+     auto br = branch_for_fh(d, s);
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-    if (br->retired) return -ESTALE;
+-    if (s->stale) return -ESTALE;
+-    // First mutation on this handle: once it mutates it must never again serve
+-    // reads from the immutable blob fd (which would miss in-flight writes).
+-    s->fd_read_eligible = false;
+-    s->write_buf->write((uint64_t)offset, (const uint8_t*)buf, size);
+-    return (int)size;
++    if (br->retired || s->stale) return -ESTALE;
++    if (offset < 0) return -EINVAL;
++    auto& file = *s->live;
++    if (s->open_flags & O_APPEND) offset = static_cast<off_t>(file.write_buf->effective_size(file.base_size));
++    file.write_buf->write(offset, reinterpret_cast<const uint8_t*>(buf), size);
++    if (size) ++file.version;
++    return static_cast<int>(size);
+ }
+ 
+-static int cas_flush(const char*, struct fuse_file_info* fi) {
++static int flush_live_handle(struct fuse_file_info* fi, bool explicit_fsync) {
+     Daemon* d = get_daemon();
+     auto s = d->get_fh(fi->fh);
+-    if (!s) return -EBADF;
++    if (!s || !s->live) return -EBADF;
+     auto br = branch_for_fh(d, s);
+-    // Serialize against the branch's checkpoint flush, concurrent
+-    // write-buffer mutations, and stale-handle invalidation.
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-    if (br->retired) return -ESTALE;
+-    if (s->stale) return -ESTALE;
+-    if (!s->write_buf || !s->write_buf->is_dirty()) return 0;
+-
+-    d->ensure_base_cache(*s);
+-    auto data = s->write_buf->materialize(s->base_cache);
+-    Hash new_blob = d->store().write_blob(data);
+-    // Fix I5: refuse to corrupt the working tree on write_blob failure.
+-    if (new_blob == ZERO_HASH) return -EIO;
+-
+-    auto existing = br->wt.lookup(s->path);
+-    uint32_t mode = existing ? existing->mode : 0100644;
+-    br->wt.insert(s->path, {EntryKind::Blob, new_blob, mode});
+-
+-    s->base_blob = new_blob;
+-    s->base_size = data.size();
+-    s->base_cache = std::move(data);
+-    s->base_cache_loaded = true;
+-    s->write_buf->clear();
+-    return 0;
++    if (br->retired || s->stale) return -ESTALE;
++    // Merely closing a reader must not acquire the writer's CAS flush cost.
++    if (!explicit_fsync && (s->open_flags & O_ACCMODE) == O_RDONLY && !(s->open_flags & O_TRUNC)) return 0;
++    return d->flush_live_file(*s->live, br->wt) ? 0 : -EIO;
++}
++
++static int cas_flush(const char*, struct fuse_file_info* fi) {
++    return flush_live_handle(fi, false);
+ }
+ 
+-static int cas_fsync(const char* path, int /*datasync*/, struct fuse_file_info* fi) {
+-    return cas_flush(path, fi);
++static int cas_fsync(const char*, int, struct fuse_file_info* fi) {
++    return flush_live_handle(fi, true);
+ }
+ 
+ static int cas_release(const char* path, struct fuse_file_info* fi) {
+-    Daemon* d = get_daemon();
+-    (void)cas_flush(path, fi);
+-    d->release_fh(fi->fh);
+-    fi->fh = 0;
+-    return 0;
++    int error = cas_flush(path, fi);
++    get_daemon()->release_fh(fi->fh);
++    return error;
+ }
+ 
+ static int cas_readdir(const char* path, void* buf, fuse_fill_dir_t filler,
+@@ -377,35 +354,32 @@ static int cas_readdir(const char* path, void* buf, fuse_fill_dir_t filler,
+ 
+ static int cas_truncate(const char* path, off_t length, struct fuse_file_info* fi) {
+     if (touches_fast_control_path(path)) return fast_control_mutation_error(path);
++    if (length < 0) return -EINVAL;
+     Daemon* d = get_daemon();
+     if (Daemon::is_hidden(path)) return -EACCES;
+     if (auto* bs = d->bootstrap()) bs->ensure_path(path);
+-
+-    if (fi) {
+-        auto s = d->get_fh(fi->fh);
+-        if (!s) return -EBADF;
+-        auto br = branch_for_fh(d, s);
+-        std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-        if (br->retired) return -ESTALE;
+-        if (s->stale) return -ESTALE;
+-        // Same mutation rule as cas_write: truncate forfeits fd-backed reads.
+-        s->fd_read_eligible = false;
+-        s->write_buf->truncate((uint64_t)length);
+-        return 0;
+-    }
+-
+-    auto br = resolve_branch(d);
++    auto s = fi ? d->get_fh(fi->fh) : nullptr;
++    if (fi && (!s || !s->live)) return -EBADF;
++    auto br = s ? branch_for_fh(d, s) : resolve_branch(d);
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-    if (br->retired) return -ESTALE;
++    if (br->retired || (s && s->stale)) return -ESTALE;
++    auto file = s ? s->live : d->live_file_for_path(path, br->branch_id);
++    if (file) {
++        file->write_buf->truncate(length);
++        ++file->version;
++        // Path truncate already published CAS in the original adapter. Keep
++        // that boundary: it may have only read-only open handles afterward.
++        return !s && !d->flush_live_file(*file, br->wt) ? -EIO : 0;
++    }
+     auto entry = br->wt.lookup(path);
+     if (!entry) return -ENOENT;
+     if (entry->kind != EntryKind::Blob) return -EISDIR;
+-
+-    std::vector<uint8_t> blob;
+-    if (entry->hash != ZERO_HASH) d->store().read_blob(entry->hash, blob);
+-    blob.resize((size_t)length, 0);
+-    Hash new_blob = d->store().write_blob(blob);
+-    br->wt.insert(path, {EntryKind::Blob, new_blob, entry->mode});
++    std::vector<uint8_t> data;
++    if (entry->hash != ZERO_HASH && !d->store().read_blob(entry->hash, data)) return -EIO;
++    data.resize(static_cast<size_t>(length), 0);
++    Hash blob = d->store().write_blob(data);
++    if (blob == ZERO_HASH) return -EIO;
++    br->wt.insert(path, {EntryKind::Blob, blob, entry->mode});
+     return 0;
+ }
+ 
+@@ -454,6 +428,7 @@ static int cas_unlink(const char* path) {
+     if (!e) return -ENOENT;
+     if (e->kind == EntryKind::Tree) return -EISDIR;
+     br->wt.remove(path);
++    d->detach_live_file(path, br->branch_id);
+     return 0;
+ }
+ 
+@@ -488,7 +463,7 @@ static int cas_mkdir(const char* path, mode_t mode) {
+ }
+ 
+ static int cas_rename(const char* from, const char* to, unsigned int flags) {
+-    (void)flags;
++    if (flags & ~RENAME_NOREPLACE) return -EINVAL;
+     if (touches_fast_control_path(from, to)) return -EACCES;
+     Daemon* d = get_daemon();
+     if (Daemon::is_hidden(from) || Daemon::is_hidden(to)) return -EACCES;
+@@ -499,11 +474,20 @@ static int cas_rename(const char* from, const char* to, unsigned int flags) {
+     auto e = br->wt.lookup(from);
+     if (!e) return -ENOENT;
+ 
++    if (std::strcmp(from, to) == 0) return 0;
++    auto target = br->wt.lookup(to);
++    if ((flags & RENAME_NOREPLACE) && target) return -EEXIST;
++    if (e->kind == EntryKind::Tree) {
++        if (std::string(to).compare(0, std::strlen(from)+1, std::string(from)+"/") == 0) return -EINVAL;
++        if (target && target->kind != EntryKind::Tree) return -ENOTDIR;
++        if (target && !br->wt.list_dir(to).empty()) return -ENOTEMPTY;
++    } else if (target && target->kind == EntryKind::Tree) return -EISDIR;
+     if (e->kind == EntryKind::Tree) {
+         br->wt.rename_dir(from, to);
+     } else {
+         br->wt.rename_entry(from, to);
+     }
++    d->rename_live_files(from, to, br->branch_id, e->kind == EntryKind::Tree);
+     return 0;
+ }
+ 
+@@ -567,6 +551,7 @@ static int cas_chmod(const char* path, mode_t mode, struct fuse_file_info* fi) {
+     if (!entry) return -ENOENT;
+     entry->mode = (entry->mode & S_IFMT) | (mode & 07777);
+     br->wt.insert(path, *entry);
++    if (auto file = d->live_file_for_path(path, br->branch_id)) file->mode = entry->mode;
+     return 0;
+ }
+ 
+@@ -646,10 +631,12 @@ static int make_overlay_read_buf(Daemon* d, const std::shared_ptr<FhState>& s,
+         std::free(result);
+         return -ENOMEM;
+     }
+-    d->ensure_base_cache(*s);
+-    size_t count = s->write_buf->read(
++    if (!s->live || !d->load_live_base(*s->live)) {
++        std::free(memory);std::free(result);return -EIO;
++    }
++    size_t count = s->live->write_buf->read(
+         static_cast<uint64_t>(offset), static_cast<uint8_t*>(memory),
+-        size, s->base_cache);
++        size, s->live->base_cache);
+     std::memset(result, 0, sizeof(*result));
+     result->count = 1;
+     result->buf[0].size = count;
+@@ -659,11 +646,10 @@ static int make_overlay_read_buf(Daemon* d, const std::shared_ptr<FhState>& s,
+     return 0;
+ }
+ 
+-// FUSE read_buf op: serves zero-copy (fd-backed) reads for clean handles and
+-// falls back to the memory-backed overlay for handles that have been written
+-// or truncated. fd_read_eligible flips to false on the first mutation, so once
+-// a handle mutates it always reads through the overlay (which honors the
+-// post-write content, never the stale immutable blob fd).
++// FUSE read_buf op: use the FH-owned immutable view only while its captured
++// content version matches. Another handle's write/truncate changes the shared
++// version, so every older reader falls back to the current memory overlay.
++// Never replace an obsolete view: it may still back an in-flight read reply.
+ //
+ // fd lifetime invariant: the fd placed in the returned bufvec is consumed by
+ // libfuse (spliced into the read reply) AFTER this callback returns — outside
+@@ -684,7 +670,8 @@ static int cas_read_buf(const char*, struct fuse_bufvec** out, size_t size,
+     if (br->retired) return -ESTALE;
+     if (s->stale) return -ESTALE;
+     if (offset < 0) return -EINVAL;
+-    if (s->fd_read_eligible)
++    if (!s->live) return -EBADF;
++    if (s->fd_read_eligible && s->view_version == s->live->version)
+         return make_fd_read_buf(s->blob_view, size, offset, out);
+     return make_overlay_read_buf(d, s, size, offset, out);
+ }
+diff --git a/src/cas/write_buffer.cpp b/src/cas/write_buffer.cpp
+index a2f9f99..4263e96 100644
+--- a/src/cas/write_buffer.cpp
++++ b/src/cas/write_buffer.cpp
+@@ -75,7 +75,7 @@ size_t WriteBuffer::read(uint64_t offset, uint8_t* buf, size_t len,
+     // Start with base data or zeros
+     for (size_t i = 0; i < avail; i++) {
+         uint64_t pos = offset + i;
+-        if (pos < base_data.size())
++        if (pos < base_data.size() && (!base_visible_limit_ || pos < *base_visible_limit_))
+             buf[i] = base_data[pos];
+         else
+             buf[i] = 0;
+@@ -99,6 +99,8 @@ size_t WriteBuffer::read(uint64_t offset, uint8_t* buf, size_t len,
+ 
+ void WriteBuffer::truncate(uint64_t new_size) {
+     size_override_ = new_size;
++    // Extending after a shrink exposes zeros, never the old immutable tail.
++    base_visible_limit_ = base_visible_limit_ ? std::min(*base_visible_limit_, new_size) : new_size;
+     // Trim overlay entries past new_size
+     auto it = overlay_.lower_bound(new_size);
+     while (it != overlay_.end()) {
+@@ -133,6 +135,7 @@ std::vector<uint8_t> WriteBuffer::materialize(const std::vector<uint8_t>& base_d
+     std::vector<uint8_t> result(eff);
+     if (eff > 0) {
+         size_t copy_len = std::min((size_t)eff, base_data.size());
++        if (base_visible_limit_) copy_len = std::min(copy_len, static_cast<size_t>(*base_visible_limit_));
+         std::memcpy(result.data(), base_data.data(), copy_len);
+     }
+     for (auto& [ov_off, ov_data] : overlay_) {
+@@ -145,6 +148,7 @@ std::vector<uint8_t> WriteBuffer::materialize(const std::vector<uint8_t>& base_d
+ void WriteBuffer::clear() {
+     overlay_.clear();
+     size_override_.reset();
++    base_visible_limit_.reset();
+     dirty_bytes_ = 0;
+ }
+ 
+diff --git a/src/cas/write_buffer.h b/src/cas/write_buffer.h
+index 0427fe3..93af225 100644
+--- a/src/cas/write_buffer.h
++++ b/src/cas/write_buffer.h
+@@ -37,6 +37,7 @@ private:
+     uint64_t base_size_;
+     std::map<uint64_t, std::vector<uint8_t>> overlay_;
+     std::optional<uint64_t> size_override_;
++    std::optional<uint64_t> base_visible_limit_;
+     uint64_t dirty_bytes_ = 0;
+ };
+ 
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 3bea6a3..5dbc119 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -284,6 +284,19 @@ if(NOT MSVC)
+     target_compile_options(agentvfs_runtime_counter_fixture PRIVATE -Wall -Wextra -Wpedantic)
+ endif()
+ 
++target_compile_options(cas_test_write_buffer PRIVATE -UNDEBUG)
++
++add_executable(cas_test_linux_live_files
++    unit/test_linux_live_files.cpp
++    support/ebpf_loader_stub.cpp
++    ../src/cas/platform/linux/fuse_read_buffer.cpp)
++target_include_directories(cas_test_linux_live_files PRIVATE ${FUSE3_INCLUDE_DIRS})
++target_compile_options(cas_test_linux_live_files PRIVATE ${FUSE3_CFLAGS_OTHER})
++target_link_libraries(cas_test_linux_live_files PRIVATE cas_core ${FUSE3_LIBRARIES} Threads::Threads)
++if(AGENTVFS_EBPF)
++    target_link_libraries(cas_test_linux_live_files PRIVATE ${LIBBPF_LIBRARIES} elf z)
++endif()
++
+ add_executable(cas_test_fuse_read_buffer
+     unit/test_fuse_read_buffer.cpp
+     ../src/cas/platform/linux/fuse_read_buffer.cpp)
+@@ -340,7 +353,8 @@ set(AGENTVFS_STANDALONE_TEST_TARGETS
+     cas_test_wasm_backend
+     cas_test_lua_backend
+     cas_test_ldpreload_preload
+-    cas_test_fuse_read_buffer)
++    cas_test_fuse_read_buffer
++    cas_test_linux_live_files)
+ 
+ foreach(test_target IN LISTS AGENTVFS_STANDALONE_TEST_TARGETS)
+     if(TARGET ${test_target})
+diff --git a/tests/unit/test_linux_live_files.cpp b/tests/unit/test_linux_live_files.cpp
+new file mode 100644
+index 0000000..8e3b808
+--- /dev/null
++++ b/tests/unit/test_linux_live_files.cpp
+@@ -0,0 +1,135 @@
++#define FUSE_USE_VERSION 31
++#include <fuse3/fuse.h>
++static struct fuse_context test_context {};
++extern "C" struct fuse_context* fuse_get_context(void) { return &test_context; }
++#include "../../src/cas/platform/linux/fuse_adapter.cpp"
++#include <filesystem>
++#include <fstream>
++#include <functional>
++#include <iostream>
++#include <unistd.h>
++
++using namespace cas;
++#define REQUIRE(x) do { if (!(x)) { std::cerr << "FAILED " << #x << " at " << __LINE__ << '\n'; std::abort(); } } while (0)
++struct Fixture {
++    std::string root;
++    std::unique_ptr<Daemon> daemon;
++    Fixture() {
++        char name[]="/tmp/ctx-live-unit-XXXXXX"; REQUIRE(mkdtemp(name));root=name;std::cerr<<"fixture_root="<<root<<'\n';
++        std::filesystem::create_directory(root+"/source");std::filesystem::create_directory(root+"/mount");
++        daemon=std::make_unique<Daemon>(root+"/source",root+"/mount",root+"/store");REQUIRE(daemon->initialize());
++        test_context.private_data=daemon.get();test_context.uid=geteuid();test_context.gid=getegid();test_context.pid=getpid();
++    }
++    ~Fixture() { daemon.reset();std::filesystem::remove_all(root); }
++};
++static fuse_file_info create(const char* path,const std::string& text) {
++    fuse_file_info f{};f.flags=O_RDWR;REQUIRE(cas_create(path,0644,&f)==0);
++    REQUIRE(cas_write(path,text.data(),text.size(),0,&f)==(int)text.size());return f;
++}
++static fuse_file_info open_file(const char* path,int flags=O_RDONLY) {
++    fuse_file_info f{};f.flags=flags;REQUIRE(cas_open(path,&f)==0);return f;
++}
++static std::string read_file(fuse_file_info& f,const char* path="/x") {
++    char buf[128]{};int n=cas_read(path,buf,sizeof(buf),0,&f);REQUIRE(n>=0);return std::string(buf,n);
++}
++static std::string read_reply(fuse_bufvec* reply) {
++    std::string text(reply->buf[0].size,'\0');
++    if (reply->buf[0].flags & FUSE_BUF_IS_FD) REQUIRE(pread(reply->buf[0].fd,text.data(),text.size(),reply->buf[0].pos)==(ssize_t)text.size());
++    else if (!text.empty()) std::memcpy(text.data(),reply->buf[0].mem,text.size());
++    return text;
++}
++static void free_reply(fuse_bufvec* reply) {
++    if (!(reply->buf[0].flags & FUSE_BUF_IS_FD)) std::free(reply->buf[0].mem);
++    std::free(reply);
++}
++static void visibility() {
++    Fixture f;auto writer=create("/x","abcdef");auto reader=open_file("/x");
++    REQUIRE(read_file(reader)=="abcdef");
++    REQUIRE(cas_write("/x","Z",1,2,&writer)==1);REQUIRE(read_file(reader)=="abZdef");
++    REQUIRE(cas_release("/x",&writer)==0);REQUIRE(read_file(reader)=="abZdef");
++    fuse_bufvec* reply=nullptr;REQUIRE(cas_read_buf("/x",&reply,128,0,&reader)==0);
++    REQUIRE(read_reply(reply)=="abZdef");free_reply(reply);REQUIRE(cas_release("/x",&reader)==0);
++}
++static void writers_and_truncate() {
++    Fixture f;auto a=create("/x","abcdef");auto b=open_file("/x",O_RDWR);auto r=open_file("/x");
++    REQUIRE(cas_write("/x","A",1,0,&a)==1);REQUIRE(cas_write("/x","B",1,1,&b)==1);
++    REQUIRE(cas_write("/x","C",1,0,&b)==1);REQUIRE(read_file(a)=="CBcdef");
++    REQUIRE(cas_release("/x",&a)==0);REQUIRE(read_file(r)=="CBcdef");
++    REQUIRE(cas_truncate("/x",2,&b)==0);REQUIRE(cas_truncate("/x",6,nullptr)==0);
++    REQUIRE(read_file(r)==std::string("CB\0\0\0\0",6));
++    auto trunc=open_file("/x",O_RDWR|O_TRUNC);REQUIRE(read_file(r).empty());
++    REQUIRE(cas_write("/x","Q",1,0,&b)==1);REQUIRE(read_file(trunc)=="Q");
++    REQUIRE(cas_release("/x",&trunc)==0);REQUIRE(cas_release("/x",&b)==0);REQUIRE(cas_release("/x",&r)==0);
++    auto fresh=open_file("/x");REQUIRE(read_file(fresh)=="Q");
++    REQUIRE(cas_truncate("/x",3,nullptr)==0);REQUIRE(cas_release("/x",&fresh)==0);
++    auto grown=open_file("/x");REQUIRE(read_file(grown)==std::string("Q\0\0",3));REQUIRE(cas_release("/x",&grown)==0);
++}
++static void namespace_identity() {
++    Fixture f;auto source=create("/x","source");auto old=create("/target","old");
++    REQUIRE(cas_rename("/x","/target",0)==0);REQUIRE(read_file(source,"/target")=="source");REQUIRE(read_file(old,"/target")=="old");
++    struct stat detached{};REQUIRE(cas_getattr("/target",&detached,&old)==0);REQUIRE(detached.st_size==3);
++    REQUIRE(cas_write("/target","!",1,0,&old)==1);REQUIRE(cas_release("/target",&old)==0);
++    auto current=open_file("/target");REQUIRE(read_file(current,"/target")=="source");
++    REQUIRE(cas_unlink("/target")==0);auto replacement=create("/target","new");
++    REQUIRE(read_file(current,"/target")=="source");REQUIRE(cas_write("/target","X",1,0,&source)==1);
++    REQUIRE(cas_release("/target",&source)==0);REQUIRE(cas_release("/target",&current)==0);
++    auto newest=open_file("/target");REQUIRE(read_file(newest,"/target")=="new");
++    REQUIRE(cas_release("/target",&newest)==0);REQUIRE(cas_release("/target",&replacement)==0);
++    REQUIRE(cas_mkdir("/dir",0755)==0);auto child=create("/dir/child","child");
++    REQUIRE(cas_rename("/dir","/moved",0)==0);REQUIRE(cas_write("/moved/child","C",1,0,&child)==1);
++    REQUIRE(cas_release("/moved/child",&child)==0);auto moved=open_file("/moved/child");
++    REQUIRE(read_file(moved,"/moved/child")=="Child");REQUIRE(cas_release("/moved/child",&moved)==0);
++    REQUIRE(!f.daemon->working_tree().lookup("/dir/child"));
++}
++static void checkpoint_and_reply_lifetime() {
++    Fixture f;auto a=create("/x","before");REQUIRE(cas_flush("/x",&a)==0);auto r=open_file("/x");
++    fuse_bufvec* old_reply=nullptr;REQUIRE(cas_read_buf("/x",&old_reply,128,0,&r)==0);
++    REQUIRE(old_reply->buf[0].flags & FUSE_BUF_IS_FD);REQUIRE(read_reply(old_reply)=="before");
++    REQUIRE(cas_write("/x","AFTER!",6,0,&a)==6);REQUIRE(read_file(r)=="AFTER!");
++    auto cp=f.daemon->checkpoint_branch(f.daemon->main_branch(),"live-shared");REQUIRE(cp.ok);
++    REQUIRE(read_reply(old_reply)=="before");free_reply(old_reply);
++    REQUIRE(cas_write("/x","mutate",6,0,&a)==6);
++    auto rollback=f.daemon->rollback_branch_to_commit("main",cp.commit_hash);REQUIRE(rollback.ok);
++    char buf[8];REQUIRE(cas_read("/x",buf,8,0,&r)==-ESTALE);REQUIRE(cas_write("/x","bad",3,0,&a)==-ESTALE);
++    REQUIRE(cas_fsync("/x",0,&a)==-ESTALE);REQUIRE(cas_release("/x",&a)==-ESTALE);REQUIRE(!f.daemon->get_fh(a.fh));
++    REQUIRE(cas_release("/x",&r)==-ESTALE);auto fresh=open_file("/x");REQUIRE(read_file(fresh)=="AFTER!");REQUIRE(cas_release("/x",&fresh)==0);
++}
++static void branch_and_append() {
++    Fixture f;auto main=create("/x","main");auto cp=f.daemon->checkpoint_branch(f.daemon->main_branch(),"branch-base");REQUIRE(cp.ok);
++    auto id=f.daemon->create_branch("side","main");REQUIRE(id!=0);
++    std::ifstream input("/proc/self/cgroup");std::string row,cgroup;
++    while (std::getline(input,row)) if (row.rfind("0::",0)==0)cgroup="/sys/fs/cgroup"+row.substr(3);
++    REQUIRE(!cgroup.empty());REQUIRE(f.daemon->router().register_cgroup(cgroup,id));
++    auto side=open_file("/x",O_RDWR);REQUIRE(cas_write("/x","side",4,0,&side)==4);
++    REQUIRE(read_file(main)=="main");REQUIRE(read_file(side)=="side");
++    REQUIRE(f.daemon->router().unregister_cgroup(cgroup));REQUIRE(read_file(side)=="side");
++    auto append=open_file("/x",O_RDWR|O_APPEND);REQUIRE(cas_write("/x","!",1,0,&append)==1);REQUIRE(read_file(main)=="main!");
++    REQUIRE(cas_release("/x",&append)==0);REQUIRE(cas_release("/x",&side)==0);REQUIRE(cas_release("/x",&main)==0);
++}
++static void readonly_close_and_failure() {
++    Fixture f;auto writer=create("/x","base");REQUIRE(cas_flush("/x",&writer)==0);
++    auto before=f.daemon->working_tree().lookup("/x")->hash;auto reader=open_file("/x");
++    REQUIRE(cas_write("/x","new!",4,0,&writer)==4);REQUIRE(read_file(reader)=="new!");
++    REQUIRE(cas_release("/x",&reader)==0);REQUIRE(f.daemon->working_tree().lookup("/x")->hash==before);
++    // Only this test's owned temporary CAS path is obstructed; no permission or
++    // global fault injection, and the dirty state must survive failed publish.
++    auto cp=f.daemon->checkpoint_branch(f.daemon->main_branch(),"before-failure");REQUIRE(cp.ok);
++    REQUIRE(cas_write("/x","FAIL",4,0,&writer)==4);
++    std::filesystem::rename(f.root+"/store/tmp",f.root+"/store/tmp-saved");
++    { std::ofstream blocked(f.root+"/store/tmp");blocked<<"owned blocker"; }
++    REQUIRE(cas_fsync("/x",0,&writer)==-EIO);
++    auto failed=f.daemon->checkpoint_branch(f.daemon->main_branch(),"must-not-publish");REQUIRE(!failed.ok);
++    Hash ref{};REQUIRE(f.daemon->refs().read_ref("main",ref));REQUIRE(ref==cp.commit_hash);
++    REQUIRE(read_file(writer)=="FAIL");
++    std::filesystem::remove(f.root+"/store/tmp");std::filesystem::rename(f.root+"/store/tmp-saved",f.root+"/store/tmp");
++    auto after=f.daemon->checkpoint_branch(f.daemon->main_branch(),"after-failure");REQUIRE(after.ok);
++    REQUIRE(cas_release("/x",&writer)==0);
++}
++
++int main(int argc,char** argv) {
++    const std::pair<const char*,std::function<void()>> cases[]={{"visibility",visibility},{"writers-truncate",writers_and_truncate},
++        {"namespace",namespace_identity},{"checkpoint-reply",checkpoint_and_reply_lifetime},{"branch-append",branch_and_append},{"readonly-failure",readonly_close_and_failure}};
++    bool ran=false;
++    for (const auto& item:cases) if(argc==1 || item.first==std::string(argv[1])) {ran=true;item.second();std::cout<<"PASS "<<item.first<<'\n';}
++    return ran ? 0 : 2;
++}
+diff --git a/tests/unit/test_write_buffer.cpp b/tests/unit/test_write_buffer.cpp
+index 517b8e7..2beb39b 100644
+--- a/tests/unit/test_write_buffer.cpp
++++ b/tests/unit/test_write_buffer.cpp
+@@ -104,7 +104,16 @@ static void test_materialize() {
+     std::printf("  PASS test_materialize\n");
+ }
+ 
++static void test_shrink_then_extend_zero_fills() {
++    std::vector<uint8_t> base={'A','B','C','D','E'};
++    WriteBuffer wb(ZERO_HASH,base.size());wb.truncate(2);wb.truncate(5);
++    const std::vector<uint8_t> wanted={'A','B',0,0,0};
++    assert(wb.materialize(base)==wanted);
++    uint8_t out[5];assert(wb.read(0,out,5,base)==5);assert(std::memcmp(out,wanted.data(),5)==0);
++}
++
+ int main() {
++    test_shrink_then_extend_zero_fills();
+     std::printf("test_write_buffer:\n");
+     test_basic_write_read();
+     test_write_extends_size();

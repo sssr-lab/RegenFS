@@ -1,0 +1,389 @@
+{
+  "schema_version": 1,
+  "kind": "normative original runner source contracts; executors not installed or qualified",
+  "runners": {
+    "terminal-bench": {
+      "suite": "terminal-bench",
+      "name": "Harbor",
+      "version": "registry-source-commit",
+      "repository": "https://github.com/laude-institute/harbor",
+      "commit": "dc933be707feafbb9efcdf092cb8a0e391332617",
+      "installed": false,
+      "defaults": {
+        "network_mode": "public",
+        "build_timeout_sec": 600,
+        "agent_timeout_sec": null,
+        "scorer_timeout_sec": 600,
+        "resources": {
+          "cpus": null,
+          "memory_mb": null,
+          "storage_mb": null,
+          "gpus": null
+        },
+        "force_build": false
+      },
+      "semantics": {
+        "phase_network_overrides": true,
+        "legacy_allow_internet": "explicit network_mode/allowed_hosts wins; otherwise true=public false=no-network",
+        "build_network": "daemon-default; no build.network declared by original compose",
+        "build_resources": {},
+        "build_resource_enforcement": "none; original compose deploy.resources apply to runtime only",
+        "build_timeout": "outer trial environment.start watchdog, independent of agent execution timer",
+        "command": [
+          "sh",
+          "-c",
+          "sleep infinity"
+        ],
+        "entrypoint": "image CONFIG inherited; command overrides image CMD",
+        "writable_rootfs": true,
+        "security": "container engine defaults; no original task escalation declaration",
+        "force_build_without_dockerfile": "prebuilt",
+        "prebuilt_selection": "declared docker_image and not force_build; TB/Marathon retain prebuilt if force_build but Dockerfile absent"
+      },
+      "source_snapshots": [
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-__init__.py.txt",
+          "sha256": "6564e27ec6e128616d6b862c745d2b73edc8ce89f77f4612ef2561dc90c6433f",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/environments/docker/__init__.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-docker-compose-build.yaml.txt",
+          "sha256": "e363cbb606a6a2b9781b8e7c26fb31a83140536d4d55c4a3cb937e3d176b762f",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/environments/docker/docker-compose-build.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-docker-compose-no-network.yaml.txt",
+          "sha256": "17ceef0a82e7dfb63d9f5ce974350f392dd8a323eac174ec69d28a90c7de8388",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/environments/docker/docker-compose-no-network.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-docker.py.txt",
+          "sha256": "181d0a4cd69ce3c4c051cc4ad108882018abd290f631fe86409adcfebf6dedcc",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/environments/docker/docker.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-harbor-config.py.txt",
+          "sha256": "f9cd1d01960de82f1ec025c285a7367cec5eb8e3a2bb0b8e6313e7bce3283e5e",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/models/task/config.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-trial.py.txt",
+          "sha256": "3bb2c0b9dd7553022ba98da96ef5188abc27e2c8475ac949d541f47c5d86ecc6",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/trial/trial.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-LICENSE.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/LICENSE"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-trial-config.py.txt",
+          "sha256": "829d4dbd802ce913ccb1f29f149f5ad83ebb52d6c5e0fb1fb9456790f266f4c2",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/models/trial/config.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-docker-compose-prebuilt.yaml.txt",
+          "sha256": "1dfdd58a598685bb60fb90ca11c4fc16024b5cb1cdf73d83f8f84a2a4978e4d4",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/environments/docker/docker-compose-prebuilt.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/tb-definition.py.txt",
+          "sha256": "6bb4a9bb5747fd3c8dcc92dfa57f4637749fef1dbf3adf932e7400dbe6b0e3ff",
+          "source_url": "https://github.com/laude-institute/harbor/blob/dc933be707feafbb9efcdf092cb8a0e391332617/src/harbor/environments/definition.py"
+        }
+      ],
+      "normative_symbols": {
+        "schema": "EnvironmentConfig, AgentConfig, VerifierConfig, TaskConfig",
+        "runtime_network": "NetworkPolicy / legacy allow_internet",
+        "build_network_resources": "DockerEnvironment._docker_compose_paths + docker-compose-build.yaml; deploy limits are runtime only",
+        "build_timeout": "Trial._environment_build_timeout_sec and _start_environment",
+        "image_acquisition": "models.trial.config.EnvironmentConfig.force_build; DockerEnvironment.start; should_use_prebuilt_docker_image where present"
+      }
+    },
+    "swe-marathon": {
+      "suite": "swe-marathon",
+      "name": "Harbor",
+      "version": "0.13.1",
+      "repository": "https://github.com/RishiDesai/harbor",
+      "commit": "8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b",
+      "installed": false,
+      "defaults": {
+        "network_mode": "public",
+        "build_timeout_sec": 600,
+        "agent_timeout_sec": null,
+        "scorer_timeout_sec": 600,
+        "resources": {
+          "cpus": null,
+          "memory_mb": null,
+          "storage_mb": null,
+          "gpus": null
+        },
+        "force_build": false
+      },
+      "semantics": {
+        "phase_network_overrides": true,
+        "legacy_allow_internet": "explicit network_mode/allowed_hosts wins; otherwise true=public false=no-network",
+        "build_network": "daemon-default; no build.network declared by original compose",
+        "build_resources": {},
+        "build_resource_enforcement": "none; original compose deploy.resources apply to runtime only",
+        "build_timeout": "outer trial environment.start watchdog, independent of agent execution timer",
+        "command": [
+          "sh",
+          "-c",
+          "sleep infinity"
+        ],
+        "entrypoint": "image CONFIG inherited; command overrides image CMD",
+        "writable_rootfs": true,
+        "security": "container engine defaults; no original task escalation declaration",
+        "force_build_without_dockerfile": "prebuilt",
+        "prebuilt_selection": "declared docker_image and not force_build; TB/Marathon retain prebuilt if force_build but Dockerfile absent",
+        "grader_restore_paths": {
+          "task_source_version": "git:1ae44d4656c40ad9f8891bccb8820d31286d0590",
+          "task_source_artifact_sha256": "60d010e412371b43b84bdee1b7ed3d7d7f0d61612f1603fa3f68b99e1b6fe47d",
+          "normal_trial_effective": false,
+          "effective_in": "suite CI Oddish artifact regrading only",
+          "basis": "fixed Harbor TaskConfig ignores grader; suite run-grader workflow explicitly reads TOML and passes mappings to ReplayAgent.setup; normal trials do not instantiate ReplayAgent",
+          "source_snapshots": [
+            "configs/pi/evaluation/public-contract-source/marathon-config.py.txt",
+            "configs/pi/evaluation/public-contract-source/marathon-trial.py.txt",
+            "configs/pi/evaluation/public-contract-source/marathon-ci-replay-agent.py.txt",
+            "configs/pi/evaluation/public-contract-source/marathon-ci-run-grader.yml.txt"
+          ]
+        }
+      },
+      "source_snapshots": [
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-__init__.py.txt",
+          "sha256": "36b6659775601b10c69d5560d6232b56ae13a3082e37336439ae7547d94503c6",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/environments/docker/__init__.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-aggregator.py.txt",
+          "sha256": "c1d8ddea7c087d4cb8596df95a70ca2f46f71870b26ca97e6306afc0f294dd02",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/verifier/aggregator.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-config.py.txt",
+          "sha256": "b68a8339741ca930c7d10a0248ea52a0c4eeab17994bf5355d70f83dc2cbc961",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/models/task/config.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-docker-compose-build.yaml.txt",
+          "sha256": "e363cbb606a6a2b9781b8e7c26fb31a83140536d4d55c4a3cb937e3d176b762f",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/environments/docker/docker-compose-build.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-docker-compose-no-network.yaml.txt",
+          "sha256": "17ceef0a82e7dfb63d9f5ce974350f392dd8a323eac174ec69d28a90c7de8388",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/environments/docker/docker-compose-no-network.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-docker.py.txt",
+          "sha256": "7731dc1cd8b1e1242b18c3d4c0be59164bdd19da317622f3afb5b9bc7d6bf634",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/environments/docker/docker.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-factory.py.txt",
+          "sha256": "78b5bafc9054eac80713fe11cb4a2b1e2c2676b68d7e765019bf5679c8aa63de",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/verifier/factory.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-multi_stage.py.txt",
+          "sha256": "e319e4539a9f564a0923cbd4f81d4245c2881c33bab1d75434a73f39bac8d40d",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/verifier/multi_stage.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-trial.py.txt",
+          "sha256": "656b423c5415e473878760c718f2472c949635ec57509841d6a572354f6e8171",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/trial/trial.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-LICENSE.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/LICENSE"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-trial-config.py.txt",
+          "sha256": "dc686028448062de0f617858080b291db01a296fa7e2660c2a298a7c82b5effa",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/models/trial/config.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-docker-compose-prebuilt.yaml.txt",
+          "sha256": "1dfdd58a598685bb60fb90ca11c4fc16024b5cb1cdf73d83f8f84a2a4978e4d4",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/environments/docker/docker-compose-prebuilt.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-definition.py.txt",
+          "sha256": "3cfa9cd0bb86c3631790b822a04d8a9bcbef9a13e7e9e205b1cee3fbfebfa05e",
+          "source_url": "https://github.com/RishiDesai/harbor/blob/8cf14d4256b2c94bb9831f33432cd6c6bc51bf0b/src/harbor/environments/definition.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-ci-replay-agent.py.txt",
+          "sha256": "b2959dd7b9a2dea5b5020ad92152036e1a661e48300d5903a9f558e32af649ca",
+          "source_url": "https://github.com/abundant-ai/swe-marathon/blob/1ae44d4656c40ad9f8891bccb8820d31286d0590/ci_checks/replay_agent.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/marathon-ci-run-grader.yml.txt",
+          "sha256": "bfea2464a3da5e0773449f1351d69e619dbb02ff3f32bce9f1c275e8a12f152c",
+          "source_url": "https://github.com/abundant-ai/swe-marathon/blob/1ae44d4656c40ad9f8891bccb8820d31286d0590/.github/workflows/run-grader.yml"
+        }
+      ],
+      "normative_symbols": {
+        "schema": "EnvironmentConfig, AgentConfig, VerifierConfig, TaskConfig",
+        "runtime_network": "NetworkPolicy / legacy allow_internet",
+        "build_network_resources": "DockerEnvironment._docker_compose_paths + docker-compose-build.yaml; deploy limits are runtime only",
+        "build_timeout": "Trial._environment_build_timeout_sec and _start_environment",
+        "image_acquisition": "models.trial.config.EnvironmentConfig.force_build; DockerEnvironment.start; should_use_prebuilt_docker_image where present"
+      }
+    },
+    "frontier-swe": {
+      "suite": "frontier-swe",
+      "name": "Harbor",
+      "version": "0.2.0",
+      "repository": "https://github.com/laude-institute/harbor",
+      "commit": null,
+      "installed": false,
+      "defaults": {
+        "network_mode": "public",
+        "build_timeout_sec": 600,
+        "agent_timeout_sec": null,
+        "scorer_timeout_sec": 600,
+        "resources": {
+          "cpus": 1,
+          "memory_mb": 2048,
+          "storage_mb": 10240,
+          "gpus": 0
+        },
+        "force_build": false
+      },
+      "semantics": {
+        "phase_network_overrides": false,
+        "legacy_allow_internet": "boolean environment allow_internet, default true; no phase network override schema",
+        "build_network": "daemon-default; no build.network declared by original compose",
+        "build_resources": {},
+        "build_resource_enforcement": "none; original compose deploy.resources apply to runtime only",
+        "build_timeout": "outer trial environment.start watchdog, independent of agent execution timer",
+        "command": [
+          "sh",
+          "-c",
+          "sleep infinity"
+        ],
+        "entrypoint": "image CONFIG inherited; command overrides image CMD",
+        "writable_rootfs": true,
+        "security": "container engine defaults; no original task escalation declaration",
+        "force_build_without_dockerfile": "dockerfile",
+        "prebuilt_selection": "declared docker_image and not force_build; TB/Marathon retain prebuilt if force_build but Dockerfile absent"
+      },
+      "source_snapshots": [
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-environments-docker-docker-compose-base.yaml.txt",
+          "sha256": "cd1ab1c0fa653e3857c37831635c872245c1f62f1e778926e121821339a182bb",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/environments/docker/docker-compose-base.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-environments-docker-docker-compose-build.yaml.txt",
+          "sha256": "e363cbb606a6a2b9781b8e7c26fb31a83140536d4d55c4a3cb937e3d176b762f",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/environments/docker/docker-compose-build.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-environments-docker-docker-compose-no-network.yaml.txt",
+          "sha256": "17ceef0a82e7dfb63d9f5ce974350f392dd8a323eac174ec69d28a90c7de8388",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/environments/docker/docker-compose-no-network.yaml"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-environments-docker-docker.py.txt",
+          "sha256": "85b1f7f780f5cc739415d1b486b0370d8eb6c911d4e9759a0b9d6cc87fd5e350",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/environments/docker/docker.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-models-task-config.py.txt",
+          "sha256": "a2bd48ca70f2c64c29ea84893b942c74023b94486584f5433c6359618ef691f2",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/models/task/config.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-trial-trial.py.txt",
+          "sha256": "40d22b10f53b5d0344a7ef158d0eb7f8dae82ca40d377a951aa749b58af5b300",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/trial/trial.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-LICENSE.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/LICENSE"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-trial-config.py.txt",
+          "sha256": "cfd5f6829f60ca4f0e308e2cf17a425bd47fc41ea16ef44e22b4e32b36cb91ae",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/models/trial/config.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/frontier-docker-compose-prebuilt.yaml.txt",
+          "sha256": "1dfdd58a598685bb60fb90ca11c4fc16024b5cb1cdf73d83f8f84a2a4978e4d4",
+          "source_url": "https://files.pythonhosted.org/packages/1f/df/827ace332a0228702e86974bc88761680b34997723d93ec0c50060e00785/harbor-0.2.0.tar.gz#harbor-0.2.0/src/harbor/environments/docker/docker-compose-prebuilt.yaml"
+        }
+      ],
+      "distribution": {
+        "sdist_sha256": "cea3c91d7ae5d3faa7c685d850a958245d32612380699b090b8ba5396d20ea41",
+        "wheel_sha256": "68ad44c1940afc57c6ea8117e6e646ba811536f1a8afc4d5c1f7b47cd9ce7c31"
+      },
+      "normative_symbols": {
+        "schema": "EnvironmentConfig, AgentConfig, VerifierConfig, TaskConfig",
+        "runtime_network": "NetworkPolicy / legacy allow_internet",
+        "build_network_resources": "DockerEnvironment._docker_compose_paths + docker-compose-build.yaml; deploy limits are runtime only",
+        "build_timeout": "Trial._environment_build_timeout_sec and _start_environment",
+        "image_acquisition": "models.trial.config.EnvironmentConfig.force_build; DockerEnvironment.start; should_use_prebuilt_docker_image where present"
+      }
+    },
+    "swe-bench-verified": {
+      "suite": "swe-bench-verified",
+      "name": "SWE-bench official harness",
+      "version": "v4.1.0",
+      "installed": false,
+      "source_snapshots": [
+        {
+          "path": "benchmark/tasks/swe-harness-lock.json",
+          "sha256": "9cf9ffd1927d45b29299cd04670ad1de0b195cdd03a2ea63a00a70cfaf600abc",
+          "source_url": "https://github.com/SWE-bench/SWE-bench/blob/726c5461e2ef52d83cf1ea2107870a8bb3328d57/swebench/harness/run_evaluation.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/swe-docker_build.py.txt",
+          "sha256": "5278842b60a7d38256f95f93c915dc84de2b8b4f286e9baae1b19280f768e484",
+          "source_url": "https://github.com/SWE-bench/SWE-bench/blob/726c5461e2ef52d83cf1ea2107870a8bb3328d57/swebench/harness/docker_build.py"
+        },
+        {
+          "path": "configs/pi/evaluation/public-contract-source/swe-run_evaluation.py.txt",
+          "sha256": "6959f0b4e4eaf979771f529b88e3e9df1daa7fe86bc4291feec2e7d320bf7f2e",
+          "source_url": "https://github.com/SWE-bench/SWE-bench/blob/726c5461e2ef52d83cf1ea2107870a8bb3328d57/swebench/harness/run_evaluation.py"
+        }
+      ],
+      "defaults": {
+        "resources": {},
+        "network_mode": null,
+        "build_timeout_sec": null,
+        "agent_timeout_sec": null,
+        "scorer_timeout_sec": 1800
+      },
+      "semantics": {
+        "profile_required": true,
+        "command": [
+          "tail",
+          "-f",
+          "/dev/null"
+        ],
+        "writable_rootfs": true,
+        "security": "original harness image and explicitly separate OUR experiment profile"
+      },
+      "repository": "https://github.com/SWE-bench/SWE-bench",
+      "commit": "726c5461e2ef52d83cf1ea2107870a8bb3328d57",
+      "distribution": {
+        "filename": "swebench-4.1.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/36/67/981d8b642ac3eac7c8a7b7832ff8b2fb74f96b28b5fcd9a8979879e5c46d/swebench-4.1.0-py3-none-any.whl",
+        "bytes": 157231,
+        "sha256": "1243776f720047cc9e20a427f7a52b75c13a07abda6154fb60fe77f82ec8af57"
+      },
+      "normative_symbols": {
+        "container_creation": "swebench.harness.docker_build.build_container: command=\"tail -f /dev/null\"; image ENTRYPOINT inherited",
+        "scorer_timeout": "swebench.harness.run_evaluation CLI --timeout default=1_800; run_instance receives this original test/scorer allowance"
+      }
+    }
+  }
+}

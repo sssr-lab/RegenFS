@@ -1,0 +1,44 @@
+{
+ "branches": {
+  "1": {
+   "start": 1,
+   "steps": [
+    {
+     "arguments": {
+      "command": "cat /app/f.txt"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "alpha\nbeta\n",
+    "path": "/app/f.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "gamma",
+      "oldText": "beta"
+     }
+    ],
+    "path": "/app/f.txt"
+   },
+   "tool": "edit"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "agent": 3600,
+ "family": "w4s",
+ "resources": {
+  "cpus": 2,
+  "memory": 4096,
+  "storage": 20480
+ },
+ "restores": [
+  [
+   202,
+   196
+  ]
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "agent": 43200,
+ "family": "w4b",
+ "resources": {
+  "cpus": 8,
+  "memory": 16384,
+  "storage": 40960
+ },
+ "restores": []
+}

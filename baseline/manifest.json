@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "scope": "Pinned public sources and first-party adapters; historical qualification measurements are not distributed",
+  "projects": [
+    {
+      "id": "branchfs",
+      "path": "baseline/branchfs",
+      "url": "https://github.com/multikernel/branchfs.git",
+      "commit": "a4b6592d31aacb4d2f94d0c80f43d47d38063fa9",
+      "license_file": "LICENSE",
+      "license": "MIT",
+      "artifact_kind": "implementation",
+      "qualification": "requires_qualification_on_review_host",
+      "patches": [],
+      "patch_series": "patches/branchfs/series"
+    },
+    {
+      "id": "contextfs",
+      "path": "baseline/contextfs",
+      "url": "https://github.com/thustorage/ContextFS.git",
+      "commit": "5daff08f620cfcd04384e16f5fe34829a874bba9",
+      "license_file": "LICENSE",
+      "license": "Apache-2.0",
+      "artifact_kind": "implementation",
+      "qualification": "requires_qualification_on_review_host",
+      "patches": [],
+      "patch_series": "patches/contextfs/series"
+    },
+    {
+      "id": "crab",
+      "path": "baseline/crab",
+      "url": "https://github.com/open-agent-infra/crab.git",
+      "commit": "9607d61a41dc44358cf078c4b438bfd971c8ee9d",
+      "license_file": "LICENSE",
+      "license": "MIT",
+      "artifact_kind": "implementation",
+      "qualification": "requires_qualification_on_review_host",
+      "patches": []
+    },
+    {
+      "id": "deltabox",
+      "path": "baseline/deltabox",
+      "url": "https://github.com/dongyunpeng-sjtu/deltabox.git",
+      "commit": "7bf5dd3787b350c0b424d0d4499e9a02f42a0544",
+      "license_file": null,
+      "license": "not_specified_in_repository",
+      "artifact_kind": "paper_and_project_page_only",
+      "qualification": "no_system_implementation",
+      "patches": []
+    }
+  ],
+  "implementations": [
+    {
+      "id": "deltafs",
+      "path": "baseline/deltafs",
+      "report_label": "DeltaFS-core",
+      "paper": "https://arxiv.org/html/2605.22781v1",
+      "qualification": "requires_qualification_on_review_host",
+      "candidate_reuse": {
+        "repository_path": ".",
+        "patch": "patches/linux/baseline/001-overlayfs-checkpoint-restore-hot-switch.patch",
+        "sha256": "a2429e8d70c25d59cbe63c37a977f15cd38a778edd3584b0b0966c792ee33bb1",
+        "status": "shared_kernel_mechanism_not_full_paper_equivalent"
+      }
+    }
+  ]
+}

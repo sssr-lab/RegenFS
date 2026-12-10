@@ -1,0 +1,1 @@
+W4 W4M task `w4m-update`: in-place updates (4 KiB at offset 0, no truncation) of files of 4 KiB to 256 MiB that the checkpoint after an earlier call holds, on a persistent path (data/, a standalone engine) and a sidecar path (build/, the same engine loaded into make), 25 tool calls. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

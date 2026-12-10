@@ -1,0 +1,1 @@
+W4 W4A task `w4a-zstd`: 15 upstream zstd commits after v1.5.7: edit, make with clang, the fixed-seed fuzzer and zstreamtest. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

@@ -1,0 +1,34 @@
+{
+ "branches": {},
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py setup-files --seed 20261028 --files 10000 --file-bytes 41943 --active 10"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-active --seed 20261028 --step 1"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-active --seed 20261028 --step 2"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-active --seed 20261028 --step 3"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

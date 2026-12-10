@@ -1,0 +1,1164 @@
+{
+  "apply_user": null,
+  "bounds": {
+    "affected_paths_by_step": [
+      16,
+      4,
+      6,
+      4,
+      20,
+      4,
+      7,
+      34,
+      4,
+      7,
+      10,
+      15,
+      16,
+      4,
+      8,
+      3,
+      7,
+      12,
+      4,
+      4,
+      8,
+      3,
+      4,
+      3,
+      9,
+      16,
+      13,
+      28,
+      4,
+      6,
+      3,
+      7,
+      3,
+      2,
+      2,
+      9,
+      23,
+      12,
+      5,
+      205
+    ],
+    "manifest_bytes": 123260468,
+    "patch_bytes": 2708225,
+    "source_steps": 40,
+    "tool_calls": 120,
+    "version_steps": 40
+  },
+  "commands": {
+    "per_step": [
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip RemotingNGTCP-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip NetSSL-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip DataSQLite-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner JWT-testrunner Net-testrunner RemotingNGTCP-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Util-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Data-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Data-testrunner",
+        "test": "true"
+      },
+      {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner Net-testrunner",
+        "test": "true"
+      }
+    ],
+    "step_commands_sha256": "915f53a0abcbc7956208ba2be16f1313eab1c04303c872b4b87f65d67c19c717"
+  },
+  "commits": [
+    "cde4783fe9d943d65853dae1758dc6af66090fa1",
+    "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+    "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+    "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+    "385b6279f4952f8ea75efb78848dc2e806a2b403",
+    "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+    "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+    "8680d886741ed08676c58884bb0ca9780c4da447",
+    "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+    "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+    "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+    "7a446313b59e6b281bac6562826925cb2d86c120",
+    "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+    "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+    "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+    "e96945ea854015d705063e97d74e0245d2c9eaf8",
+    "b58ba5eba903ab782c0d557441cfb9392035b260",
+    "b84495bbffde307dd526d3e61853970979336397",
+    "d750377c8b6923402fc273bcba77e7614b96f8f3",
+    "42f2f639dd85f1517913fdb3291d586e00dc971e",
+    "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+    "c110e391aa48a8a197a24276148400759344e9bb",
+    "858410726d5e6b7044d479857909872889c34d3b",
+    "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+    "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+    "e8395c8c37c23c7aead03725347731bd83bbd65e",
+    "13dad9b1197fec078276cfc699818401c6c1876c",
+    "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+    "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+    "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+    "194b930296281b99fac06c29db2d4310bca8e6b2",
+    "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+    "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+    "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+    "b052203b6a6928a4352e2ab7d056ab41550cce88",
+    "36baf627bbe542c8d3abf799157495884849a625",
+    "3515d600bd8579b4894aeca3c206db245fa47db5",
+    "5d052bb3db5df119fa572060209c0a1bcf728f13",
+    "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+    "2588236e969478880d0bda260985bad0e8925842"
+  ],
+  "lineage": {
+    "all_forward_first_parent": true,
+    "steps": [
+      {
+        "after": "cde4783fe9d943d65853dae1758dc6af66090fa1",
+        "before": "a74871684ffd73b6b504439cb149efe1a50e22f8",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+        "before": "cde4783fe9d943d65853dae1758dc6af66090fa1",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+        "before": "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+        "before": "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "385b6279f4952f8ea75efb78848dc2e806a2b403",
+        "before": "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+        "before": "385b6279f4952f8ea75efb78848dc2e806a2b403",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+        "before": "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "8680d886741ed08676c58884bb0ca9780c4da447",
+        "before": "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+        "before": "8680d886741ed08676c58884bb0ca9780c4da447",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+        "before": "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+        "before": "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "7a446313b59e6b281bac6562826925cb2d86c120",
+        "before": "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+        "before": "7a446313b59e6b281bac6562826925cb2d86c120",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+        "before": "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+        "before": "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "e96945ea854015d705063e97d74e0245d2c9eaf8",
+        "before": "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "b58ba5eba903ab782c0d557441cfb9392035b260",
+        "before": "e96945ea854015d705063e97d74e0245d2c9eaf8",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "b84495bbffde307dd526d3e61853970979336397",
+        "before": "b58ba5eba903ab782c0d557441cfb9392035b260",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "d750377c8b6923402fc273bcba77e7614b96f8f3",
+        "before": "b84495bbffde307dd526d3e61853970979336397",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "42f2f639dd85f1517913fdb3291d586e00dc971e",
+        "before": "d750377c8b6923402fc273bcba77e7614b96f8f3",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+        "before": "42f2f639dd85f1517913fdb3291d586e00dc971e",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "c110e391aa48a8a197a24276148400759344e9bb",
+        "before": "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "858410726d5e6b7044d479857909872889c34d3b",
+        "before": "c110e391aa48a8a197a24276148400759344e9bb",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+        "before": "858410726d5e6b7044d479857909872889c34d3b",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+        "before": "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "e8395c8c37c23c7aead03725347731bd83bbd65e",
+        "before": "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "13dad9b1197fec078276cfc699818401c6c1876c",
+        "before": "e8395c8c37c23c7aead03725347731bd83bbd65e",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+        "before": "13dad9b1197fec078276cfc699818401c6c1876c",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+        "before": "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+        "before": "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "194b930296281b99fac06c29db2d4310bca8e6b2",
+        "before": "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+        "before": "194b930296281b99fac06c29db2d4310bca8e6b2",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+        "before": "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+        "before": "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "b052203b6a6928a4352e2ab7d056ab41550cce88",
+        "before": "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "36baf627bbe542c8d3abf799157495884849a625",
+        "before": "b052203b6a6928a4352e2ab7d056ab41550cce88",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "3515d600bd8579b4894aeca3c206db245fa47db5",
+        "before": "36baf627bbe542c8d3abf799157495884849a625",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "5d052bb3db5df119fa572060209c0a1bcf728f13",
+        "before": "3515d600bd8579b4894aeca3c206db245fa47db5",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+        "before": "5d052bb3db5df119fa572060209c0a1bcf728f13",
+        "relationship": "forward-first-parent"
+      },
+      {
+        "after": "2588236e969478880d0bda260985bad0e8925842",
+        "before": "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+        "relationship": "forward-first-parent"
+      }
+    ],
+    "strict_first_parent": true
+  },
+  "omitted_gitlinks": {},
+  "payload_root": "/opt/commit-replay",
+  "pr_expansion": [],
+  "pr_sample_limit": null,
+  "schema": "agentsfs-commit-replay-v1",
+  "source_root": "/app",
+  "source_steps": [
+    {
+      "after_commit": "cde4783fe9d943d65853dae1758dc6af66090fa1",
+      "before_commit": "a74871684ffd73b6b504439cb149efe1a50e22f8",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "cde4783fe9d943d65853dae1758dc6af66090fa1",
+      "source_commit": "cde4783fe9d943d65853dae1758dc6af66090fa1",
+      "source_commits": [
+        "cde4783fe9d943d65853dae1758dc6af66090fa1"
+      ],
+      "step_file": "steps/001.json",
+      "tools_after": 3
+    },
+    {
+      "after_commit": "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+      "before_commit": "cde4783fe9d943d65853dae1758dc6af66090fa1",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+      "source_commit": "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+      "source_commits": [
+        "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc"
+      ],
+      "step_file": "steps/002.json",
+      "tools_after": 6
+    },
+    {
+      "after_commit": "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+      "before_commit": "7faf513b362496bb9ffb7b9b3f0a172a4c03c6dc",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+      "source_commit": "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+      "source_commits": [
+        "84cf4be3f2e94f6706a3e1deb8f540055f606526"
+      ],
+      "step_file": "steps/003.json",
+      "tools_after": 9
+    },
+    {
+      "after_commit": "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+      "before_commit": "84cf4be3f2e94f6706a3e1deb8f540055f606526",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip RemotingNGTCP-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+      "source_commit": "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+      "source_commits": [
+        "0b6a278af6e33fde1c5626d04577d48b5e71c3cd"
+      ],
+      "step_file": "steps/004.json",
+      "tools_after": 12
+    },
+    {
+      "after_commit": "385b6279f4952f8ea75efb78848dc2e806a2b403",
+      "before_commit": "0b6a278af6e33fde1c5626d04577d48b5e71c3cd",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "385b6279f4952f8ea75efb78848dc2e806a2b403",
+      "source_commit": "385b6279f4952f8ea75efb78848dc2e806a2b403",
+      "source_commits": [
+        "385b6279f4952f8ea75efb78848dc2e806a2b403"
+      ],
+      "step_file": "steps/005.json",
+      "tools_after": 15
+    },
+    {
+      "after_commit": "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+      "before_commit": "385b6279f4952f8ea75efb78848dc2e806a2b403",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+      "source_commit": "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+      "source_commits": [
+        "491e23b8b445c72fd922e1ce7b6f24fe53911a4a"
+      ],
+      "step_file": "steps/006.json",
+      "tools_after": 18
+    },
+    {
+      "after_commit": "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+      "before_commit": "491e23b8b445c72fd922e1ce7b6f24fe53911a4a",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+      "source_commit": "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+      "source_commits": [
+        "5d21ec3d76a0e7699930d7fbab86bf3836f61950"
+      ],
+      "step_file": "steps/007.json",
+      "tools_after": 21
+    },
+    {
+      "after_commit": "8680d886741ed08676c58884bb0ca9780c4da447",
+      "before_commit": "5d21ec3d76a0e7699930d7fbab86bf3836f61950",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "8680d886741ed08676c58884bb0ca9780c4da447",
+      "source_commit": "8680d886741ed08676c58884bb0ca9780c4da447",
+      "source_commits": [
+        "8680d886741ed08676c58884bb0ca9780c4da447"
+      ],
+      "step_file": "steps/008.json",
+      "tools_after": 24
+    },
+    {
+      "after_commit": "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+      "before_commit": "8680d886741ed08676c58884bb0ca9780c4da447",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+      "source_commit": "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+      "source_commits": [
+        "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f"
+      ],
+      "step_file": "steps/009.json",
+      "tools_after": 27
+    },
+    {
+      "after_commit": "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+      "before_commit": "f2d08d51c31a26abcb8af526d4eeda5a7efbce3f",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+      "source_commit": "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+      "source_commits": [
+        "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0"
+      ],
+      "step_file": "steps/010.json",
+      "tools_after": 30
+    },
+    {
+      "after_commit": "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+      "before_commit": "c111a3b0d64f5fbef4dbedfa95e358c4fb01fda0",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+      "source_commit": "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+      "source_commits": [
+        "06825a47ae075a5e9298ecc3a3d536f620b5f640"
+      ],
+      "step_file": "steps/011.json",
+      "tools_after": 33
+    },
+    {
+      "after_commit": "7a446313b59e6b281bac6562826925cb2d86c120",
+      "before_commit": "06825a47ae075a5e9298ecc3a3d536f620b5f640",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "7a446313b59e6b281bac6562826925cb2d86c120",
+      "source_commit": "7a446313b59e6b281bac6562826925cb2d86c120",
+      "source_commits": [
+        "7a446313b59e6b281bac6562826925cb2d86c120"
+      ],
+      "step_file": "steps/012.json",
+      "tools_after": 36
+    },
+    {
+      "after_commit": "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+      "before_commit": "7a446313b59e6b281bac6562826925cb2d86c120",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+      "source_commit": "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+      "source_commits": [
+        "a9862f9fc78d8aa1eaada6642152f1a4dc702f82"
+      ],
+      "step_file": "steps/013.json",
+      "tools_after": 39
+    },
+    {
+      "after_commit": "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+      "before_commit": "a9862f9fc78d8aa1eaada6642152f1a4dc702f82",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+      "source_commit": "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+      "source_commits": [
+        "a0db29e8b72bf11756fbeabc20cd59436debfa9c"
+      ],
+      "step_file": "steps/014.json",
+      "tools_after": 42
+    },
+    {
+      "after_commit": "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+      "before_commit": "a0db29e8b72bf11756fbeabc20cd59436debfa9c",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+      "source_commit": "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+      "source_commits": [
+        "36477dc58456fb28bb83e229a364e1fe5cb65f29"
+      ],
+      "step_file": "steps/015.json",
+      "tools_after": 45
+    },
+    {
+      "after_commit": "e96945ea854015d705063e97d74e0245d2c9eaf8",
+      "before_commit": "36477dc58456fb28bb83e229a364e1fe5cb65f29",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "e96945ea854015d705063e97d74e0245d2c9eaf8",
+      "source_commit": "e96945ea854015d705063e97d74e0245d2c9eaf8",
+      "source_commits": [
+        "e96945ea854015d705063e97d74e0245d2c9eaf8"
+      ],
+      "step_file": "steps/016.json",
+      "tools_after": 48
+    },
+    {
+      "after_commit": "b58ba5eba903ab782c0d557441cfb9392035b260",
+      "before_commit": "e96945ea854015d705063e97d74e0245d2c9eaf8",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "b58ba5eba903ab782c0d557441cfb9392035b260",
+      "source_commit": "b58ba5eba903ab782c0d557441cfb9392035b260",
+      "source_commits": [
+        "b58ba5eba903ab782c0d557441cfb9392035b260"
+      ],
+      "step_file": "steps/017.json",
+      "tools_after": 51
+    },
+    {
+      "after_commit": "b84495bbffde307dd526d3e61853970979336397",
+      "before_commit": "b58ba5eba903ab782c0d557441cfb9392035b260",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "b84495bbffde307dd526d3e61853970979336397",
+      "source_commit": "b84495bbffde307dd526d3e61853970979336397",
+      "source_commits": [
+        "b84495bbffde307dd526d3e61853970979336397"
+      ],
+      "step_file": "steps/018.json",
+      "tools_after": 54
+    },
+    {
+      "after_commit": "d750377c8b6923402fc273bcba77e7614b96f8f3",
+      "before_commit": "b84495bbffde307dd526d3e61853970979336397",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "d750377c8b6923402fc273bcba77e7614b96f8f3",
+      "source_commit": "d750377c8b6923402fc273bcba77e7614b96f8f3",
+      "source_commits": [
+        "d750377c8b6923402fc273bcba77e7614b96f8f3"
+      ],
+      "step_file": "steps/019.json",
+      "tools_after": 57
+    },
+    {
+      "after_commit": "42f2f639dd85f1517913fdb3291d586e00dc971e",
+      "before_commit": "d750377c8b6923402fc273bcba77e7614b96f8f3",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "42f2f639dd85f1517913fdb3291d586e00dc971e",
+      "source_commit": "42f2f639dd85f1517913fdb3291d586e00dc971e",
+      "source_commits": [
+        "42f2f639dd85f1517913fdb3291d586e00dc971e"
+      ],
+      "step_file": "steps/020.json",
+      "tools_after": 60
+    },
+    {
+      "after_commit": "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+      "before_commit": "42f2f639dd85f1517913fdb3291d586e00dc971e",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+      "source_commit": "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+      "source_commits": [
+        "2e0e81dce3d78424e2602f3488b74f868348bfa1"
+      ],
+      "step_file": "steps/021.json",
+      "tools_after": 63
+    },
+    {
+      "after_commit": "c110e391aa48a8a197a24276148400759344e9bb",
+      "before_commit": "2e0e81dce3d78424e2602f3488b74f868348bfa1",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "c110e391aa48a8a197a24276148400759344e9bb",
+      "source_commit": "c110e391aa48a8a197a24276148400759344e9bb",
+      "source_commits": [
+        "c110e391aa48a8a197a24276148400759344e9bb"
+      ],
+      "step_file": "steps/022.json",
+      "tools_after": 66
+    },
+    {
+      "after_commit": "858410726d5e6b7044d479857909872889c34d3b",
+      "before_commit": "c110e391aa48a8a197a24276148400759344e9bb",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip NetSSL-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "858410726d5e6b7044d479857909872889c34d3b",
+      "source_commit": "858410726d5e6b7044d479857909872889c34d3b",
+      "source_commits": [
+        "858410726d5e6b7044d479857909872889c34d3b"
+      ],
+      "step_file": "steps/023.json",
+      "tools_after": 69
+    },
+    {
+      "after_commit": "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+      "before_commit": "858410726d5e6b7044d479857909872889c34d3b",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+      "source_commit": "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+      "source_commits": [
+        "2e7e7892e6acd9054f3b9cd19b67692b95db7d23"
+      ],
+      "step_file": "steps/024.json",
+      "tools_after": 72
+    },
+    {
+      "after_commit": "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+      "before_commit": "2e7e7892e6acd9054f3b9cd19b67692b95db7d23",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+      "source_commit": "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+      "source_commits": [
+        "778ec0a46769d8f24fe49b93e0dc78938097f4cc"
+      ],
+      "step_file": "steps/025.json",
+      "tools_after": 75
+    },
+    {
+      "after_commit": "e8395c8c37c23c7aead03725347731bd83bbd65e",
+      "before_commit": "778ec0a46769d8f24fe49b93e0dc78938097f4cc",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "e8395c8c37c23c7aead03725347731bd83bbd65e",
+      "source_commit": "e8395c8c37c23c7aead03725347731bd83bbd65e",
+      "source_commits": [
+        "e8395c8c37c23c7aead03725347731bd83bbd65e"
+      ],
+      "step_file": "steps/026.json",
+      "tools_after": 78
+    },
+    {
+      "after_commit": "13dad9b1197fec078276cfc699818401c6c1876c",
+      "before_commit": "e8395c8c37c23c7aead03725347731bd83bbd65e",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner NetSSL-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "13dad9b1197fec078276cfc699818401c6c1876c",
+      "source_commit": "13dad9b1197fec078276cfc699818401c6c1876c",
+      "source_commits": [
+        "13dad9b1197fec078276cfc699818401c6c1876c"
+      ],
+      "step_file": "steps/027.json",
+      "tools_after": 81
+    },
+    {
+      "after_commit": "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+      "before_commit": "13dad9b1197fec078276cfc699818401c6c1876c",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+      "source_commit": "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+      "source_commits": [
+        "0396aa0516c9b3a238c8f378e6dd7a494eba1a85"
+      ],
+      "step_file": "steps/028.json",
+      "tools_after": 84
+    },
+    {
+      "after_commit": "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+      "before_commit": "0396aa0516c9b3a238c8f378e6dd7a494eba1a85",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+      "source_commit": "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+      "source_commits": [
+        "7b7863d8b3f8faba0be28c62fcb46bcf50602727"
+      ],
+      "step_file": "steps/029.json",
+      "tools_after": 87
+    },
+    {
+      "after_commit": "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+      "before_commit": "7b7863d8b3f8faba0be28c62fcb46bcf50602727",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip DataSQLite-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+      "source_commit": "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+      "source_commits": [
+        "6902b9817a0471f6485b5dcc2ddf89bc427dff0f"
+      ],
+      "step_file": "steps/030.json",
+      "tools_after": 90
+    },
+    {
+      "after_commit": "194b930296281b99fac06c29db2d4310bca8e6b2",
+      "before_commit": "6902b9817a0471f6485b5dcc2ddf89bc427dff0f",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "194b930296281b99fac06c29db2d4310bca8e6b2",
+      "source_commit": "194b930296281b99fac06c29db2d4310bca8e6b2",
+      "source_commits": [
+        "194b930296281b99fac06c29db2d4310bca8e6b2"
+      ],
+      "step_file": "steps/031.json",
+      "tools_after": 93
+    },
+    {
+      "after_commit": "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+      "before_commit": "194b930296281b99fac06c29db2d4310bca8e6b2",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner JWT-testrunner Net-testrunner RemotingNGTCP-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+      "source_commit": "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+      "source_commits": [
+        "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc"
+      ],
+      "step_file": "steps/032.json",
+      "tools_after": 96
+    },
+    {
+      "after_commit": "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+      "before_commit": "f26d0be185cfdf3ec5501efc7181609c1c9d0bbc",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+      "source_commit": "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+      "source_commits": [
+        "526032dfeac4fa9561aac6bf1cb97ac35a648741"
+      ],
+      "step_file": "steps/033.json",
+      "tools_after": 99
+    },
+    {
+      "after_commit": "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+      "before_commit": "526032dfeac4fa9561aac6bf1cb97ac35a648741",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+      "source_commit": "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+      "source_commits": [
+        "b6147eed0e69c92fdf8764eab2c197afa5296c53"
+      ],
+      "step_file": "steps/034.json",
+      "tools_after": 102
+    },
+    {
+      "after_commit": "b052203b6a6928a4352e2ab7d056ab41550cce88",
+      "before_commit": "b6147eed0e69c92fdf8764eab2c197afa5296c53",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "b052203b6a6928a4352e2ab7d056ab41550cce88",
+      "source_commit": "b052203b6a6928a4352e2ab7d056ab41550cce88",
+      "source_commits": [
+        "b052203b6a6928a4352e2ab7d056ab41550cce88"
+      ],
+      "step_file": "steps/035.json",
+      "tools_after": 105
+    },
+    {
+      "after_commit": "36baf627bbe542c8d3abf799157495884849a625",
+      "before_commit": "b052203b6a6928a4352e2ab7d056ab41550cce88",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Util-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "36baf627bbe542c8d3abf799157495884849a625",
+      "source_commit": "36baf627bbe542c8d3abf799157495884849a625",
+      "source_commits": [
+        "36baf627bbe542c8d3abf799157495884849a625"
+      ],
+      "step_file": "steps/036.json",
+      "tools_after": 108
+    },
+    {
+      "after_commit": "3515d600bd8579b4894aeca3c206db245fa47db5",
+      "before_commit": "36baf627bbe542c8d3abf799157495884849a625",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Data-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "3515d600bd8579b4894aeca3c206db245fa47db5",
+      "source_commit": "3515d600bd8579b4894aeca3c206db245fa47db5",
+      "source_commits": [
+        "3515d600bd8579b4894aeca3c206db245fa47db5"
+      ],
+      "step_file": "steps/037.json",
+      "tools_after": 111
+    },
+    {
+      "after_commit": "5d052bb3db5df119fa572060209c0a1bcf728f13",
+      "before_commit": "3515d600bd8579b4894aeca3c206db245fa47db5",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "5d052bb3db5df119fa572060209c0a1bcf728f13",
+      "source_commit": "5d052bb3db5df119fa572060209c0a1bcf728f13",
+      "source_commits": [
+        "5d052bb3db5df119fa572060209c0a1bcf728f13"
+      ],
+      "step_file": "steps/038.json",
+      "tools_after": 114
+    },
+    {
+      "after_commit": "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+      "before_commit": "5d052bb3db5df119fa572060209c0a1bcf728f13",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Data-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+      "source_commit": "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+      "source_commits": [
+        "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d"
+      ],
+      "step_file": "steps/039.json",
+      "tools_after": 117
+    },
+    {
+      "after_commit": "2588236e969478880d0bda260985bad0e8925842",
+      "before_commit": "33fad8f7b4fa4ebfdfff65a3bd2cff3afb6e4b4d",
+      "commands": {
+        "build": "cmake -S /app -B /app/cmake-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON -DENABLE_DATA_MYSQL=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_APACHECONNECTOR=OFF && cmake --build cmake-build --target ActiveRecord CodeGeneration CppParser Crypto Data DataSQLite Encodings Foundation Geo JSON JWT MongoDB Net NetSSL Prometheus Redis RemotingNG RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNGTCP Serial Util XML XSDParser XSDTypes Zip Foundation-testrunner Net-testrunner",
+        "test": "true"
+      },
+      "kind": "whole-commit",
+      "outer_commit": "2588236e969478880d0bda260985bad0e8925842",
+      "source_commit": "2588236e969478880d0bda260985bad0e8925842",
+      "source_commits": [
+        "2588236e969478880d0bda260985bad0e8925842"
+      ],
+      "step_file": "steps/040.json",
+      "tools_after": 120
+    }
+  ],
+  "start": "a74871684ffd73b6b504439cb149efe1a50e22f8",
+  "tools_after_step": [
+    3,
+    6,
+    9,
+    12,
+    15,
+    18,
+    21,
+    24,
+    27,
+    30,
+    33,
+    36,
+    39,
+    42,
+    45,
+    48,
+    51,
+    54,
+    57,
+    60,
+    63,
+    66,
+    69,
+    72,
+    75,
+    78,
+    81,
+    84,
+    87,
+    90,
+    93,
+    96,
+    99,
+    102,
+    105,
+    108,
+    111,
+    114,
+    117,
+    120
+  ],
+  "validation": {
+    "concurrency": "exclusive quiescent workspace and immutable external payload required",
+    "measurement": "all apply checks and patch work are task operations, never native save/restore costs",
+    "qualification": "apply_commit.py verify --root SOURCE --step STEP --state before|after",
+    "runtime": "affected paths before and after; safe ancestors; add collisions; git apply --check",
+    "staging": "complete materialized tracked source before and after every patch; declared constant gitlinks excluded",
+    "untouched_drift": "not detected by runtime apply; full qualification required"
+  }
+}

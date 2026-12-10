@@ -1,0 +1,431 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] feat(overlayfs): release an admitted exact-file route that holds no object when a producer links an upper object at it
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index 5f78ec87e..db90c346b 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -881,7 +881,8 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 	 * generation's version where the route is absent and hides it under the
+ 	 * route. Foreign writes or creation, renames, links, aliased or
+ 	 * non-regular old objects and evidence gaps still poison the interval.
+-	 * Of the protected records only an admitted sidecar file qualifies;
++	 * Of the protected records only an admitted sidecar file qualifies,
++	 * and a released one (its route held no object when it was released);
+ 	 * PIN routes stay persistent.
+ 	 */
+ 	bool reborn = birth && r->type == OVL_AGENTFS_POLICY_EXACT_FILE &&
+@@ -890,7 +891,8 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		!(r->flags & EVIDENCE_BAD & ~EVIDENCE_DELETION_BAD) &&
+ 		(!(r->flags & OVL_AGENTFS_PROTECTED) ||
+ 		 (r->routing_state == OVL_AGENTFS_POLICY_ADMITTED &&
+-		  r->physical_owner == AGENTFS_OWNER_SIDECAR));
++		  r->physical_owner == AGENTFS_OWNER_SIDECAR) ||
++		 r->routing_state == OVL_AGENTFS_POLICY_RELEASED);
+ 	/* The deletion of one name of a sidecar object at its admitted
+ 	 * exact-file route. Every name of a sidecar object is an admitted route
+ 	 * of its own (ovl_link() keeps a link inside one route, and a
+@@ -1649,7 +1651,8 @@ static const char *evidence_dentry_path(struct dentry *dentry, char *buffer,
+ 
+ /* Whether @path can be a sealed name: it gets an exact record of its own (no
+  * complete range record of a fresh subtree covers it instead) and no route
+- * covers it. Caller holds p->lock, shared or exclusive.
++ * covers it (a released route keeps the name in the upper layer: it does not
++ * count). Caller holds p->lock, shared or exclusive.
+  */
+ static bool evidence_sealable_path(struct ovl_fs *ofs, const char *path)
+ {
+@@ -1658,10 +1661,12 @@ static bool evidence_sealable_path(struct ovl_fs *ofs, const char *path)
+ 	unsigned int i;
+ 
+ 	if (r && (strcmp(r->path, path) ? r->flags & OVL_AGENTFS_COMPLETE :
+-		  r->flags & OVL_AGENTFS_PROTECTED))
++		  r->flags & OVL_AGENTFS_PROTECTED &&
++		  r->routing_state != OVL_AGENTFS_POLICY_RELEASED))
+ 		return false;
+ 	for (i = 0; i < p->nr_rules; i++)
+-		if (evidence_pin_covers(p->rules[i].path, p->rules[i].scope, path))
++		if (p->rules[i].state != OVL_AGENTFS_POLICY_RELEASED &&
++		    evidence_pin_covers(p->rules[i].path, p->rules[i].scope, path))
+ 			return false;
+ 	return true;
+ }
+@@ -1844,6 +1849,113 @@ static bool evidence_note_bind_link(struct dentry *old, struct dentry *new)
+ 	return bound;
+ }
+ 
++/*
++ * A producer's link of an upper object at the name of an admitted exact-file
++ * sidecar route that holds no object: cargo, after a hash change, removes
++ * "target/debug/rg" (a route of the group admitted with "deps/rg-<hash1>")
++ * and links the new "deps/rg-<hash2>", still in the upper layer, to it. The
++ * link would cross the two layers (EXDEV, and cargo copies the file whole).
++ * Instead the route is released: its rule keeps the name in the upper layer
++ * (owner UPPER, state RELEASED, out of its group) and ovl_link() makes the
++ * link there. Nothing moves, since the route has no object; the name only
++ * becomes persistent, which is the conservative direction. For the evidence
++ * the name is then unrouted: the link binds and seals both names under the
++ * ordinary rules (evidence_note_bind_link()). The controller settles the
++ * release at the tool's end, before any checkpoint: it admits the new
++ * object's names as a group, which replaces the rule, or evicts the rule;
++ * a checkpoint is refused while a released rule remains
++ * (agentfs_evidence_save_check()), so no generation lists a route that does
++ * not hold its name. The policy epoch does not change: no commit changed a
++ * route, and the record's routing state carries the change. Only for a
++ * producer of the scope, while no policy transaction is prepared or in
++ * progress and admission works, and only when no other rule covers the
++ * name; otherwise the link gets EXDEV as before. Caller holds the link's
++ * directory locks and the stack lock for reading, no backing locks.
++ */
++bool agentfs_dynamic_release_route(struct dentry *old, struct dentry *new,
++				   struct agentfs_route_release *release)
++{
++	struct ovl_fs *ofs = OVL_FS(old->d_sb);
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct ovl_agentfs_writer_identity writer = {};
++	char buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	struct agentfs_dynamic_rule *route = NULL;
++	struct ovl_agentfs_record *r;
++	const char *path;
++	bool released = false;
++	unsigned int i;
++
++	if (!READ_ONCE(p->enabled) || !d_is_reg(old) || d_is_positive(new))
++		return false;
++	evidence_writer_identity(&writer);
++	agentfs_evidence_lock(p);
++	path = evidence_dentry_path(new, buffer, sizeof(buffer));
++	if (!path || !p->enabled || p->transitioning || p->pending ||
++	    p->recovery_required || p->admission_disabled ||
++	    p->recovery_fenced || !evidence_in_scope(p) ||
++	    !evidence_writer(p, &writer))
++		goto out;
++	for (i = 0; i < p->nr_rules; i++) {
++		struct agentfs_dynamic_rule *rule = &p->rules[i];
++
++		if (rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		    !strcmp(rule->path, path))
++			route = rule;
++		else if (evidence_pin_covers(rule->path, rule->scope, path))
++			goto out;
++	}
++	r = agentfs_evidence_find(ofs, path, false);
++	if (!route || route->pinned ||
++	    route->state != OVL_AGENTFS_POLICY_ADMITTED ||
++	    route->owner != AGENTFS_OWNER_SIDECAR || !r)
++		goto out;
++	release->group = route->group;
++	release->physical_owner = r->physical_owner;
++	route->owner = AGENTFS_OWNER_UPPER;
++	route->state = OVL_AGENTFS_POLICY_RELEASED;
++	route->group = 0;
++	r->routing_state = OVL_AGENTFS_POLICY_RELEASED;
++	r->physical_owner = AGENTFS_OWNER_UPPER;
++	released = true;
++out:
++	up_write(&p->lock);
++	return released;
++}
++
++/* The link that released @new's route failed: the name holds no object, so
++ * the route is admitted again as it was. */
++void agentfs_dynamic_release_undo(struct dentry *new,
++				  const struct agentfs_route_release *release)
++{
++	struct ovl_fs *ofs = OVL_FS(new->d_sb);
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	char buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	struct ovl_agentfs_record *r;
++	const char *path;
++	unsigned int i;
++
++	agentfs_evidence_lock(p);
++	path = evidence_dentry_path(new, buffer, sizeof(buffer));
++	for (i = 0; path && i < p->nr_rules; i++) {
++		struct agentfs_dynamic_rule *rule = &p->rules[i];
++
++		if (rule->scope != OVL_AGENTFS_POLICY_EXACT_FILE ||
++		    strcmp(rule->path, path) ||
++		    rule->state != OVL_AGENTFS_POLICY_RELEASED)
++			continue;
++		rule->owner = AGENTFS_OWNER_SIDECAR;
++		rule->state = OVL_AGENTFS_POLICY_ADMITTED;
++		rule->group = release->group;
++		r = agentfs_evidence_find(ofs, path, false);
++		if (r) {
++			r->routing_state = OVL_AGENTFS_POLICY_ADMITTED;
++			r->physical_owner = release->physical_owner;
++		}
++		break;
++	}
++	up_write(&p->lock);
++}
++
+ /*
+  * A hard link.
+  * Precedence of the admission rules, the same at every entry point (births,
+@@ -2530,6 +2642,11 @@ int agentfs_evidence_save_check(struct ovl_fs *ofs)
+ 		struct agentfs_dynamic_rule *rule = &p->rules[i];
+ 		struct ovl_agentfs_record *r;
+ 
++		/* A released route waits for the controller's commit. */
++		if (rule->state == OVL_AGENTFS_POLICY_RELEASED) {
++			err = -EBUSY;
++			break;
++		}
+ 		if (rule->pinned || evidence_pinned(p, rule->path))
+ 			continue;
+ 		r = agentfs_evidence_find(ofs, rule->path, false);
+diff --git a/fs/overlayfs/agentfs_policy.c b/fs/overlayfs/agentfs_policy.c
+index 3ab19c7ce..5127d9e90 100644
+--- a/fs/overlayfs/agentfs_policy.c
++++ b/fs/overlayfs/agentfs_policy.c
+@@ -1035,6 +1035,13 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 		err = PTR_ERR(dest);
+ 		goto out_put_parent;
+ 	}
++	/* A whiteout the sidecar keeps over a lower version of the name: an
++	 * admitted object's removal left it, and the route was then released
++	 * (agentfs_dynamic_release_route()). The object replaces it, as a
++	 * rename replaces any whiteout, and hides the lower version as well. */
++	if (d_inode(dest) && to == AGENTFS_OWNER_SIDECAR && !d_is_dir(source) &&
++	    ovl_is_whiteout(dest))
++		goto rename;
+ 	if (d_inode(dest)) {
+ 		if (!d_is_dir(source) || !d_is_dir(dest)) {
+ 			err = -EEXIST;
+@@ -1072,6 +1079,7 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 			*outcome_indeterminate = true;
+ 		goto out_put_dest;
+ 	}
++rename:
+ 	/* A prepared source was made durable before this commit's first rename. */
+ 	prepared = agentfs_batch_prepared(batch, from_mnt, source);
+ 	if (!prepared) {
+@@ -1206,6 +1214,19 @@ static int agentfs_relink_name(struct ovl_fs *ofs, struct dentry *target,
+ 	dest = lookup_one(mnt_idmap(to_mnt), target->d_name.name, dest_parent,
+ 			  target->d_name.len);
+ 	err = PTR_ERR_OR_ZERO(dest);
++	/* A whiteout the sidecar keeps over a lower version of the name (see
++	 * agentfs_move_object()) gives way to the link. The name keeps its
++	 * object in the source layer meanwhile, so it never lacks one. */
++	if (!err && d_inode(dest) && to == AGENTFS_OWNER_SIDECAR &&
++	    ovl_is_whiteout(dest)) {
++		err = vfs_unlink(mnt_idmap(to_mnt), d_inode(dest_parent), dest,
++				 NULL);
++		dput(dest);
++		dest = err ? ERR_PTR(err) :
++			lookup_one(mnt_idmap(to_mnt), target->d_name.name,
++				   dest_parent, target->d_name.len);
++		err = PTR_ERR_OR_ZERO(dest);
++	}
+ 	if (!err && d_inode(dest))
+ 		err = -EEXIST;
+ 	if (!err)
+@@ -2128,6 +2149,28 @@ static bool agentfs_group_op(const struct ovl_ioc_policy_entry *entry)
+ 		 entry->op == OVL_AGENTFS_POLICY_EVICT);
+ }
+ 
++/* Whether @path's exact-file rule is released: its name is in the upper
++ * layer already, so an EVICT drops the rule alone, whatever the object's
++ * other names (agentfs_commit_checked_delete()). */
++static bool agentfs_rule_released(struct ovl_fs *ofs, const char *path)
++{
++	bool released = false;
++	unsigned int i;
++
++	down_read(&ofs->dynamic_policy.lock);
++	for (i = 0; i < ofs->dynamic_policy.nr_rules; i++) {
++		struct agentfs_dynamic_rule *rule = &ofs->dynamic_policy.rules[i];
++
++		if (rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		    !strcmp(rule->path, path)) {
++			released = rule->state == OVL_AGENTFS_POLICY_RELEASED;
++			break;
++		}
++	}
++	up_read(&ofs->dynamic_policy.lock);
++	return released;
++}
++
+ /*
+  * Find the entries that name one object with more than one name (a pure
+  * upper or sidecar file linked by a producer, as cargo links
+@@ -2152,7 +2195,9 @@ static void agentfs_find_groups(struct super_block *sb, struct mnt_idmap *idmap,
+ 
+ 		i = order[k];
+ 		entry = &txn->entries[i];
+-		if (replayed[i] || !agentfs_group_op(entry))
++		if (replayed[i] || !agentfs_group_op(entry) ||
++		    (entry->op == OVL_AGENTFS_POLICY_EVICT &&
++		     agentfs_rule_released(OVL_FS(sb), entry->path)))
+ 			continue;
+ 		target = agentfs_lookup_overlay(sb, idmap, entry->path);
+ 		batch->group_targets[i] = target;
+@@ -4326,6 +4371,18 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 			} else {
+ 				results[i].result = OVL_AGENTFS_RECOVER_RESULT_ABSENT;
+ 			}
++		} else if (effective_owner == OVL_AGENTFS_OWNER_SIDECAR &&
++			   entry->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++			   upper_present && !sidecar_present &&
++			   d_is_reg(upper)) {
++			/* A released route (a producer linked an upper object
++			 * at it, agentfs_dynamic_release_route()) whose release
++			 * the controller did not commit: the name stays in the
++			 * upper layer and the route goes, as by an EVICT. */
++			results[i].result = OVL_AGENTFS_RECOVER_RESULT_REMOVED;
++			final_owner = OVL_AGENTFS_OWNER_UPPER;
++			final_state = OVL_AGENTFS_POLICY_NONE;
++			final_pinned = 0;
+ 		} else if ((effective_owner == OVL_AGENTFS_OWNER_UPPER &&
+ 			    sidecar_present) ||
+ 			   (effective_owner == OVL_AGENTFS_OWNER_SIDECAR &&
+diff --git a/fs/overlayfs/dir.c b/fs/overlayfs/dir.c
+index 7c98c1616..6dfed9acc 100644
+--- a/fs/overlayfs/dir.c
++++ b/fs/overlayfs/dir.c
+@@ -628,6 +628,34 @@ static bool ovl_sidecar_has_whiteout(struct dentry *dentry)
+ 	return whiteout;
+ }
+ 
++/*
++ * Whether the upper layer holds anything at a negative, opaque @dentry's
++ * name. Its whiteout may be the sidecar's alone: a sidecar file removed over
++ * a lower version leaves the whiteout in the sidecar, and when a producer then
++ * links an upper object there, the released route keeps the name in the upper
++ * layer (agentfs_dynamic_release_route()), which has nothing to replace.
++ */
++static bool ovl_upper_has_entry(struct dentry *dentry)
++{
++	struct ovl_fs *ofs = OVL_FS(dentry->d_sb);
++	struct dentry *dir, *this;
++	bool present = true;
++
++	dir = ovl_persistent_parent(ofs, dentry->d_parent);
++	if (IS_ERR(dir))
++		return true;	/* the whiteout path reports the error */
++	inode_lock_nested(d_inode(dir), I_MUTEX_PARENT);
++	this = ovl_lookup_upper(ofs, dentry->d_name.name, dir,
++				dentry->d_name.len);
++	inode_unlock(d_inode(dir));
++	if (!IS_ERR(this)) {
++		present = d_is_positive(this);
++		dput(this);
++	}
++	dput(dir);
++	return present;
++}
++
+ static struct dentry *ovl_target_parent(struct dentry *child)
+ {
+ 	struct ovl_fs *ofs = OVL_FS(child->d_sb);
+@@ -1061,6 +1089,9 @@ static int ovl_create_or_link(struct dentry *dentry, struct inode *inode,
+ 		else if (ovl_has_sidecar(ofs) &&
+ 			 target_owner == AGENTFS_OWNER_SIDECAR)
+ 			err = ovl_create_over_sidecar_whiteout(dentry, inode, attr);
++		else if (ovl_has_sidecar(ofs) && !ovl_upper_has_entry(dentry))
++			/* The whiteout is the sidecar's alone. */
++			err = ovl_create_upper(dentry, inode, attr);
+ 		else
+ 			err = ovl_create_over_whiteout(dentry, inode, attr);
+ 	}
+@@ -1190,6 +1221,8 @@ static int ovl_link(struct dentry *old, struct inode *newdir,
+ 		.skeleton_owner = AGENTFS_OWNER_UPPER,
+ 	};
+ 	enum agentfs_owner target_owner = AGENTFS_OWNER_UPPER;
++	struct agentfs_route_release release;
++	bool released = false;
+ 	int err;
+ 	struct inode *inode;
+ 
+@@ -1198,6 +1231,21 @@ static int ovl_link(struct dentry *old, struct inode *newdir,
+ 
+ 		agentfs_classify_child(ofs, new->d_parent, &new->d_name, &policy);
+ 		target_owner = policy.owner;
++		/* An upper object linked at an admitted route that holds no
++		 * object: the route is released and the link stays upper. */
++		if (old_owner == AGENTFS_OWNER_UPPER &&
++		    target_owner == AGENTFS_OWNER_SIDECAR &&
++		    agentfs_dynamic_release_route(old, new, &release)) {
++			released = true;
++			policy = (struct agentfs_policy_result) {
++				.cls = AGENTFS_CLASS_PERSISTENT,
++				.owner = AGENTFS_OWNER_UPPER,
++				.skeleton_owner = AGENTFS_OWNER_UPPER,
++			};
++			agentfs_classify_child(ofs, new->d_parent, &new->d_name,
++					       &policy);
++			target_owner = policy.owner;
++		}
+ 
+ 		/*
+ 		 * Hardlinks cannot cross AgentFS owner or policy boundaries. In
+@@ -1208,8 +1256,10 @@ static int ovl_link(struct dentry *old, struct inode *newdir,
+ 		if (old_owner != target_owner ||
+ 		    (target_owner == AGENTFS_OWNER_SIDECAR &&
+ 		     (ovl_dentry_class(ofs, old) != policy.cls ||
+-		      !agentfs_dynamic_link_same_root(old, new))))
+-			return -EXDEV;
++		      !agentfs_dynamic_link_same_root(old, new)))) {
++			err = -EXDEV;
++			goto out;
++		}
+ 	}
+ 
+ 	err = ovl_copy_up(old);
+@@ -1245,6 +1295,8 @@ static int ovl_link(struct dentry *old, struct inode *newdir,
+ out_nlink_end:
+ 	ovl_nlink_end_owner(old, target_owner);
+ out:
++	if (err && released)
++		agentfs_dynamic_release_undo(new, &release);
+ 	return err;
+ }
+ 
+diff --git a/fs/overlayfs/overlayfs.h b/fs/overlayfs/overlayfs.h
+index 25cee120e..0c4474a25 100644
+--- a/fs/overlayfs/overlayfs.h
++++ b/fs/overlayfs/overlayfs.h
+@@ -1118,6 +1118,15 @@ int agentfs_rename_decide(struct ovl_fs *ofs, struct dentry *old,
+ void agentfs_dynamic_note_rename(struct dentry *old, struct dentry *new,
+ 				 const struct agentfs_rename_facts *facts);
+ bool agentfs_dynamic_link_same_root(struct dentry *old, struct dentry *new);
++/* What agentfs_dynamic_release_route() changed, for its undo. */
++struct agentfs_route_release {
++	u16 group;
++	u32 physical_owner;
++};
++bool agentfs_dynamic_release_route(struct dentry *old, struct dentry *new,
++				   struct agentfs_route_release *release);
++void agentfs_dynamic_release_undo(struct dentry *new,
++				  const struct agentfs_route_release *release);
+ bool agentfs_dynamic_contains_rules(struct dentry *dentry);
+ int agentfs_subtree_links_closed(struct ovl_fs *ofs, struct dentry *dir);
+ #define AGENTFS_EVENT_BIRTH (1U << 16)
+diff --git a/include/uapi/linux/overlayfs.h b/include/uapi/linux/overlayfs.h
+index 5f58843d5..ba4c90881 100644
+--- a/include/uapi/linux/overlayfs.h
++++ b/include/uapi/linux/overlayfs.h
+@@ -141,6 +141,13 @@ enum ovl_agentfs_policy_state {
+ 	OVL_AGENTFS_POLICY_NONE = 0,
+ 	OVL_AGENTFS_POLICY_ADMITTED = 1,
+ 	OVL_AGENTFS_POLICY_PINNED = 2,
++	/* An admitted exact-file route that held no object when a producer
++	 * linked an upper object at its name: the name stays in the upper
++	 * layer (desired owner UPPER) until the controller admits it again or
++	 * evicts the rule. No checkpoint is taken meanwhile (EBUSY). Reported
++	 * by POLICY_QUERY and as a record's routing_state; never accepted from
++	 * userspace. */
++	OVL_AGENTFS_POLICY_RELEASED = 3,
+ };
+ 
+ enum ovl_agentfs_policy_result {
+-- 
+2.43.0
+

@@ -1,0 +1,26 @@
+{
+  "model": {
+    "provider": "deepseek",
+    "id": "deepseek-flash",
+    "api": "openai-completions",
+    "baseUrl": "https://api.deepseek.com/v1",
+    "apiKeyEnv": "DEEPSEEK_API_KEY",
+    "contextWindow": 1048576,
+    "maxTokens": 393216
+  },
+  "credential_policy": "shared-host-provider-v1",
+  "goal_capture": {
+    "enabled": true,
+    "verifier": true,
+    "max_rounds": 3,
+    "auditor": {
+      "model": "deepseek-flash",
+      "thinking": "disabled",
+      "key_env": "AGENTFS_DEEPSEEK_AUDITOR_API_KEY",
+      "base_url_env": "AGENTFS_DEEPSEEK_AUDITOR_BASE_URL",
+      "max_output_tokens": 4000,
+      "timeout_seconds": 120,
+      "retry_policy": "bounded-transient-audit-v1"
+    }
+  }
+}

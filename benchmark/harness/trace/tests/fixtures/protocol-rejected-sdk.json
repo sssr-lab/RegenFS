@@ -1,0 +1,78 @@
+{
+  "scope": "Actual no-model OpenClaw SDK callback evidence; no reward or execution success claim",
+  "origin": "protocol-initial-2/plain-partial-tool native-events.jsonl sequences 14 and 15",
+  "before": {
+    "event_type": "tool_execution_fenced",
+    "sequence": 14,
+    "call_id": "fixture-truncated-exec|fc-truncated",
+    "hook_event": {
+      "toolName": "exec",
+      "params": {
+        "command": "printf FORBIDDEN > /app/protocol-must-not-execute"
+      },
+      "runId": "4298f595-2f6c-4f0c-a99a-515cd8637cec",
+      "toolCallId": "fixture-truncated-exec|fc-truncated"
+    },
+    "hook_context": {
+      "toolName": "exec",
+      "agentId": "main",
+      "sessionKey": "agent:main:trace-93a5887a-0e04-4ff1-8d05-f26d1a0d4dc2",
+      "sessionId": "9ba1e444-db4b-4da1-a47e-0a873fc540be",
+      "runId": "4298f595-2f6c-4f0c-a99a-515cd8637cec",
+      "trace": {
+        "traceId": "830dda88ce4c01be95a41bb640a2653e",
+        "spanId": "11f9b704214ec731",
+        "parentSpanId": "0ee3df4cbdc141e8",
+        "traceFlags": "01"
+      },
+      "toolCallId": "fixture-truncated-exec|fc-truncated"
+    }
+  },
+  "after": {
+    "event_type": "tool_end",
+    "sequence": 15,
+    "call_id": "fixture-truncated-exec|fc-truncated",
+    "hook_event": {
+      "toolName": "exec",
+      "params": {
+        "command": "printf FORBIDDEN > /app/protocol-must-not-execute"
+      },
+      "runId": "4298f595-2f6c-4f0c-a99a-515cd8637cec",
+      "toolCallId": "fixture-truncated-exec|fc-truncated",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "capture transport permanently fenced"
+          }
+        ],
+        "details": {
+          "status": "blocked",
+          "deniedReason": "plugin-before-tool-call",
+          "reason": "capture transport permanently fenced"
+        },
+        "terminate": null
+      },
+      "error": null,
+      "durationMs": 14
+    },
+    "hook_context": {
+      "toolName": "exec",
+      "agentId": "main",
+      "sessionKey": "agent:main:trace-93a5887a-0e04-4ff1-8d05-f26d1a0d4dc2",
+      "sessionId": "9ba1e444-db4b-4da1-a47e-0a873fc540be",
+      "runId": "4298f595-2f6c-4f0c-a99a-515cd8637cec",
+      "toolCallId": "fixture-truncated-exec|fc-truncated"
+    }
+  },
+  "marker": {
+    "schema_version": 1,
+    "reason": "provider max_output_tokens reached",
+    "transport_call_id": "transport-00000002",
+    "category": "provider_limit",
+    "producer": "capture_proxy",
+    "observed_monotonic_ns": "541993417019"
+  },
+  "round_id": "round-0001",
+  "session_key": "agent:main:trace-93a5887a-0e04-4ff1-8d05-f26d1a0d4dc2"
+}

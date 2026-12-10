@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:pytorch-model-cli",
+  "packages": ["gcc", "g++", "libc6-dev"],
+  "decision": "docs/experiment-plan.md 2026-11-26: the C and C++ compilers and the C library headers, installed under /usr in the derived image"
+}

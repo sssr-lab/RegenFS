@@ -1,0 +1,3226 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(contextfs): preserve hardlink identity on Linux
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/cas/backends/ebpf_backend.cpp b/src/cas/backends/ebpf_backend.cpp
+index cc579ed..f1540f6 100644
+--- a/src/cas/backends/ebpf_backend.cpp
++++ b/src/cas/backends/ebpf_backend.cpp
+@@ -155,6 +155,7 @@ int EbpfBackend::handle_ringbuf_event(void* ctx, void* data, size_t len) {
+     ev.ino = raw->ino;
+     ev.i_generation = raw->i_generation;
+     ev.path = self->daemon_.inode_map().get(key);
++    if (ev.path == "<unknown-alias>") ev.extra.emplace_back("path_attribution", "unknown-alias");
+     ev.pid = raw->pid;
+     ev.uid = raw->uid;
+     ev.gid = raw->gid;
+diff --git a/src/cas/bootstrap.cpp b/src/cas/bootstrap.cpp
+index 578aed9..c478289 100644
+--- a/src/cas/bootstrap.cpp
++++ b/src/cas/bootstrap.cpp
+@@ -6,6 +6,7 @@
+ #include <fstream>
+ #include <limits>
+ #include <vector>
++#include <sys/stat.h>
+ 
+ namespace cas {
+ 
+@@ -50,7 +51,74 @@ Bootstrap::Bootstrap(std::string source_root, ObjectStore& store,
+                      std::mutex& checkpoint_mu)
+     : source_root_(std::move(source_root))
+     , store_(store), wt_(wt), inode_map_(inode_map)
+-    , checkpoint_mu_(checkpoint_mu) {}
++    , checkpoint_mu_(checkpoint_mu) {
++    topology_ready_ = prepare_topology();
++}
++
++bool Bootstrap::source_blocked(const std::string& vpath) const {
++    std::string parent = vpath;
++    while (true) {
++        auto slash = parent.rfind('/');
++        if (slash == 0 || slash == std::string::npos) return false;
++        parent.resize(slash);
++        auto entry = wt_.lookup_raw(parent);
++        if (entry && entry->kind != EntryKind::Tree) return true;
++    }
++}
++
++bool Bootstrap::prepare_topology() {
++#ifndef _WIN32
++    std::map<std::pair<uint64_t, uint64_t>, uint64_t> source_inodes;
++    std::error_code ec;
++    fs::recursive_directory_iterator it(source_root_, ec), end;
++    if (ec) { log_bootstrap_failure("topology", source_root_, ec.message()); return false; }
++    for (; it != end; it.increment(ec)) {
++        if (ec) { log_bootstrap_failure("topology", source_root_, ec.message()); return false; }
++        auto rel = it->path().lexically_relative(source_root_).generic_string();
++        auto slash = rel.find('/');
++        if (is_reserved_root_name(rel.substr(0, slash))) {
++            it.disable_recursion_pending();
++            continue;
++        }
++        struct stat st{};
++        if (::lstat(it->path().c_str(), &st) != 0) {
++            log_bootstrap_failure("topology stat", it->path().string(), "lstat failed");
++            return false;
++        }
++        if (!S_ISREG(st.st_mode)) continue;
++        auto key = std::make_pair(static_cast<uint64_t>(st.st_dev), static_cast<uint64_t>(st.st_ino));
++        auto [found, inserted] = source_inodes.emplace(key, 0);
++        if (inserted) found->second = allocate_object_id();
++        const std::string vpath = "/" + rel;
++        source_ids_[vpath] = found->second;
++        source_groups_[found->second].push_back(vpath);
++    }
++    if (ec) { log_bootstrap_failure("topology", source_root_, ec.message()); return false; }
++    // Multi-name groups are visible atomically before mount readiness. Ordinary
++    // singleton content retains the original background/lazy ingest path.
++    for (const auto& [id, names] : source_groups_) {
++        if (names.size() < 2) continue;
++        std::string first;
++        for (const auto& name : names) {
++            if (source_blocked(name)) continue;
++            // An immediate checkpoint must include ancestor directory entries,
++            // even before the ordinary background content walk reaches them.
++            auto slash = name.rfind('/');
++            const std::string parent = slash == 0 ? "/" : name.substr(0, slash);
++            if (!ensure_path(parent)) return false;
++            if (first.empty() && !wt_.lookup_raw(name)) first = name;
++        }
++        if (first.empty()) continue;
++        std::string error;
++        auto result = ingest_entry(first, source_abs(source_root_, first), error);
++        if (result != IngestResult::Inserted) {
++            log_bootstrap_failure("topology group import", first, error);
++            return false;
++        }
++    }
++#endif
++    return true;
++}
+ 
+ Bootstrap::~Bootstrap() { stop_background(); }
+ 
+@@ -136,7 +204,16 @@ Bootstrap::IngestResult Bootstrap::ingest_entry(
+                 if (error.empty()) error = "write file blob returned zero hash";
+                 return IngestResult::Failed;
+             }
+-            wt_.insert_source(vpath, {EntryKind::Blob, h, mode});
++            uint64_t id = source_ids_.count(vpath) ? source_ids_.at(vpath) : allocate_object_id();
++            auto group = source_groups_.find(id);
++            if (group == source_groups_.end()) {
++                wt_.insert_source(vpath, {EntryKind::Blob, h, mode, id});
++            } else {
++                for (const auto& alias : group->second) {
++                    if (!source_blocked(alias) && !wt_.lookup_raw(alias))
++                        wt_.insert_source(alias, {EntryKind::Blob, h, mode, id});
++                }
++            }
+             return IngestResult::Inserted;
+         }
+ 
+@@ -196,6 +273,7 @@ bool Bootstrap::ensure_path(const std::string& vpath) {
+ }
+ 
+ void Bootstrap::start_background() {
++    if (!topology_ready_) { pending_.store(false); return; }
+     {
+         std::lock_guard<std::mutex> checkpoint_lk(checkpoint_mu_);
+         wt_.begin_source_walk();
+diff --git a/src/cas/bootstrap.h b/src/cas/bootstrap.h
+index f236fdb..c95910d 100644
+--- a/src/cas/bootstrap.h
++++ b/src/cas/bootstrap.h
+@@ -25,6 +25,7 @@ public:
+     void stop_background();
+ 
+     bool pending() const { return pending_.load(); }
++    bool topology_ready() const { return topology_ready_; }
+ 
+ private:
+     enum class IngestResult {
+@@ -43,6 +44,8 @@ private:
+                               const std::string& source_abspath,
+                               std::string& error);
+     void walk_bg();
++    bool prepare_topology();
++    bool source_blocked(const std::string& vpath) const;
+ 
+     std::string source_root_;
+     ObjectStore& store_;
+@@ -50,6 +53,9 @@ private:
+     InodeMap& inode_map_;
+     std::mutex& checkpoint_mu_;
+ 
++    std::map<std::string, uint64_t> source_ids_;
++    std::map<uint64_t, std::vector<std::string>> source_groups_;
++    bool topology_ready_ = false;
+     std::thread bg_;
+     std::atomic<bool> stop_{false};
+     std::atomic<bool> pending_{true};
+diff --git a/src/cas/branch_merge.cpp b/src/cas/branch_merge.cpp
+index d21a92c..7ad7921 100644
+--- a/src/cas/branch_merge.cpp
++++ b/src/cas/branch_merge.cpp
+@@ -163,6 +163,11 @@ MergeResult merge_trees(
+     const WorkingTree& source,
+     const WorkingTree& target) {
+ 
++    if (base.has_hardlinks() || source.has_hardlinks() || target.has_hardlinks()) {
++        MergeResult rejected;
++        rejected.error = "hardlink groups are unsupported by merge";
++        return rejected;
++    }
+     auto base_entries = to_path_map(base);
+     auto source_entries = to_path_map(source);
+     auto target_entries = to_path_map(target);
+@@ -211,8 +216,15 @@ MergeResult merge_trees(
+         return result;
+     }
+ 
++    std::set<uint64_t> selected_ids;
+     for (const auto& [path, state] : merged_states) {
+-        apply_state(result.merged, path, state);
++        auto selected = state;
++        // Separate branch-private singleton objects must not become aliases
++        // merely because both inherited the same pre-fork identity.
++        if (selected && selected->kind == EntryKind::Blob &&
++            !selected_ids.insert(selected->object_id).second)
++            selected->object_id = allocate_object_id();
++        apply_state(result.merged, path, selected);
+     }
+     return result;
+ }
+diff --git a/src/cas/control_protocol.cpp b/src/cas/control_protocol.cpp
+index 4388710..bc395f2 100644
+--- a/src/cas/control_protocol.cpp
++++ b/src/cas/control_protocol.cpp
+@@ -1130,6 +1130,19 @@ std::string dispatch(Daemon& daemon,
+             return json_err("malformed policy");
+         }
+ 
++        std::lock_guard<std::mutex> policy_lk(daemon.alias_policy_mutex());
++        Daemon::AliasPolicy alias_rules;
++        for (const auto& rule : parsed_rules)
++            alias_rules.emplace_back(rule.path_pattern,
++                static_cast<uint64_t>(rule.soft_watch) | (static_cast<uint64_t>(rule.bpf_bits) << 32));
++        for (const auto& branch : daemon.list_branches()) {
++            std::lock_guard<std::mutex> checkpoint_lk(branch->checkpoint_mu);
++            if (!daemon.alias_policy_valid(branch->wt, alias_rules))
++                return json_err("hardlink aliases have conflicting policy");
++        }
++        // Validation precedes every backend/config publication. No branch lock
++        // is held across mount lstat, which calls back into FUSE getattr.
++        daemon.set_alias_policy(alias_rules);
+         TelemetryRegistry* registry = daemon.registry();
+         if (registry) {
+             registry->install_policy(rules);
+@@ -1176,6 +1189,9 @@ std::string dispatch(Daemon& daemon,
+                 entries.push_back(entry);
+                 cas::InodeKey ik{(uint64_t)st.st_dev, (uint64_t)st.st_ino, 0};
+                 daemon.inode_map().set(ik, vpath);
++                auto e = daemon.working_tree().lookup(vpath);
++                if (e && e->kind == EntryKind::Blob && daemon.working_tree().link_count(e->object_id) > 1)
++                    daemon.inode_map().mark_unknown_alias(e->object_id);
+             }
+         }
+ #else
+diff --git a/src/cas/daemon.cpp b/src/cas/daemon.cpp
+index e94dbbc..e2119b2 100644
+--- a/src/cas/daemon.cpp
++++ b/src/cas/daemon.cpp
+@@ -9,6 +9,9 @@
+ #include <fstream>
+ #include <memory>
+ #include <utility>
++#ifndef _WIN32
++#include <fnmatch.h>
++#endif
+ 
+ namespace cas {
+ 
+@@ -17,6 +20,75 @@ static uint64_t now_ns() {
+         std::chrono::system_clock::now().time_since_epoch()).count();
+ }
+ 
++static uint64_t alias_policy_signature(const std::string& path, const Daemon::AliasPolicy& rules) {
++    const std::string rel = path.substr(1);
++    uint64_t signature = 0;
++    for (const auto& [pattern, value] : rules) {
++        auto pos = pattern.rfind("/**");
++        bool recursive = pos != std::string::npos && pos + 3 == pattern.size();
++        std::string prefix = recursive ? pattern.substr(0, pos) : "";
++#ifndef _WIN32
++        bool matched = recursive ? (rel == prefix || rel.rfind(prefix + "/", 0) == 0)
++                                 : fnmatch(pattern.c_str(), rel.c_str(), FNM_PATHNAME) == 0;
++#else
++        bool matched = recursive ? (rel == prefix || rel.rfind(prefix + "/", 0) == 0) : rel == pattern;
++#endif
++        if (matched) signature = value; // existing BPF installation is last-match wins
++    }
++    return signature;
++}
++
++bool Daemon::alias_policy_valid(const WorkingTree& wt, const AliasPolicy& rules) const {
++    std::map<uint64_t, uint64_t> policies;
++    bool valid = true;
++    wt.for_each([&](const std::string& path, const WorkingTreeEntry& e) {
++        if (e.kind != EntryKind::Blob) return;
++        auto signature = alias_policy_signature(path, rules);
++        auto [it, inserted] = policies.emplace(e.object_id, signature);
++        if (!inserted && it->second != signature) valid = false;
++    });
++    return valid;
++}
++
++bool Daemon::alias_policy_allows_link(const WorkingTree& wt, uint64_t id, const std::string& to) const {
++    if (alias_policy_.empty()) return true;
++    uint64_t signature = alias_policy_signature(to, alias_policy_);
++    for (const auto& name : wt.aliases(id))
++        if (alias_policy_signature(name, alias_policy_) != signature) return false;
++    return true;
++}
++
++bool Daemon::alias_policy_allows_rename(const WorkingTree& wt, const std::string& from,
++                                       const std::string& to, bool directory) const {
++    if (alias_policy_.empty()) return true;
++    std::set<uint64_t> ids;
++    if (directory) {
++        std::vector<std::string> dirs{from};
++        while (!dirs.empty()) {
++            auto dir = std::move(dirs.back()); dirs.pop_back();
++            for (const auto& [path, e] : wt.list_dir(dir)) {
++                if (e.kind == EntryKind::Tree) dirs.push_back(path);
++                else if (e.kind == EntryKind::Blob) ids.insert(e.object_id);
++            }
++        }
++    } else {
++        auto e = wt.lookup(from);
++        if (e && e->kind == EntryKind::Blob) ids.insert(e->object_id);
++    }
++    for (uint64_t id : ids) {
++        auto names = wt.aliases(id);
++        if (names.size() < 2) continue;
++        std::optional<uint64_t> first;
++        for (const auto& name : names) {
++            bool moved = name == from || (directory && name.rfind(from + "/", 0) == 0);
++            auto signature = alias_policy_signature(moved ? to + name.substr(from.size()) : name, alias_policy_);
++            if (first && *first != signature) return false;
++            first = signature;
++        }
++    }
++    return true;
++}
++
+ static std::string default_merge_label(
+     const std::string& source_name,
+     const std::string& target_name,
+@@ -219,6 +291,7 @@ void Daemon::load_persisted_branches() {
+ uint64_t Daemon::allocate_fh(std::unique_ptr<FhState> state) {
+     uint64_t fh = next_fh_id_.fetch_add(1);
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
++    if (state->live) live_files_[{state->branch_id, state->live->object_id}] = state->live;
+     fh_table_[fh] = std::shared_ptr<FhState>(std::move(state));
+     return fh;
+ }
+@@ -236,17 +309,19 @@ std::shared_ptr<FhState> Daemon::get_fh(uint64_t fh) {
+ // eviction of fh_table_ entries would break that guarantee.
+ void Daemon::release_fh(uint64_t fh) {
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
+-    fh_table_.erase(fh);
++    auto found = fh_table_.find(fh);
++    if (found == fh_table_.end()) return;
++    auto key = std::make_pair(found->second->branch_id,
++                              found->second->live ? found->second->live->object_id : 0);
++    fh_table_.erase(found);
++    auto live = live_files_.find(key);
++    if (live != live_files_.end() && live->second.expired()) live_files_.erase(live);
+ }
+ 
+-std::shared_ptr<LiveFileState> Daemon::live_file_for_path(const std::string& path, uint32_t branch_id) {
++std::shared_ptr<LiveFileState> Daemon::live_file_for_object(uint64_t object_id, uint32_t branch_id) {
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
+-    for (const auto& item : fh_table_) {
+-        const auto& state = item.second;
+-        if (state && !state->stale && state->branch_id == branch_id && state->live &&
+-            state->live->linked && state->live->path == path) return state->live;
+-    }
+-    return nullptr;
++    auto it = live_files_.find({branch_id, object_id});
++    return it == live_files_.end() ? nullptr : it->second.lock();
+ }
+ 
+ bool Daemon::load_live_base(LiveFileState& file) {
+@@ -257,16 +332,15 @@ bool Daemon::load_live_base(LiveFileState& file) {
+ }
+ 
+ bool Daemon::flush_live_file(LiveFileState& file, WorkingTree& wt) {
+-    // Unlinked/replaced objects remain readable through their open FDs but
+-    // never resurrect a path or overwrite a new inode created at that name.
+-    if (!file.linked || !file.write_buf || !file.write_buf->is_dirty()) return true;
+-    auto entry = wt.lookup(file.path);
+-    if (!entry || entry->kind != EntryKind::Blob || !load_live_base(file)) return false;
++    if (!file.write_buf || !file.write_buf->is_dirty()) return true;
++    // The WT identity, rather than a possibly reused pathname, owns publication.
++    if (!wt.link_count(file.object_id)) return true;
++    if (!load_live_base(file)) return false;
+     auto data = file.write_buf->materialize(file.base_cache);
+     Hash blob = store_.write_blob(data);
+     if (blob == ZERO_HASH) return false;
+     auto next = std::make_unique<WriteBuffer>(blob, data.size());
+-    wt.insert(file.path, {EntryKind::Blob, blob, entry->mode});
++    wt.update_file(file.object_id, blob, file.mode);
+     file.base_blob = blob;
+     file.base_size = data.size();
+     file.base_cache = std::move(data);
+@@ -275,32 +349,18 @@ bool Daemon::flush_live_file(LiveFileState& file, WorkingTree& wt) {
+     return true;
+ }
+ 
+-void Daemon::detach_live_file(const std::string& path, uint32_t branch_id) {
+-    std::lock_guard<std::mutex> lk(fh_table_mu_);
+-    for (const auto& item : fh_table_) {
+-        const auto& state = item.second;
+-        if (state && !state->stale && state->branch_id == branch_id && state->live && state->live->path == path)
+-            state->live->linked = false;
++void Daemon::refresh_live_file(uint64_t id, uint32_t branch_id, const WorkingTree& wt) {
++    auto file = live_file_for_object(id, branch_id);
++    if (!file) return;
++    auto names = wt.aliases(id);
++    file->linked = !names.empty();
++    if (!names.empty()) {
++        file->path = names.front();
++        auto e = wt.lookup(file->path);
++        if (e) file->mode = e->mode;
+     }
+ }
+ 
+-void Daemon::rename_live_files(const std::string& from, const std::string& to,
+-                              uint32_t branch_id, bool directory) {
+-    std::lock_guard<std::mutex> lk(fh_table_mu_);
+-    std::unordered_set<LiveFileState*> seen;
+-    std::vector<std::shared_ptr<LiveFileState>> moved;
+-    for (const auto& item : fh_table_) {
+-        const auto& state = item.second;
+-        if (!state || state->stale || state->branch_id != branch_id || !state->live || !state->live->linked) continue;
+-        auto file = state->live;
+-        if (!seen.insert(file.get()).second) continue;
+-        if (file->path == from || (directory && file->path.compare(0, from.size()+1, from+"/") == 0))
+-            moved.push_back(file);
+-        else if (file->path == to) file->linked = false;
+-    }
+-    for (const auto& file : moved) file->path = to + file->path.substr(from.size());
+-}
+-
+ int64_t Daemon::dirty_fh_size_for_path(const std::string& path, uint32_t branch_id) {
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
+     for (auto& [_, state] : fh_table_) {
+@@ -364,6 +424,10 @@ bool Daemon::flush_fhs_for_branch(uint32_t branch_id, WorkingTree& wt) {
+ 
+ void Daemon::invalidate_fhs_for_branch(uint32_t branch_id) {
+     std::lock_guard<std::mutex> lk(fh_table_mu_);
++    for (auto it = live_files_.begin(); it != live_files_.end();) {
++        if (it->first.first == branch_id) it = live_files_.erase(it);
++        else ++it;
++    }
+     for (auto& [_, state] : fh_table_)
+         if (state->branch_id == branch_id) {
+             state->stale = true;
+@@ -419,6 +483,7 @@ AgentStateAppendResult Daemon::append_agent_state(
+ RollbackResult Daemon::rollback_branch_to_commit(const std::string& branch_name,
+                                                  const Hash& target) {
+     std::lock_guard<std::recursive_mutex> publish_lk(gc_publish_mu_);
++    std::lock_guard<std::mutex> policy_lk(alias_policy_mu_);
+     // Same lock acquisition as the former inline `rollback` command body:
+     // branch_by_name_locked takes branches_mu_ -> checkpoint_mu in the
+     // documented order and hands back the held lock via checkpoint_lk.
+@@ -426,6 +491,14 @@ RollbackResult Daemon::rollback_branch_to_commit(const std::string& branch_name,
+     auto br = branch_by_name_locked(branch_name, checkpoint_lk);
+     if (!br) return {false, ZERO_HASH, "unknown branch"};
+ 
++    if (!alias_policy_.empty()) {
++        WorkingTree restored;
++        CommitData commit;
++        std::string error;
++        if (!load_commit_tree(store_, target, restored, commit, error)) return {false, ZERO_HASH, error};
++        if (!alias_policy_valid(restored, alias_policy_))
++            return {false, ZERO_HASH, "hardlink aliases have conflicting active policy"};
++    }
+     // rollback_locked resolves the target string itself; passing the hex form
+     // of the already-resolved Hash round-trips (resolve_target finds the
+     // object in the store and returns it). FH invalidation runs inside
+@@ -529,6 +602,7 @@ uint32_t Daemon::create_branch(const std::string& name, const std::string& from)
+     {
+         std::lock_guard<std::mutex> src_lk(src_snap->checkpoint_mu);
+         source_ref_ok = refs_.read_ref(from, src_commit);
++        if (source_ref_ok) source_ref_ok = flush_fhs_for_branch(src_snap->branch_id, src_snap->wt);
+         if (source_ref_ok) {
+             br = std::make_shared<BranchContext>(id, name, src_snap->wt.clone());
+         }
+@@ -602,6 +676,26 @@ BranchMergeResult Daemon::merge_branch(
+         second_checkpoint_lk = std::unique_lock<std::mutex>(second->checkpoint_mu);
+     }
+ 
++    // Reject before pre-merge checkpoints: even refs must stay unchanged.
++    if (source->wt.has_hardlinks() || target->wt.has_hardlinks()) {
++        result.error = "hardlink groups are unsupported by merge";
++        return result;
++    }
++    Hash source_ref, target_ref, prior_base;
++    std::string guard_error;
++    WorkingTree prior_base_wt;
++    CommitData prior_base_cd;
++    if (!refs_.read_ref(source_name, source_ref) || !refs_.read_ref(target_name, target_ref) ||
++        !find_common_ancestor(store_, source_ref, target_ref, prior_base, guard_error) ||
++        !load_commit_tree(store_, prior_base, prior_base_wt, prior_base_cd, guard_error)) {
++        result.error = guard_error.empty() ? "failed merge preflight" : guard_error;
++        return result;
++    }
++    if (prior_base_wt.has_hardlinks()) {
++        result.error = "hardlink groups are unsupported by merge";
++        return result;
++    }
++
+     auto source_cp = cm_.checkpoint_locked(
+         "pre-merge " + source_name + " into " + target_name + " source",
+         session_id_,
+diff --git a/src/cas/daemon.h b/src/cas/daemon.h
+index 32a99f2..994009e 100644
+--- a/src/cas/daemon.h
++++ b/src/cas/daemon.h
+@@ -43,6 +43,7 @@ class CgroupWatch;
+ // Linux handles share mutable content only within one live branch/path object.
+ // Per-FH stale/commit/immutable BlobView ownership remains separate below.
+ struct LiveFileState {
++    uint64_t object_id = 0;
+     std::string path;
+     uint32_t mode = 0100644;
+     bool linked = true;
+@@ -252,14 +253,20 @@ public:
+ 
+     void ensure_base_cache(FhState& s);
+     // Caller holds the owning branch checkpoint_mu before taking fh_table_mu_.
+-    std::shared_ptr<LiveFileState> live_file_for_path(const std::string& path, uint32_t branch_id);
++    std::shared_ptr<LiveFileState> live_file_for_object(uint64_t object_id, uint32_t branch_id);
+     bool load_live_base(LiveFileState& file);
+     bool flush_live_file(LiveFileState& file, WorkingTree& wt);
+-    void detach_live_file(const std::string& path, uint32_t branch_id);
+-    void rename_live_files(const std::string& from, const std::string& to,
+-                           uint32_t branch_id, bool directory);
++    void refresh_live_file(uint64_t object_id, uint32_t branch_id, const WorkingTree& wt);
+ 
+ 
++    // Cold configuration/namespace gate only; hot read/write never takes it.
++    using AliasPolicy = std::vector<std::pair<std::string, uint64_t>>;
++    std::mutex& alias_policy_mutex() { return alias_policy_mu_; }
++    bool alias_policy_valid(const WorkingTree& wt, const AliasPolicy& rules) const;
++    void set_alias_policy(AliasPolicy rules) { alias_policy_ = std::move(rules); }
++    bool alias_policy_allows_link(const WorkingTree& wt, uint64_t id, const std::string& to) const;
++    bool alias_policy_allows_rename(const WorkingTree& wt, const std::string& from,
++                                    const std::string& to, bool directory) const;
+     static bool is_hidden(const std::string& path);
+ 
+ private:
+@@ -291,6 +298,7 @@ private:
+     std::mutex fh_table_mu_;
+     std::unordered_map<uint64_t, std::shared_ptr<FhState>> fh_table_;
+     std::atomic<uint64_t> next_fh_id_{1};
++    std::map<std::pair<uint32_t, uint64_t>, std::weak_ptr<LiveFileState>> live_files_;
+ 
+     mutable std::shared_mutex branches_mu_;
+     std::map<uint32_t, std::shared_ptr<BranchContext>> branches_;
+@@ -324,6 +332,8 @@ private:
+     // explicit shutdown_telemetry() call lets main.cpp order the registry
+     // stop relative to FUSE / control-socket shutdown (commit bf4a933).
+     std::unique_ptr<TelemetryRegistry> registry_;
++    std::mutex alias_policy_mu_;
++    AliasPolicy alias_policy_;
+     PolicyInstaller* policy_installer_ = nullptr;
+     CgroupWatch* cgroup_watch_ = nullptr;
+ };
+diff --git a/src/cas/inode_map.cpp b/src/cas/inode_map.cpp
+index cd39b0f..db18dd9 100644
+--- a/src/cas/inode_map.cpp
++++ b/src/cas/inode_map.cpp
+@@ -9,10 +9,16 @@ void InodeMap::set(const InodeKey& k, const std::string& path) {
+ 
+ std::string InodeMap::get(const InodeKey& k) const {
+     std::lock_guard<std::mutex> lk(mu_);
++    if (ambiguous_inodes_.count(k.ino)) return "<unknown-alias>";
+     auto it = m_.find(k);
+     return (it == m_.end()) ? std::string{} : it->second;
+ }
+ 
++void InodeMap::mark_unknown_alias(uint64_t ino) {
++    std::lock_guard<std::mutex> lk(mu_);
++    ambiguous_inodes_.insert(ino);
++}
++
+ void InodeMap::erase_by_path(const std::string& path) {
+     std::lock_guard<std::mutex> lk(mu_);
+     for (auto it = m_.begin(); it != m_.end(); ) {
+diff --git a/src/cas/inode_map.h b/src/cas/inode_map.h
+index c05cff0..a8a0b7a 100644
+--- a/src/cas/inode_map.h
++++ b/src/cas/inode_map.h
+@@ -3,6 +3,7 @@
+ #include <mutex>
+ #include <string>
+ #include <unordered_map>
++#include <unordered_set>
+ 
+ namespace cas {
+ 
+@@ -27,10 +28,12 @@ public:
+     void set(const InodeKey& k, const std::string& path);
+     std::string get(const InodeKey& k) const;
+     void erase_by_path(const std::string& path);
++    void mark_unknown_alias(uint64_t ino);
+ 
+ private:
+     mutable std::mutex mu_;
+     std::unordered_map<InodeKey, std::string, InodeKeyHash> m_;
++    std::unordered_set<uint64_t> ambiguous_inodes_;
+ };
+ 
+ } // namespace cas
+diff --git a/src/cas/main.cpp b/src/cas/main.cpp
+index 4012899..3a1d471 100644
+--- a/src/cas/main.cpp
++++ b/src/cas/main.cpp
+@@ -281,6 +281,10 @@ static int run_daemon_main(int argc, char** argv) {
+     auto bs = std::make_unique<cas::Bootstrap>(
+         ca.source, daemon.store(), daemon.working_tree(), daemon.inode_map(),
+         daemon.checkpoint_mutex());
++    if (!bs->topology_ready()) {
++        std::fprintf(stderr, "agentvfs: failed source topology scan\n");
++        return 2;
++    }
+     bs->ensure_path("/");
+     bs->start_background();
+     daemon.set_bootstrap(std::move(bs));
+diff --git a/src/cas/object_store.cpp b/src/cas/object_store.cpp
+index 04cd11e..464443e 100644
+--- a/src/cas/object_store.cpp
++++ b/src/cas/object_store.cpp
+@@ -5,6 +5,8 @@
+ #include <cstdio>
+ #include <cstring>
+ #include <filesystem>
++#include <fstream>
++#include <iterator>
+ #include <limits>
+ #include <random>
+ #include <set>
+@@ -90,6 +92,27 @@ void ObjectStore::set_last_error(std::string error) const {
+ }
+ 
+ bool ObjectStore::init_layout() {
++    constexpr char version[] = "contextfs-hardlink-v1\n";
++    const std::string version_path = store_root_ + "/version";
++    std::error_code ec;
++    if (fs::exists(store_root_, ec)) {
++        if (fs::exists(version_path, ec)) {
++            if (!fs::is_regular_file(fs::symlink_status(version_path, ec))) return false;
++            std::ifstream in(version_path, std::ios::binary);
++            std::string actual((std::istreambuf_iterator<char>(in)), {});
++            if (!in.eof() && in.fail()) return false;
++            if (actual != version) {
++                set_last_error("incompatible store: expected contextfs-hardlink-v1");
++                return false;
++            }
++        } else {
++            fs::directory_iterator it(store_root_, ec);
++            if (ec || it != fs::directory_iterator{}) {
++                set_last_error("refusing nonempty unversioned store");
++                return false;
++            }
++        }
++    } else if (ec) return false;
+     std::string refs_dir      = store_root_ + "/refs";
+     std::string telemetry_dir = store_root_ + "/telemetry";
+     const std::string* dirs[] = {
+@@ -113,10 +136,12 @@ bool ObjectStore::init_layout() {
+     std::string ver_path = store_root_ + "/version";
+     int fd = open(ver_path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0644);
+     if (fd >= 0) {
+-        ssize_t wr = write(fd, "1\n", 2);
+-        (void)wr;
+-        close(fd);
++        bool ok = write(fd, version, sizeof(version)-1) == static_cast<ssize_t>(sizeof(version)-1);
++        if (ok) ok = fsync(fd) == 0;
++        if (close(fd) != 0) ok = false;
++        if (!ok) return false;
+     }
++    else if (errno != EEXIST) return false;
+     if (!validate_object_shards_writable(objects_dir_)) return false;
+     return true;
+ }
+@@ -463,11 +488,11 @@ int ObjectStore::blob_payload_size(const Hash& hash, uint64_t& size_out) const {
+ }
+ 
+ Hash ObjectStore::write_tree(const std::vector<uint8_t>& serialized) {
+-    return write_object("tree", serialized.data(), serialized.size());
++    return write_object("hlnk", serialized.data(), serialized.size());
+ }
+ 
+ bool ObjectStore::read_tree(const Hash& hash, std::vector<uint8_t>& out) {
+-    return read_object(hash, "tree", out);
++    return read_object(hash, "hlnk", out);
+ }
+ 
+ Hash ObjectStore::write_commit(const std::vector<uint8_t>& serialized) {
+diff --git a/src/cas/platform/linux/fuse_adapter.cpp b/src/cas/platform/linux/fuse_adapter.cpp
+index 8303cce..2f12e79 100644
+--- a/src/cas/platform/linux/fuse_adapter.cpp
++++ b/src/cas/platform/linux/fuse_adapter.cpp
+@@ -1,5 +1,6 @@
+ #define FUSE_USE_VERSION 31
+ #include <fuse3/fuse.h>
++#include <fuse3/fuse_lowlevel.h>
+ 
+ #include "daemon.h"
+ #include "platform.h"
+@@ -17,19 +18,48 @@
+ #include <ctime>
+ #include <fcntl.h>
+ #include <linux/fs.h>
++#include <new>
++#include <stdexcept>
++#include <limits.h>
+ #include <sys/resource.h>
+ #include <sys/stat.h>
+ #include <sys/statvfs.h>
++#include <unistd.h>
+ 
+ namespace cas {
+ 
++// The low-level request owns caller credentials and optional inode branch.
++// Existing operation entrypoints also remain callable by the original adapter
++// fixtures through libfuse's public high-level context.
++struct LinuxCall {
++    Daemon* daemon;
++    struct fuse_ctx caller;
++    std::shared_ptr<BranchContext> branch;
++};
++static thread_local const LinuxCall* linux_call = nullptr;
++
++struct LinuxCallScope {
++    LinuxCall call;
++    const LinuxCall* previous;
++    LinuxCallScope(Daemon& daemon, const struct fuse_ctx& caller,
++                   std::shared_ptr<BranchContext> branch = nullptr)
++        : call{&daemon, caller, std::move(branch)}, previous(linux_call) { linux_call = &call; }
++    ~LinuxCallScope() { linux_call = previous; }
++};
++
+ static Daemon* get_daemon() {
+-    return static_cast<Daemon*>(fuse_get_context()->private_data);
++    return linux_call ? linux_call->daemon : static_cast<Daemon*>(fuse_get_context()->private_data);
+ }
++static uid_t caller_uid() { return linux_call ? linux_call->caller.uid : fuse_get_context()->uid; }
++static gid_t caller_gid() { return linux_call ? linux_call->caller.gid : fuse_get_context()->gid; }
++static pid_t caller_pid() { return linux_call ? linux_call->caller.pid : fuse_get_context()->pid; }
+ 
+ // Shared mappings are required even for read-only mmap (for example ACCESS_READ).
+ // Keep direct_io on open/create: the capability changes mmap admission only.
+-static void* cas_init(struct fuse_conn_info* conn, struct fuse_config*) {
++static void* cas_init(struct fuse_conn_info* conn, struct fuse_config* cfg) {
++    cfg->use_ino = 1;
++    cfg->hard_remove = 1;
++    cfg->nullpath_ok = 1;
+     if (!(conn->capable & FUSE_CAP_DIRECT_IO_ALLOW_MMAP)) {
+         std::fprintf(stderr,
+                      "agentvfs: Linux shared mmap requires FUSE_CAP_DIRECT_IO_ALLOW_MMAP\n");
+@@ -37,7 +67,7 @@ static void* cas_init(struct fuse_conn_info* conn, struct fuse_config*) {
+     // This is required, not an optional optimization. libfuse validates want
+     // against capable and rejects initialization when the kernel lacks it.
+     conn->want |= FUSE_CAP_DIRECT_IO_ALLOW_MMAP;
+-    return fuse_get_context()->private_data;
++    return get_daemon();
+ }
+ 
+ // Resolve the branch for a path-based FUSE op from the caller's PID. The
+@@ -46,7 +76,8 @@ static void* cas_init(struct fuse_conn_info* conn, struct fuse_config*) {
+ static std::shared_ptr<BranchContext> resolve_branch(Daemon* d) {
+     // FUSE delivers the caller's PID as a pid_t. cas::Pid is int32_t and
+     // wide enough to hold every value pid_t represents on Linux/macOS.
+-    return d->branch_for_pid(static_cast<Pid>(fuse_get_context()->pid));
++    if (linux_call && linux_call->branch) return linux_call->branch;
++    return d->branch_for_pid(static_cast<Pid>(caller_pid()));
+ }
+ 
+ // For FH-based ops: use the handle's pinned branch_id, not the caller's.
+@@ -89,8 +120,8 @@ static void fill_fast_control_attr(struct stat* st) {
+     std::memset(st, 0, sizeof(*st));
+     st->st_mode = S_IFREG | 0600;
+     st->st_nlink = 1;
+-    st->st_uid = fuse_get_context()->uid;
+-    st->st_gid = fuse_get_context()->gid;
++    st->st_uid = caller_uid();
++    st->st_gid = caller_gid();
+     st->st_size = 0;
+ }
+ 
+@@ -101,96 +132,64 @@ static size_t bounded_strlen(const char* s, size_t max) {
+ }
+ 
+ static int cas_getattr(const char* path, struct stat* st, struct fuse_file_info* fi) {
+-    if (is_fast_control_path(path)) {
+-        fill_fast_control_attr(st);
+-        return 0;
+-    }
++    if (is_fast_control_path(path)) { fill_fast_control_attr(st); return 0; }
+     if (is_fast_control_descendant(path)) return -ENOTDIR;
+     Daemon* d = get_daemon();
+-    if (Daemon::is_hidden(path)) return -ENOENT;
+-    if (auto* bs = d->bootstrap()) bs->ensure_path(path);
++    if (path && Daemon::is_hidden(path)) return -ENOENT;
++    if (path && d->bootstrap()) d->bootstrap()->ensure_path(path);
+     std::memset(st, 0, sizeof(*st));
+-
+-    if (std::strcmp(path, "/") == 0) {
++    st->st_uid = caller_uid();
++    st->st_gid = caller_gid();
++    if (path && std::strcmp(path, "/") == 0) {
++        st->st_ino = 1;
+         st->st_mode = S_IFDIR | 0755;
+         st->st_nlink = 2;
+-        st->st_uid = fuse_get_context()->uid;
+-        st->st_gid = fuse_get_context()->gid;
+         return 0;
+     }
+-
+-    // For an fh-based getattr (e.g. fstat), resolve the branch from the handle
+-    // — not the caller's current cgroup — to honor file-handle branch pinning.
+-    // Do the working-tree lookup AND the handle-size access under the branch's
+-    // checkpoint_mu so they observe a consistent snapshot relative to
+-    // checkpoint/rollback.
+-    std::shared_ptr<FhState> s;
+-    std::shared_ptr<BranchContext> br;
+-    if (fi) {
+-        s = d->get_fh(fi->fh);
+-        br = s ? branch_for_fh(d, s) : resolve_branch(d);
+-    } else {
+-        br = resolve_branch(d);
+-    }
+-
+-    std::unique_lock<std::mutex> lk(br->checkpoint_mu);
+-    if (br->retired) return -ESTALE;
+-    if (s && s->stale) return -ESTALE;
+-    if (s && s->live) {
+-        const auto& file = *s->live;
++    auto handle = fi ? d->get_fh(fi->fh) : nullptr;
++    if (fi && !handle) return -EBADF;
++    auto br = handle ? branch_for_fh(d, handle) : resolve_branch(d);
++    std::lock_guard<std::mutex> lk(br->checkpoint_mu);
++    if (br->retired || (handle && handle->stale)) return -ESTALE;
++    if (handle && handle->live) {
++        const auto& file = *handle->live;
++        st->st_ino = file.object_id;
+         st->st_mode = file.mode;
+-        st->st_nlink = file.linked ? 1 : 0;
+-        st->st_uid = fuse_get_context()->uid;
+-        st->st_gid = fuse_get_context()->gid;
++        st->st_nlink = br->wt.link_count(file.object_id);
+         st->st_size = static_cast<off_t>(file.write_buf->effective_size(file.base_size));
+         return 0;
+     }
++    if (!path) return -ENOENT;
+     auto entry = br->wt.lookup(path);
+     if (!entry) return -ENOENT;
+-
+-    switch (entry->kind) {
+-        case EntryKind::Blob:    st->st_mode = S_IFREG | (entry->mode & 07777); break;
+-        case EntryKind::Tree:    st->st_mode = S_IFDIR | (entry->mode & 07777); st->st_nlink = 2; st->st_uid = fuse_get_context()->uid; st->st_gid = fuse_get_context()->gid; return 0;
+-        case EntryKind::Symlink: st->st_mode = S_IFLNK | 0777; break;
+-        default: return -ENOENT;
+-    }
+-
+-    if (s && s->write_buf) {
+-        // Live handle: derive size from base_size + write-buffer overlay without
+-        // materializing the base payload (ensure_base_cache deliberately NOT
+-        // called — base_size is already populated at open time). The lock
+-        // above guards the read against concurrent checkpoint flushes.
+-        st->st_size = static_cast<off_t>(s->write_buf->effective_size(s->base_size));
+-    } else if (fi) {
+-        // fi was non-null but the handle was stale/absent: fall back to the
+-        // committed entry's blob size (header-validated on first sight, then
+-        // served from the immutable-size cache), so a corrupt blob still
+-        // surfaces EIO instead of size 0.
+-        if (entry->hash != ZERO_HASH) {
+-            uint64_t payload_size = 0;
+-            int err = d->store().blob_payload_size(entry->hash, payload_size);
+-            if (err != 0) return -err;
+-            st->st_size = static_cast<off_t>(payload_size);
++    if (entry->kind == EntryKind::Blob) {
++        st->st_ino = entry->object_id;
++        st->st_mode = S_IFREG | (entry->mode & 07777);
++        st->st_nlink = br->wt.link_count(entry->object_id);
++        if (auto file = d->live_file_for_object(entry->object_id, br->branch_id)) {
++            st->st_mode = file->mode;
++            st->st_size = static_cast<off_t>(file->write_buf->effective_size(file->base_size));
++            return 0;
+         }
+     } else {
+-        // Path-only GETATTR (e.g. some stat() paths). Blob sizes are
+-        // immutable per content hash, so a warm stat performs no object
+-        // open — and no disk I/O under checkpoint_mu; corrupt blobs report
+-        // EIO. Then consult any open dirty fh for the path
+-        // (read-your-writes, correctness contract 5).
+-        if (entry->hash != ZERO_HASH) {
+-            uint64_t payload_size = 0;
+-            int err = d->store().blob_payload_size(entry->hash, payload_size);
+-            if (err != 0) return -err;
+-            st->st_size = static_cast<off_t>(payload_size);
++        // Non-regular paths keep path identity. Their high-bit namespace cannot
++        // collide with the allocated regular-file IDs or the root inode.
++        st->st_ino = std::hash<std::string>{}(path) | (uint64_t{1} << 63);
++        st->st_nlink = 1;
++        if (entry->kind == EntryKind::Tree) {
++            st->st_mode = S_IFDIR | (entry->mode & 07777);
++            st->st_nlink = 2;
++            return 0;
+         }
+-        int64_t eff = d->dirty_fh_size_for_path(path, br->branch_id);
+-        if (eff >= 0) st->st_size = static_cast<off_t>(eff);
++        if (entry->kind != EntryKind::Symlink) return -ENOENT;
++        st->st_mode = S_IFLNK | 0777;
++    }
++    if (entry->hash != ZERO_HASH) {
++        uint64_t size = 0;
++        int error = d->store().blob_payload_size(entry->hash, size);
++        if (error) return -error;
++        st->st_size = static_cast<off_t>(size);
+     }
+-
+-    st->st_nlink = 1;
+-    st->st_uid = fuse_get_context()->uid;
+-    st->st_gid = fuse_get_context()->gid;
+     return 0;
+ }
+ 
+@@ -235,10 +234,11 @@ static int cas_open(const char* path, struct fuse_file_info* fi) {
+     auto entry = br->wt.lookup(path);
+     if (!entry) return -ENOENT;
+     if (entry->kind != EntryKind::Blob) return -EISDIR;
+-    auto file = d->live_file_for_path(path, br->branch_id);
++    auto file = d->live_file_for_object(entry->object_id, br->branch_id);
+     if (!file) {
+         file = std::make_shared<LiveFileState>();
+         file->path = path;
++        file->object_id = entry->object_id;
+         file->mode = entry->mode;
+         file->base_blob = entry->hash;
+         if (entry->hash != ZERO_HASH) {
+@@ -266,11 +266,12 @@ static int cas_create(const char* path, mode_t mode, struct fuse_file_info* fi)
+     if (empty == ZERO_HASH) return -EIO;
+     auto file = std::make_shared<LiveFileState>();
+     file->path = path;
++    file->object_id = allocate_object_id();
+     file->mode = (mode & 07777) | S_IFREG;
+     file->base_blob = empty;
+     file->base_cache_loaded = true;
+     file->write_buf = std::make_unique<WriteBuffer>(empty, 0);
+-    br->wt.insert(path, {EntryKind::Blob, empty, file->mode});
++    br->wt.insert(path, {EntryKind::Blob, empty, file->mode, file->object_id});
+     return allocate_live_handle(d, br, file, fi);
+ }
+ 
+@@ -356,30 +357,28 @@ static int cas_truncate(const char* path, off_t length, struct fuse_file_info* f
+     if (touches_fast_control_path(path)) return fast_control_mutation_error(path);
+     if (length < 0) return -EINVAL;
+     Daemon* d = get_daemon();
+-    if (Daemon::is_hidden(path)) return -EACCES;
+-    if (auto* bs = d->bootstrap()) bs->ensure_path(path);
++    if (path && Daemon::is_hidden(path)) return -EACCES;
++    if (path && d->bootstrap()) d->bootstrap()->ensure_path(path);
+     auto s = fi ? d->get_fh(fi->fh) : nullptr;
+     if (fi && (!s || !s->live)) return -EBADF;
+     auto br = s ? branch_for_fh(d, s) : resolve_branch(d);
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+     if (br->retired || (s && s->stale)) return -ESTALE;
+-    auto file = s ? s->live : d->live_file_for_path(path, br->branch_id);
++    auto entry = path ? br->wt.lookup(path) : std::nullopt;
++    if (!s && !entry) return -ENOENT;
++    if (!s && entry->kind != EntryKind::Blob) return -EISDIR;
++    auto file = s ? s->live : d->live_file_for_object(entry->object_id, br->branch_id);
+     if (file) {
+         file->write_buf->truncate(length);
+         ++file->version;
+-        // Path truncate already published CAS in the original adapter. Keep
+-        // that boundary: it may have only read-only open handles afterward.
+         return !s && !d->flush_live_file(*file, br->wt) ? -EIO : 0;
+     }
+-    auto entry = br->wt.lookup(path);
+-    if (!entry) return -ENOENT;
+-    if (entry->kind != EntryKind::Blob) return -EISDIR;
+     std::vector<uint8_t> data;
+     if (entry->hash != ZERO_HASH && !d->store().read_blob(entry->hash, data)) return -EIO;
+     data.resize(static_cast<size_t>(length), 0);
+     Hash blob = d->store().write_blob(data);
+     if (blob == ZERO_HASH) return -EIO;
+-    br->wt.insert(path, {EntryKind::Blob, blob, entry->mode});
++    br->wt.update_file(entry->object_id, blob, entry->mode);
+     return 0;
+ }
+ 
+@@ -428,7 +427,7 @@ static int cas_unlink(const char* path) {
+     if (!e) return -ENOENT;
+     if (e->kind == EntryKind::Tree) return -EISDIR;
+     br->wt.remove(path);
+-    d->detach_live_file(path, br->branch_id);
++    if (e->kind == EntryKind::Blob) d->refresh_live_file(e->object_id, br->branch_id, br->wt);
+     return 0;
+ }
+ 
+@@ -462,12 +461,15 @@ static int cas_mkdir(const char* path, mode_t mode) {
+     return 0;
+ }
+ 
+-static int cas_rename(const char* from, const char* to, unsigned int flags) {
++static int cas_rename_impl(const char* from, const char* to, unsigned int flags, bool policy_held) {
++    try {
+     if (flags & ~RENAME_NOREPLACE) return -EINVAL;
+     if (touches_fast_control_path(from, to)) return -EACCES;
+     Daemon* d = get_daemon();
+     if (Daemon::is_hidden(from) || Daemon::is_hidden(to)) return -EACCES;
+     if (auto* bs = d->bootstrap()) { bs->ensure_path(from); bs->ensure_path(to); }
++    std::unique_lock<std::mutex> policy_lk(d->alias_policy_mutex(), std::defer_lock);
++    if (!policy_held) policy_lk.lock();
+     auto br = resolve_branch(d);
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+     if (br->retired) return -ESTALE;
+@@ -477,20 +479,85 @@ static int cas_rename(const char* from, const char* to, unsigned int flags) {
+     if (std::strcmp(from, to) == 0) return 0;
+     auto target = br->wt.lookup(to);
+     if ((flags & RENAME_NOREPLACE) && target) return -EEXIST;
++    if (e->kind == EntryKind::Blob && target && target->kind == EntryKind::Blob &&
++        e->object_id == target->object_id) return 0;
+     if (e->kind == EntryKind::Tree) {
+         if (std::string(to).compare(0, std::strlen(from)+1, std::string(from)+"/") == 0) return -EINVAL;
+         if (target && target->kind != EntryKind::Tree) return -ENOTDIR;
+         if (target && !br->wt.list_dir(to).empty()) return -ENOTEMPTY;
+     } else if (target && target->kind == EntryKind::Tree) return -EISDIR;
++    if (!d->alias_policy_allows_rename(br->wt, from, to, e->kind == EntryKind::Tree)) return -EOPNOTSUPP;
++    std::set<uint64_t> changed;
++    if (e->kind == EntryKind::Blob) changed.insert(e->object_id);
++    if (target && target->kind == EntryKind::Blob) changed.insert(target->object_id);
+     if (e->kind == EntryKind::Tree) {
+-        br->wt.rename_dir(from, to);
+-    } else {
+-        br->wt.rename_entry(from, to);
++        br->wt.for_each_in_subtree(from, [&](const std::string&, const WorkingTreeEntry& entry) {
++            if (entry.kind == EntryKind::Blob) changed.insert(entry.object_id);
++        });
++    }
++    struct LiveRename {
++        std::shared_ptr<LiveFileState> file;
++        std::string path;
++        bool linked = false;
++    };
++    std::vector<LiveRename> live_updates;
++    for (uint64_t id : changed) {
++        auto file = d->live_file_for_object(id, br->branch_id);
++        if (!file) continue;
++        LiveRename update{file, {}, false};
++        for (const auto& name : br->wt.aliases(id)) {
++            const bool moved = name == from ||
++                (e->kind == EntryKind::Tree && name.rfind(std::string(from) + "/", 0) == 0);
++            if (!moved && name == to) continue; // replaced destination object
++            std::string next = moved ? std::string(to) + name.substr(std::strlen(from)) : name;
++            if (!update.linked || next < update.path) update.path = std::move(next);
++            update.linked = true;
++        }
++        live_updates.push_back(std::move(update));
+     }
+-    d->rename_live_files(from, to, br->branch_id, e->kind == EntryKind::Tree);
++    if (e->kind == EntryKind::Tree) br->wt.rename_dir(from, to);
++    else br->wt.rename_entry(from, to);
++    // All remaining live-object updates are nonallocating. A refused rename
++    // cannot move the WT and then fail allocating a canonical handle path.
++    for (auto& update : live_updates) {
++        update.file->linked = update.linked;
++        if (update.linked) update.file->path.swap(update.path);
++    }
++    return 0;
++    } catch (const std::bad_alloc&) {
++        return -ENOMEM;
++    }
++}
++
++static int cas_rename(const char* from, const char* to, unsigned int flags) {
++    return cas_rename_impl(from, to, flags, false);
++}
++
++static int cas_link_impl(const char* from, const char* to, bool policy_held) {
++    if (touches_fast_control_path(from, to)) return -EACCES;
++    Daemon* d = get_daemon();
++    if (Daemon::is_hidden(from) || Daemon::is_hidden(to)) return -EACCES;
++    if (auto* bs = d->bootstrap()) { bs->ensure_path(from); bs->ensure_path(to); }
++    std::unique_lock<std::mutex> policy_lk(d->alias_policy_mutex(), std::defer_lock);
++    if (!policy_held) policy_lk.lock();
++    auto br = resolve_branch(d);
++    std::lock_guard<std::mutex> lk(br->checkpoint_mu);
++    if (br->retired) return -ESTALE;
++    auto source = br->wt.lookup(from);
++    if (!source) return -ENOENT;
++    if (source->kind != EntryKind::Blob) return -EPERM;
++    if (br->wt.lookup(to)) return -EEXIST;
++    if (!d->alias_policy_allows_link(br->wt, source->object_id, to)) return -EOPNOTSUPP;
++    br->wt.insert(to, *source);
++    d->inode_map().mark_unknown_alias(source->object_id);
++    d->refresh_live_file(source->object_id, br->branch_id, br->wt);
+     return 0;
+ }
+ 
++static int cas_link(const char* from, const char* to) {
++    return cas_link_impl(from, to, false);
++}
++
+ static int cas_symlink(const char* target, const char* linkpath) {
+     if (touches_fast_control_path(linkpath)) return fast_control_mutation_error(linkpath);
+     Daemon* d = get_daemon();
+@@ -530,7 +597,11 @@ static int cas_utimens(const char* path, const struct timespec tv[2],
+     (void)fi;
+     if (touches_fast_control_path(path)) return fast_control_mutation_error(path);
+     Daemon* d = get_daemon();
+-    if (Daemon::is_hidden(path)) return -ENOENT;
++    if (!path && fi) {
++        auto handle = d->get_fh(fi->fh);
++        return !handle ? -EBADF : (handle->stale ? -ESTALE : 0);
++    }
++    if (!path || Daemon::is_hidden(path)) return -ENOENT;
+     if (auto* bs = d->bootstrap()) bs->ensure_path(path);
+     auto br = resolve_branch(d);
+     auto entry = br->wt.lookup(path);
+@@ -539,19 +610,29 @@ static int cas_utimens(const char* path, const struct timespec tv[2],
+ }
+ 
+ static int cas_chmod(const char* path, mode_t mode, struct fuse_file_info* fi) {
+-    (void)fi;
+     if (touches_fast_control_path(path)) return fast_control_mutation_error(path);
+     Daemon* d = get_daemon();
+-    if (Daemon::is_hidden(path)) return -ENOENT;
+-    if (auto* bs = d->bootstrap()) bs->ensure_path(path);
+-    auto br = resolve_branch(d);
++    if (path && Daemon::is_hidden(path)) return -ENOENT;
++    if (path && d->bootstrap()) d->bootstrap()->ensure_path(path);
++    auto s = fi ? d->get_fh(fi->fh) : nullptr;
++    if (fi && (!s || !s->live)) return -EBADF;
++    auto br = s ? branch_for_fh(d, s) : resolve_branch(d);
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+-    if (br->retired) return -ESTALE;
+-    auto entry = br->wt.lookup(path);
++    if (br->retired || (s && s->stale)) return -ESTALE;
++    if (s) {
++        auto& file = *s->live;
++        const uint32_t next_mode = (file.mode & S_IFMT) | (mode & 07777);
++        br->wt.update_file(file.object_id, file.base_blob, next_mode);
++        file.mode = next_mode;
++        return 0;
++    }
++    auto entry = path ? br->wt.lookup(path) : std::nullopt;
+     if (!entry) return -ENOENT;
+     entry->mode = (entry->mode & S_IFMT) | (mode & 07777);
+-    br->wt.insert(path, *entry);
+-    if (auto file = d->live_file_for_path(path, br->branch_id)) file->mode = entry->mode;
++    if (entry->kind == EntryKind::Blob) {
++        br->wt.update_file(entry->object_id, entry->hash, entry->mode);
++        if (auto file = d->live_file_for_object(entry->object_id, br->branch_id)) file->mode = entry->mode;
++    } else br->wt.insert(path, *entry);
+     return 0;
+ }
+ 
+@@ -562,7 +643,11 @@ static int cas_chown(const char* path, uid_t uid, gid_t gid,
+     (void)fi;
+     if (touches_fast_control_path(path)) return fast_control_mutation_error(path);
+     Daemon* d = get_daemon();
+-    if (Daemon::is_hidden(path)) return -ENOENT;
++    if (!path && fi) {
++        auto handle = d->get_fh(fi->fh);
++        return !handle ? -EBADF : (handle->stale ? -ESTALE : 0);
++    }
++    if (!path || Daemon::is_hidden(path)) return -ENOENT;
+     if (auto* bs = d->bootstrap()) bs->ensure_path(path);
+     auto br = resolve_branch(d);
+     auto entry = br->wt.lookup(path);
+@@ -676,7 +761,7 @@ static int cas_read_buf(const char*, struct fuse_bufvec** out, size_t size,
+     return make_overlay_read_buf(d, s, size, offset, out);
+ }
+ 
+-static void fill_fuse_ops(struct fuse_operations& ops) {
++[[maybe_unused]] static void fill_fuse_ops(struct fuse_operations& ops) {
+     ops.init      = cas_init;
+     ops.getattr   = cas_getattr;
+     ops.open      = cas_open;
+@@ -695,6 +780,7 @@ static void fill_fuse_ops(struct fuse_operations& ops) {
+     ops.rmdir     = cas_rmdir;
+     ops.mkdir     = cas_mkdir;
+     ops.rename    = cas_rename;
++    ops.link      = cas_link;
+     ops.symlink   = cas_symlink;
+     ops.readlink  = cas_readlink;
+     ops.utimens   = cas_utimens;
+@@ -703,48 +789,677 @@ static void fill_fuse_ops(struct fuse_operations& ops) {
+     ops.ioctl     = cas_ioctl;
+ }
+ 
++
++// Mount-local kernel inode ownership. The WT is still the sole namespace and
++// content authority; this table owns only LOOKUP/open references and paths for
++// non-regular kernel nodes. Regular aliases share one node per branch/object.
++struct LinuxNode {
++    fuse_ino_t ino = 0;
++    std::shared_ptr<BranchContext> branch;
++    EntryKind kind = EntryKind::Tree;
++    uint64_t object_id = 0;
++    std::string path;
++    uint64_t lookups = 0, opens = 0;
++    bool stale = false;
++    std::weak_ptr<LiveFileState> live;
++    std::map<uint64_t, std::weak_ptr<FhState>> handles;
++};
++
++struct LinuxMount {
++    using NameKey = std::pair<uint32_t, std::string>;
++    using FileKey = std::pair<uint32_t, uint64_t>;
++    Daemon& daemon;
++    // Replaces libfuse's high-level name-table lock. FD read/write/fsync do
++    // not acquire it, and continue directly through the existing FH table.
++    std::recursive_mutex nodes_mu;
++    std::map<fuse_ino_t, std::shared_ptr<LinuxNode>> nodes;
++    std::map<FileKey, fuse_ino_t> files;
++    std::map<NameKey, fuse_ino_t> names;
++    fuse_ino_t next_ino = 3;
++    double attr_timeout = 0, entry_timeout = 0, negative_timeout = 0;
++    struct fuse_session* session = nullptr;
++    struct fuse_conn_info_opts* conn_options = nullptr;
++    bool init_failed = false;
++
++    explicit LinuxMount(Daemon& d) : daemon(d) {
++        auto root = std::make_shared<LinuxNode>(); root->ino = 1; root->path = "/"; root->lookups = 1;
++        nodes.emplace(1, root);
++        auto control = std::make_shared<LinuxNode>(); control->ino = 2;
++        control->path = AGENTVFS_FAST_CONTROL_PATH; control->kind = EntryKind::Blob;
++        nodes.emplace(2, control);
++    }
++
++    std::shared_ptr<LinuxNode> node(fuse_ino_t ino) {
++        auto found = nodes.find(ino);
++        return found == nodes.end() ? nullptr : found->second;
++    }
++
++    // Caller holds nodes_mu and the branch checkpoint lock. The table only
++    // weakly observes existing FH stale state; it never retains a reply FD.
++    bool stale_locked(LinuxNode& n) {
++        if (n.stale || (n.branch && n.branch->retired)) return true;
++        for (auto it = n.handles.begin(); it != n.handles.end();) {
++            auto handle = it->second.lock();
++            if (!handle) it = n.handles.erase(it);
++            else {
++                if (handle->stale) n.stale = true;
++                ++it;
++            }
++        }
++        return n.stale;
++    }
++
++    std::shared_ptr<LinuxNode> record(const std::string& path,
++                                      const std::shared_ptr<BranchContext>& br) {
++        if (path == "/") return node(1);
++        if (is_fast_control_path(path.c_str())) return node(2);
++        std::lock_guard<std::mutex> checkpoint(br->checkpoint_mu);
++        if (br->retired) return nullptr;
++        auto entry = br->wt.lookup(path);
++        if (!entry) return nullptr;
++        fuse_ino_t existing = 0;
++        if (entry->kind == EntryKind::Blob) {
++            auto found = files.find({br->branch_id, entry->object_id});
++            if (found != files.end()) existing = found->second;
++        } else {
++            auto found = names.find({br->branch_id, path});
++            if (found != names.end()) existing = found->second;
++        }
++        auto current = node(existing);
++        if (current && current->kind == entry->kind && !stale_locked(*current)) return current;
++        auto fresh = std::make_shared<LinuxNode>();
++        fresh->ino = next_ino++;
++        fresh->branch = br; fresh->kind = entry->kind; fresh->object_id = entry->object_id; fresh->path = path;
++        nodes.emplace(fresh->ino, fresh);
++        try {
++            if (entry->kind == EntryKind::Blob) files[{br->branch_id, entry->object_id}] = fresh->ino;
++            else names[{br->branch_id, path}] = fresh->ino;
++        } catch (...) { nodes.erase(fresh->ino); throw; }
++        return fresh;
++    }
++
++    // Regular inode metadata must still describe a retained/open object.
++    // Directories carry a path, not routing authority over later callers.
++    std::shared_ptr<BranchContext> node_branch(const std::shared_ptr<LinuxNode>& n) {
++        return n && n->kind == EntryKind::Blob && n->branch ? n->branch : resolve_branch(&daemon);
++    }
++
++    int path_for(const std::shared_ptr<LinuxNode>& n, std::string& path,
++                 const std::shared_ptr<BranchContext>& view = nullptr) {
++        if (!n) return -ESTALE;
++        if (n->ino <= 2) { path = n->path; return 0; }
++        auto br = n->kind == EntryKind::Blob ? n->branch : (view ? view : resolve_branch(&daemon));
++        std::lock_guard<std::mutex> checkpoint(br->checkpoint_mu);
++        if (br->retired || (br == n->branch && stale_locked(*n))) return -ESTALE;
++        if (n->kind == EntryKind::Blob) {
++            auto entry = br->wt.lookup(n->path);
++            if (!entry || entry->object_id != n->object_id) {
++                auto aliases = br->wt.aliases(n->object_id);
++                if (aliases.empty()) return -ENOENT;
++                n->path = aliases.front();
++            }
++        } else {
++            auto entry = br->wt.lookup(n->path);
++            if (!entry) return -ENOENT;
++            if (n->kind == EntryKind::Tree && entry->kind != EntryKind::Tree) return -ENOTDIR;
++        }
++        path = n->path;
++        return 0;
++    }
++
++    int child(fuse_ino_t parent, const char* name, std::string& path,
++               std::shared_ptr<BranchContext>& br) {
++        auto directory = node(parent);
++        if (!directory || directory->kind != EntryKind::Tree) return -ENOTDIR;
++        br = resolve_branch(&daemon);
++        int error = path_for(directory, path, br);
++        if (error) return error;
++        if (std::strcmp(name, ".") == 0) return 0;
++        if (std::strcmp(name, "..") == 0) {
++            auto slash = path.rfind('/'); path = slash == 0 ? "/" : path.substr(0, slash);
++            return 0;
++        }
++        if (path != "/") path += '/';
++        path += name;
++        return 0;
++    }
++
++    int stat_node(const std::shared_ptr<LinuxNode>& n, struct stat& st,
++                   struct fuse_file_info* fi = nullptr) {
++        if (!n) return -ESTALE;
++        if (n->ino == 1) return cas_getattr("/", &st, nullptr);
++        if (n->ino == 2) { fill_fast_control_attr(&st); st.st_ino = 2; return 0; }
++        if (n->kind != EntryKind::Blob) {
++            std::string path;
++            int error = path_for(n, path);
++            return error ? error : cas_getattr(path.c_str(), &st, nullptr);
++        }
++        if (fi) return cas_getattr(nullptr, &st, fi);
++        std::lock_guard<std::mutex> checkpoint(n->branch->checkpoint_mu);
++        if (stale_locked(*n)) return -ESTALE;
++        std::memset(&st, 0, sizeof(st));
++        st.st_ino = n->object_id; st.st_uid = caller_uid(); st.st_gid = caller_gid();
++        st.st_nlink = n->branch->wt.link_count(n->object_id);
++        auto live = n->live.lock();
++        if (!live) live = daemon.live_file_for_object(n->object_id, n->branch->branch_id);
++        if (live) {
++            st.st_mode = live->mode;
++            st.st_size = static_cast<off_t>(live->write_buf->effective_size(live->base_size));
++            return 0;
++        }
++        auto entry = n->branch->wt.lookup(n->path);
++        if (!entry || entry->kind != EntryKind::Blob || entry->object_id != n->object_id) {
++            auto aliases = n->branch->wt.aliases(n->object_id);
++            if (aliases.empty()) return -ESTALE;
++            n->path = aliases.front(); entry = n->branch->wt.lookup(n->path);
++        }
++        if (!entry) return -ESTALE;
++        st.st_mode = entry->mode;
++        uint64_t size = 0;
++        int error = entry->hash == ZERO_HASH ? 0 : daemon.store().blob_payload_size(entry->hash, size);
++        st.st_size = static_cast<off_t>(size);
++        return -error;
++    }
++
++    void bind(const std::shared_ptr<LinuxNode>& n, const struct fuse_file_info& fi) {
++        if (n->ino > 2) {
++            auto handle = daemon.get_fh(fi.fh);
++            if (!handle) throw std::runtime_error("new kernel inode has no FH");
++            n->handles.emplace(fi.fh, handle); n->live = handle->live;
++        }
++        ++n->opens;
++    }
++
++    void prune(const std::shared_ptr<LinuxNode>& n) {
++        if (n->ino <= 2 || n->lookups || n->opens) return;
++        if (n->kind == EntryKind::Blob) {
++            auto found = files.find({n->branch->branch_id, n->object_id});
++            if (found != files.end() && found->second == n->ino) files.erase(found);
++        } else {
++            auto found = names.find({n->branch->branch_id, n->path});
++            if (found != names.end() && found->second == n->ino) names.erase(found);
++        }
++        nodes.erase(n->ino);
++    }
++    void forget(fuse_ino_t ino, uint64_t count) {
++        auto n = node(ino); if (!n || ino == 1) return;
++        n->lookups -= std::min(n->lookups, count); prune(n);
++    }
++    void released(fuse_ino_t ino, uint64_t fh) {
++        auto n = node(ino); if (!n) return;
++        n->handles.erase(fh); if (n->opens) --n->opens; prune(n);
++    }
++    void removed_name(const NameKey& key) {
++        auto found = names.find(key);
++        if (found == names.end()) return;
++        auto n = node(found->second); if (n) n->stale = true;
++        names.erase(found);
++    }
++
++    struct RenameNames {
++        std::map<NameKey, fuse_ino_t> next;
++        std::vector<NameKey> old;
++        std::vector<std::pair<std::shared_ptr<LinuxNode>, std::string>> paths;
++        std::vector<std::shared_ptr<LinuxNode>> replaced;
++    };
++    RenameNames prepare_rename(uint32_t branch, const std::string& from, const std::string& to) {
++        RenameNames plan;
++        auto prepare = [&](const NameKey& key, fuse_ino_t ino) {
++            std::string destination = to + key.second.substr(from.size());
++            auto n = node(ino);
++            plan.old.push_back(key); plan.paths.emplace_back(n, destination);
++            plan.next.emplace(NameKey{branch, destination}, ino);
++            auto old_target = names.find({branch, destination});
++            if (old_target != names.end() && old_target->second != ino)
++                plan.replaced.push_back(node(old_target->second));
++        };
++        auto exact = names.find({branch, from});
++        if (exact != names.end()) prepare(exact->first, exact->second);
++        const std::string prefix = from + "/";
++        for (auto it = names.lower_bound({branch, prefix}); it != names.end(); ++it) {
++            if (it->first.first != branch || it->first.second.rfind(prefix, 0) != 0) break;
++            prepare(it->first, it->second);
++        }
++        return plan;
++    }
++    void renamed(RenameNames& plan) {
++        for (const auto& old : plan.old) names.erase(old);
++        for (const auto& n : plan.replaced) if (n) n->stale = true;
++        for (auto& [n, path] : plan.paths) if (n) n->path.swap(path);
++        for (const auto& [key, ino] : plan.next) {
++            auto found = names.find(key); if (found != names.end()) found->second = ino;
++        }
++        names.merge(plan.next);
++    }
++};
++
++static LinuxMount& request_mount(fuse_req_t req) {
++    return *static_cast<LinuxMount*>(fuse_req_userdata(req));
++}
++
++template<class Fn>
++static void linux_request(fuse_req_t req, Fn&& operation) {
++    auto& mount = request_mount(req);
++    LinuxCallScope call(mount.daemon, *fuse_req_ctx(req));
++    try { operation(mount); }
++    catch (const std::bad_alloc&) { fuse_reply_err(req, ENOMEM); }
++    catch (const std::exception& error) {
++        std::fprintf(stderr, "agentvfs: FUSE request failed: %s\n", error.what());
++        fuse_reply_err(req, EIO);
++    }
++}
++
++static void reply_entry(fuse_req_t req, LinuxMount& mount, const std::string& path,
++                        const std::shared_ptr<BranchContext>& branch,
++                        struct fuse_file_info* created = nullptr) {
++    auto n = mount.record(path, branch);
++    if (!n) {
++        if (created) mount.daemon.release_fh(created->fh);
++        fuse_reply_err(req, ENOENT); return;
++    }
++    struct fuse_entry_param entry{};
++    int error = mount.stat_node(n, entry.attr, created);
++    if (error) {
++        if (created) mount.daemon.release_fh(created->fh);
++        mount.prune(n); fuse_reply_err(req, -error); return;
++    }
++    entry.ino = n->ino; entry.generation = 1;
++    entry.attr_timeout = mount.attr_timeout; entry.entry_timeout = mount.entry_timeout;
++    if (created) mount.bind(n, *created);
++    ++n->lookups;
++    int result = created ? fuse_reply_create(req, &entry, created) : fuse_reply_entry(req, &entry);
++    if (result == -ENOENT) {
++        mount.forget(n->ino, 1);
++        if (created) { mount.daemon.release_fh(created->fh); mount.released(n->ino, created->fh); }
++    }
++}
++
++static void ll_init(void* userdata, struct fuse_conn_info* conn) {
++    auto& mount = *static_cast<LinuxMount*>(userdata);
++    if (mount.conn_options) fuse_apply_conn_info_opts(mount.conn_options, conn);
++    if (!fuse_set_feature_flag(conn, FUSE_CAP_DIRECT_IO_ALLOW_MMAP)) {
++        std::fprintf(stderr, "agentvfs: Linux shared mmap requires FUSE_CAP_DIRECT_IO_ALLOW_MMAP\n");
++        mount.init_failed = true;
++        fuse_session_exit(mount.session);
++        return;
++    }
++    fuse_set_feature_flag(conn, FUSE_CAP_EXPORT_SUPPORT);
++}
++
++static void ll_lookup(fuse_req_t req, fuse_ino_t parent, const char* name) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        std::string path; std::shared_ptr<BranchContext> br;
++        int error = mount.child(parent, name, path, br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        struct stat st{}; error = cas_getattr(path.c_str(), &st, nullptr);
++        if (error == -ENOENT && mount.negative_timeout) {
++            struct fuse_entry_param absent{}; absent.entry_timeout = mount.negative_timeout;
++            fuse_reply_entry(req, &absent); return;
++        }
++        if (error) fuse_reply_err(req, -error);
++        else reply_entry(req, mount, path, br);
++    });
++}
++static void ll_forget(fuse_req_t req, fuse_ino_t ino, uint64_t count) {
++    auto& mount = request_mount(req);
++    std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++    mount.forget(ino, count); fuse_reply_none(req);
++}
++static void ll_forget_multi(fuse_req_t req, size_t count, struct fuse_forget_data* forgets) {
++    auto& mount = request_mount(req);
++    std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++    for (size_t i = 0; i < count; ++i) mount.forget(forgets[i].ino, forgets[i].nlookup);
++    fuse_reply_none(req);
++}
++static void ll_getattr(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino);
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), mount.node_branch(node));
++        struct stat st{}; int error = mount.stat_node(node, st, fi);
++        if (error) fuse_reply_err(req, -error);
++        else fuse_reply_attr(req, &st, mount.attr_timeout);
++    });
++}
++static void ll_open(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount& mount) {
++        // Control rollback holds this same lock before replacing the WT and
++        // invalidating FHs. Keep validation, O_TRUNC and binding one interval.
++        std::lock_guard<std::mutex> policy(mount.daemon.alias_policy_mutex());
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino); std::string path;
++        int error = mount.path_for(node, path);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), mount.node_branch(node));
++        error = cas_open(path.c_str(), fi);
++        if (error) { fuse_reply_err(req, -error); return; }
++        try { mount.bind(node, *fi); }
++        catch (...) { mount.daemon.release_fh(fi->fh); throw; }
++        if (fuse_reply_open(req, fi) == -ENOENT) {
++            if (ino != 2) mount.daemon.release_fh(fi->fh);
++            mount.released(ino, fi->fh);
++        }
++    });
++}
++static void ll_create(fuse_req_t req, fuse_ino_t parent, const char* name,
++                       mode_t mode, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        std::string path; std::shared_ptr<BranchContext> br;
++        int error = mount.child(parent, name, path, br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        error = cas_create(path.c_str(), mode, fi);
++        if (error) { fuse_reply_err(req, -error); return; }
++        try { reply_entry(req, mount, path, br, fi); }
++        catch (...) { mount.daemon.release_fh(fi->fh); throw; }
++    });
++}
++static void ll_read(fuse_req_t req, fuse_ino_t, size_t size, off_t offset, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount&) {
++        struct fuse_bufvec* reply = nullptr;
++        int error = cas_read_buf(nullptr, &reply, size, offset, fi);
++        if (error) { fuse_reply_err(req, -error); return; }
++        // fuse_reply_data consumes the vector synchronously. FH owns the
++        // immutable BlobView until the kernel sends RELEASE after this READ.
++        fuse_reply_data(req, reply, FUSE_BUF_SPLICE_MOVE);
++        if (!(reply->buf[0].flags & FUSE_BUF_IS_FD)) std::free(reply->buf[0].mem);
++        std::free(reply);
++    });
++}
++static void ll_write(fuse_req_t req, fuse_ino_t, const char* data, size_t size,
++                      off_t offset, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount&) {
++        int result = cas_write(nullptr, data, size, offset, fi);
++        if (result < 0) fuse_reply_err(req, -result);
++        else fuse_reply_write(req, static_cast<size_t>(result));
++    });
++}
++static void ll_flush(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount&) { fuse_reply_err(req, ino == 2 ? 0 : -cas_flush(nullptr, fi)); });
++}
++static void ll_fsync(fuse_req_t req, fuse_ino_t ino, int datasync, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount&) { fuse_reply_err(req, ino == 2 ? 0 : -cas_fsync(nullptr, datasync, fi)); });
++}
++static void ll_release(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        int result = ino == 2 ? 0 : cas_release(nullptr, fi);
++        mount.released(ino, fi->fh);
++        fuse_reply_err(req, -result);
++    });
++}
++static void ll_setattr(fuse_req_t req, fuse_ino_t ino, struct stat* attr,
++                        int valid, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino); struct stat st{};
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), mount.node_branch(node));
++        int error = mount.stat_node(node, st, fi);
++        if (error) { fuse_reply_err(req, -error); return; }
++        if (ino == 2) { fuse_reply_err(req, EACCES); return; }
++        std::string path; struct fuse_file_info orphan{};
++        if (!fi) {
++            error = mount.path_for(node, path);
++            if (error == -ENOENT && node->kind == EntryKind::Blob) {
++                std::lock_guard<std::mutex> checkpoint(node->branch->checkpoint_mu);
++                for (const auto& [fh, weak] : node->handles) {
++                    auto handle = weak.lock();
++                    if (handle && !handle->stale) { orphan.fh = fh; fi = &orphan; error = 0; break; }
++                }
++            }
++            if (error) { fuse_reply_err(req, -error); return; }
++        }
++        const char* name = fi ? nullptr : path.c_str();
++        if (valid & FUSE_SET_ATTR_MODE) error = cas_chmod(name, attr->st_mode, fi);
++        if (!error && (valid & (FUSE_SET_ATTR_UID | FUSE_SET_ATTR_GID)))
++            error = cas_chown(name, attr->st_uid, attr->st_gid, fi);
++        if (!error && (valid & FUSE_SET_ATTR_SIZE)) error = cas_truncate(name, attr->st_size, fi);
++        if (!error && (valid & (FUSE_SET_ATTR_ATIME | FUSE_SET_ATTR_MTIME | FUSE_SET_ATTR_ATIME_NOW | FUSE_SET_ATTR_MTIME_NOW))) {
++            struct timespec times[2]{attr->st_atim, attr->st_mtim};
++            error = cas_utimens(name, times, fi);
++        }
++        if (!error) error = mount.stat_node(node, st, fi);
++        if (error) fuse_reply_err(req, -error);
++        else fuse_reply_attr(req, &st, mount.attr_timeout);
++    });
++}
++static void ll_mkdir(fuse_req_t req, fuse_ino_t parent, const char* name, mode_t mode) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        std::string path; std::shared_ptr<BranchContext> br;
++        int error = mount.child(parent, name, path, br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        error = cas_mkdir(path.c_str(), mode);
++        if (error) fuse_reply_err(req, -error); else reply_entry(req, mount, path, br);
++    });
++}
++static void ll_mknod(fuse_req_t req, fuse_ino_t parent, const char* name, mode_t mode, dev_t) {
++    if (!S_ISREG(mode)) { fuse_reply_err(req, EPERM); return; }
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        std::string path; std::shared_ptr<BranchContext> br;
++        int error = mount.child(parent, name, path, br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        struct fuse_file_info fi{}; fi.flags = O_WRONLY;
++        error = cas_create(path.c_str(), mode, &fi);
++        if (!error) error = cas_release(path.c_str(), &fi);
++        if (error) fuse_reply_err(req, -error); else reply_entry(req, mount, path, br);
++    });
++}
++static void ll_remove(fuse_req_t req, fuse_ino_t parent, const char* name, bool directory) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        std::string path; std::shared_ptr<BranchContext> br;
++        int error = mount.child(parent, name, path, br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxMount::NameKey key{br->branch_id, path};
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        error = directory ? cas_rmdir(path.c_str()) : cas_unlink(path.c_str());
++        if (!error) mount.removed_name(key);
++        fuse_reply_err(req, -error);
++    });
++}
++static void ll_unlink(fuse_req_t req, fuse_ino_t parent, const char* name) { ll_remove(req, parent, name, false); }
++static void ll_rmdir(fuse_req_t req, fuse_ino_t parent, const char* name) { ll_remove(req, parent, name, true); }
++static void ll_rename(fuse_req_t req, fuse_ino_t parent, const char* name,
++                       fuse_ino_t newparent, const char* newname, unsigned int flags) {
++    linux_request(req, [&](LinuxMount& mount) {
++        // policy.install holds policy_mu while issuing mount lstat; acquire
++        // it before the inode table to preserve that same lock order.
++        std::lock_guard<std::mutex> policy(mount.daemon.alias_policy_mutex());
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        std::string from, to; std::shared_ptr<BranchContext> br, target_br;
++        int error = mount.child(parent, name, from, br);
++        if (!error) error = mount.child(newparent, newname, to, target_br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        if (br != target_br) { fuse_reply_err(req, EXDEV); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        if (from == to) { fuse_reply_err(req, 0); return; }
++        auto plan = mount.prepare_rename(br->branch_id, from, to);
++        error = cas_rename_impl(from.c_str(), to.c_str(), flags, true);
++        if (!error) mount.renamed(plan);
++        fuse_reply_err(req, -error);
++    });
++}
++static void ll_link(fuse_req_t req, fuse_ino_t ino, fuse_ino_t newparent, const char* name) {
++    linux_request(req, [&](LinuxMount& mount) {
++        // policy.install holds policy_mu while issuing mount lstat; acquire
++        // it before the inode table to preserve that same lock order.
++        std::lock_guard<std::mutex> policy(mount.daemon.alias_policy_mutex());
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino); std::string from, to;
++        std::shared_ptr<BranchContext> br;
++        int error = mount.path_for(node, from);
++        if (!error) error = mount.child(newparent, name, to, br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        if (mount.node_branch(node) != br) { fuse_reply_err(req, EXDEV); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        error = cas_link_impl(from.c_str(), to.c_str(), true);
++        if (error) fuse_reply_err(req, -error); else reply_entry(req, mount, to, br);
++    });
++}
++static void ll_symlink(fuse_req_t req, const char* target, fuse_ino_t parent, const char* name) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        std::string path; std::shared_ptr<BranchContext> br;
++        int error = mount.child(parent, name, path, br);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), br);
++        error = cas_symlink(target, path.c_str());
++        if (error) fuse_reply_err(req, -error); else reply_entry(req, mount, path, br);
++    });
++}
++static void ll_readlink(fuse_req_t req, fuse_ino_t ino) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino); std::string path;
++        int error = mount.path_for(node, path);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), mount.node_branch(node));
++        std::vector<char> target(PATH_MAX + 1);
++        error = cas_readlink(path.c_str(), target.data(), target.size());
++        if (error) fuse_reply_err(req, -error); else fuse_reply_readlink(req, target.data());
++    });
++}
++static void ll_access(fuse_req_t req, fuse_ino_t ino, int mask) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino); std::string path;
++        int error = mount.path_for(node, path);
++        if (error) { fuse_reply_err(req, -error); return; }
++        LinuxCallScope branch(mount.daemon, *fuse_req_ctx(req), mount.node_branch(node));
++        fuse_reply_err(req, -cas_access(path.c_str(), mask));
++    });
++}
++static void ll_statfs(fuse_req_t req, fuse_ino_t) {
++    linux_request(req, [&](LinuxMount&) {
++        struct statvfs st{}; int error = cas_statfs("/", &st);
++        if (error) fuse_reply_err(req, -error); else fuse_reply_statfs(req, &st);
++    });
++}
++static void ll_opendir(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info* fi) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino);
++        if (!node || node->kind != EntryKind::Tree) { fuse_reply_err(req, ENOTDIR); return; }
++        std::string path; int error = mount.path_for(node, path);
++        if (error) { fuse_reply_err(req, -error); return; }
++        ++node->opens;
++        if (fuse_reply_open(req, fi) == -ENOENT) mount.released(ino, 0);
++    });
++}
++static void ll_releasedir(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info*) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        mount.released(ino, 0); fuse_reply_err(req, 0);
++    });
++}
++static void ll_readdir(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, struct fuse_file_info*) {
++    linux_request(req, [&](LinuxMount& mount) {
++        std::lock_guard<std::recursive_mutex> lock(mount.nodes_mu);
++        auto node = mount.node(ino); std::string path;
++        int error = mount.path_for(node, path);
++        if (error) { fuse_reply_err(req, -error); return; }
++        if (off < 0) { fuse_reply_err(req, EINVAL); return; }
++        auto br = mount.node_branch(node);
++        if (auto* bs = mount.daemon.bootstrap()) bs->ensure_path(path);
++        std::lock_guard<std::mutex> checkpoint(br->checkpoint_mu);
++        if (br->retired) { fuse_reply_err(req, ESTALE); return; }
++        auto children = br->wt.list_dir(path);
++        std::vector<std::pair<std::string, WorkingTreeEntry>> entries{
++            {".", {EntryKind::Tree, ZERO_HASH, 0040755}}, {"..", {EntryKind::Tree, ZERO_HASH, 0040755}}};
++        for (const auto& [child, entry] : children) {
++            auto name = child.substr(child.rfind('/') + 1);
++            if (name != ".agentvfs-store" && name != ".agentvfs-control") entries.emplace_back(std::move(name), entry);
++        }
++        std::vector<char> data(size); size_t used = 0;
++        for (size_t i = static_cast<size_t>(off); i < entries.size(); ++i) {
++            const auto& [name, entry] = entries[i]; struct stat st{}; st.st_mode = entry.mode;
++            if (entry.kind == EntryKind::Blob) st.st_ino = entry.object_id;
++            else {
++                std::string child_path = path;
++                if (name == "..") {
++                    auto slash = path.rfind('/'); child_path = slash == 0 ? "/" : path.substr(0, slash);
++                } else if (name != ".") child_path += (path == "/" ? "" : "/") + name;
++                st.st_ino = child_path == "/" ? 1 : std::hash<std::string>{}(child_path) | (uint64_t{1} << 63);
++            }
++            const size_t needed = fuse_add_direntry(req, nullptr, 0, name.c_str(), &st, static_cast<off_t>(i + 1));
++            if (needed > size - used) break;
++            fuse_add_direntry(req, data.data() + used, size - used, name.c_str(), &st, static_cast<off_t>(i + 1));
++            used += needed;
++        }
++        fuse_reply_buf(req, data.data(), used);
++    });
++}
++static void ll_ioctl(fuse_req_t req, fuse_ino_t ino, int cmd, void* arg,
++                      struct fuse_file_info* fi, unsigned int flags,
++                      const void* in, size_t in_size, size_t out_size) {
++    linux_request(req, [&](LinuxMount&) {
++        if (ino != 2 || static_cast<unsigned int>(cmd) != AGENTVFS_IOC_CHECKPOINT) { fuse_reply_err(req, ENOTTY); return; }
++        if ((flags & FUSE_IOCTL_UNRESTRICTED) || in_size != sizeof(agentvfs_checkpoint_ioc) || out_size < sizeof(agentvfs_checkpoint_ioc)) {
++            fuse_reply_err(req, EINVAL); return;
++        }
++        agentvfs_checkpoint_ioc data{}; std::memcpy(&data, in, sizeof(data));
++        int error = cas_ioctl(AGENTVFS_FAST_CONTROL_PATH, static_cast<int>(cmd), arg, fi, flags, &data);
++        if (error) fuse_reply_err(req, -error); else fuse_reply_ioctl(req, 0, &data, sizeof(data));
++    });
++}
++
++static void fill_lowlevel_ops(struct fuse_lowlevel_ops& ops) {
++    ops.init = ll_init; ops.lookup = ll_lookup; ops.forget = ll_forget; ops.forget_multi = ll_forget_multi;
++    ops.getattr = ll_getattr; ops.setattr = ll_setattr; ops.open = ll_open; ops.create = ll_create;
++    ops.read = ll_read; ops.write = ll_write; ops.flush = ll_flush; ops.fsync = ll_fsync; ops.release = ll_release;
++    ops.mkdir = ll_mkdir; ops.mknod = ll_mknod; ops.unlink = ll_unlink; ops.rmdir = ll_rmdir; ops.rename = ll_rename;
++    ops.link = ll_link; ops.symlink = ll_symlink; ops.readlink = ll_readlink; ops.access = ll_access; ops.statfs = ll_statfs;
++    ops.opendir = ll_opendir; ops.readdir = ll_readdir; ops.releasedir = ll_releasedir; ops.ioctl = ll_ioctl;
++}
++
+ int run_filesystem(Daemon& daemon, const MountOptions& opts) {
+-    // Every read-capable, non-truncating open handle now retains an object
+-    // fd (BlobView) until release, so the per-daemon fd budget can grow with
+-    // the number of concurrent readers. Raise RLIMIT_NOFILE to its hard
+-    // ceiling at startup so large fan-out workloads don't hit EMFILE.
+-    struct rlimit nofile {};
+-    if (getrlimit(RLIMIT_NOFILE, &nofile) == 0 &&
+-        nofile.rlim_cur < nofile.rlim_max) {
+-        nofile.rlim_cur = nofile.rlim_max;
+-        (void)setrlimit(RLIMIT_NOFILE, &nofile);
+-    }
+-
+-    struct fuse_operations ops {};
+-    fill_fuse_ops(ops);
+-
+-    // libfuse takes a non-const argv. Use mutable static arrays for the
+-    // option flags rather than const_cast'ing string literals — fuse_main
+-    // doesn't modify them today, but the const_cast on a literal is UB if
+-    // it ever did, while a static char[] is a real writable buffer.
+-    static char prog_name[] = "agentvfs";
+-    static char fg_flag[]   = "-f";
+-    static char st_flag[]   = "-s";
+-    // attr_timeout / entry_timeout / negative_timeout = 0 are critical (same
+-    // as the macOS backend): the kernel dentry/attr cache is shared across
+-    // ALL processes, while we serve per-branch views and mutate the tree via
+-    // rollback/merge. With libfuse's 1s defaults, a still-cached positive
+-    // dentry makes the kernel skip LOOKUP and send OPEN for a path the
+-    // working tree no longer has — O_CREAT then fails ENOENT instead of
+-    // reaching CREATE (observed as create-after-rollback failures).
+-    static char opt_flag[]  = "-o";
+-    static char cache_opts[] = "attr_timeout=0,entry_timeout=0,negative_timeout=0";
+-
+-    std::vector<char*> fargv;
+-    fargv.push_back(prog_name);
+-    fargv.push_back(const_cast<char*>(opts.mountpoint.c_str()));
+-    if (opts.foreground) fargv.push_back(fg_flag);
+-    if (opts.single_threaded) fargv.push_back(st_flag);
+-    fargv.push_back(opt_flag);
+-    fargv.push_back(cache_opts);
+-    for (auto& s : opts.passthrough_args) fargv.push_back(const_cast<char*>(s.c_str()));
+-
+-    return fuse_main((int)fargv.size(), fargv.data(), &ops, &daemon);
++    struct rlimit nofile{};
++    if (getrlimit(RLIMIT_NOFILE, &nofile) == 0 && nofile.rlim_cur < nofile.rlim_max) {
++        nofile.rlim_cur = nofile.rlim_max; (void)setrlimit(RLIMIT_NOFILE, &nofile);
++    }
++    LinuxMount mount(daemon);
++    struct fuse_lowlevel_ops operations{}; fill_lowlevel_ops(operations);
++    std::vector<std::string> strings{"agentvfs", opts.mountpoint, "-f"};
++    if (opts.single_threaded) strings.push_back("-s");
++    strings.insert(strings.end(), opts.passthrough_args.begin(), opts.passthrough_args.end());
++    std::vector<char*> argv; for (auto& string : strings) argv.push_back(string.data());
++    struct fuse_args args = FUSE_ARGS_INIT(static_cast<int>(argv.size()), argv.data());
++    struct CacheOptions { double attr = 0, entry = 0, negative = 0; } cache;
++    const struct fuse_opt cache_options[] = {
++        {"attr_timeout=%lf", offsetof(CacheOptions, attr), 0},
++        {"entry_timeout=%lf", offsetof(CacheOptions, entry), 0},
++        {"negative_timeout=%lf", offsetof(CacheOptions, negative), 0}, FUSE_OPT_END};
++    if (fuse_opt_parse(&args, &cache, cache_options, nullptr) != 0) return 1;
++    mount.attr_timeout = cache.attr; mount.entry_timeout = cache.entry; mount.negative_timeout = cache.negative;
++    mount.conn_options = fuse_parse_conn_info_opts(&args);
++    if (!mount.conn_options) { fuse_opt_free_args(&args); return 1; }
++    struct fuse_cmdline_opts command{};
++    if (fuse_parse_cmdline(&args, &command) != 0) {
++        std::free(mount.conn_options); fuse_opt_free_args(&args); return 1;
++    }
++    struct fuse_session* session = fuse_session_new(&args, &operations, sizeof(operations), &mount);
++    mount.session = session;
++    int result = 1;
++    if (session) {
++        if (fuse_set_signal_handlers(session) == 0) {
++            if (fuse_session_mount(session, command.mountpoint) == 0) {
++                result = command.singlethread ? fuse_session_loop(session) : fuse_session_loop_mt(session, command.clone_fd);
++                fuse_session_unmount(session);
++            }
++            fuse_remove_signal_handlers(session);
++        }
++        fuse_session_destroy(session);
++    }
++    std::free(command.mountpoint); std::free(mount.conn_options); fuse_opt_free_args(&args);
++    return mount.init_failed ? 2 : (result < 0 ? 1 : result);
+ }
+ 
++
+ } // namespace cas
+diff --git a/src/cas/tree_serialize.cpp b/src/cas/tree_serialize.cpp
+index af9864e..23f2c6e 100644
+--- a/src/cas/tree_serialize.cpp
++++ b/src/cas/tree_serialize.cpp
+@@ -8,57 +8,76 @@
+ namespace cas {
+ namespace fs = std::filesystem;
+ 
++namespace {
++void append_le(std::vector<uint8_t>& out, uint64_t value, size_t width) {
++    for (size_t i = 0; i < width; ++i) out.push_back(static_cast<uint8_t>(value >> (8*i)));
++}
++bool take_le(const std::vector<uint8_t>& in, size_t& pos, size_t width, uint64_t& value) {
++    if (width > in.size() - pos) return false;
++    value = 0;
++    for (size_t i = 0; i < width; ++i) value |= static_cast<uint64_t>(in[pos++]) << (8*i);
++    return true;
++}
++bool valid_name(const std::string& name) {
++    return !name.empty() && name != "." && name != ".." &&
++           name.find('/') == std::string::npos && name.find('\0') == std::string::npos &&
++           name.size() <= UINT16_MAX;
++}
++}
++
+ std::vector<uint8_t> serialize_tree_entries(
+     const std::vector<std::pair<std::string, WorkingTreeEntry>>& children) {
+     auto sorted = children;
+-    std::sort(sorted.begin(), sorted.end(),
+-              [](auto& a, auto& b) { return a.first < b.first; });
+-
++    std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+     std::vector<uint8_t> buf;
+-    uint32_t count = sorted.size();
+-    buf.resize(4);
+-    std::memcpy(buf.data(), &count, 4);
+-
+-    for (auto& [name, entry] : sorted) {
+-        uint16_t name_len = name.size();
+-        size_t pos = buf.size();
+-        buf.resize(pos + 2 + name_len + 4 + 1 + 32);
+-        std::memcpy(buf.data() + pos, &name_len, 2);
+-        std::memcpy(buf.data() + pos + 2, name.c_str(), name_len);
+-        std::memcpy(buf.data() + pos + 2 + name_len, &entry.mode, 4);
+-        buf[pos + 2 + name_len + 4] = static_cast<uint8_t>(entry.kind);
+-        std::memcpy(buf.data() + pos + 2 + name_len + 5, entry.hash.data(), 32);
++    if (sorted.size() > UINT32_MAX) return {};
++    append_le(buf, sorted.size(), 4);
++    std::string previous;
++    for (auto [name, entry] : sorted) {
++        if (!valid_name(name) || name == previous || static_cast<uint8_t>(entry.kind) > 3) return {};
++        previous = name;
++        if ((entry.kind == EntryKind::Blob && (entry.object_id < 2 || entry.object_id >= static_cast<uint64_t>(INT64_MAX))) ||
++            (entry.kind != EntryKind::Blob && entry.object_id)) return {};
++        append_le(buf, name.size(), 2);
++        buf.insert(buf.end(), name.begin(), name.end());
++        append_le(buf, entry.mode, 4);
++        buf.push_back(static_cast<uint8_t>(entry.kind));
++        buf.insert(buf.end(), entry.hash.begin(), entry.hash.end());
++        append_le(buf, entry.object_id, 8);
+     }
+     return buf;
+ }
+ 
+ bool deserialize_tree_entries(
+     const std::vector<uint8_t>& body,
+-    std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>>& out) {
+-    if (body.size() < 4) return false;
+-    uint32_t count;
+-    std::memcpy(&count, body.data(), 4);
+-    size_t pos = 4;
+-    out.clear();
+-    out.reserve(count);
+-    for (uint32_t i = 0; i < count; i++) {
+-        if (pos + 2 > body.size()) return false;
+-        uint16_t name_len;
+-        std::memcpy(&name_len, body.data() + pos, 2);
+-        pos += 2;
+-        if (pos + name_len + 4 + 1 + 32 > body.size()) return false;
+-        std::string name(reinterpret_cast<const char*>(body.data() + pos), name_len);
+-        pos += name_len;
+-        uint32_t mode;
+-        std::memcpy(&mode, body.data() + pos, 4);
+-        pos += 4;
+-        EntryKind kind = static_cast<EntryKind>(body[pos]);
+-        pos += 1;
++    std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>>& out,
++    std::vector<uint64_t>* object_ids) {
++    size_t pos = 0;
++    uint64_t count;
++    if (!take_le(body, pos, 4, count) || count > (body.size()-pos)/47) return false;
++    std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>> scratch;
++    std::vector<uint64_t> ids;
++    std::string previous;
++    for (uint64_t i = 0; i < count; ++i) {
++        uint64_t len, mode, kind, id;
++        if (!take_le(body, pos, 2, len) || len > body.size()-pos) return false;
++        std::string name(reinterpret_cast<const char*>(body.data()+pos), len);
++        pos += len;
++        if (!valid_name(name) || (!previous.empty() && name <= previous)) return false;
++        previous = name;
++        if (!take_le(body, pos, 4, mode) || !take_le(body, pos, 1, kind) ||
++            kind > 3 || body.size()-pos < 32) return false;
+         Hash hash;
+-        std::memcpy(hash.data(), body.data() + pos, 32);
++        std::memcpy(hash.data(), body.data()+pos, 32);
+         pos += 32;
+-        out.emplace_back(std::move(name), mode, kind, hash);
++        if (!take_le(body, pos, 8, id)) return false;
++        if ((kind == 0 && (id < 2 || id >= static_cast<uint64_t>(INT64_MAX))) || (kind != 0 && id)) return false;
++        scratch.emplace_back(std::move(name), static_cast<uint32_t>(mode), static_cast<EntryKind>(kind), hash);
++        ids.push_back(id);
+     }
++    if (pos != body.size()) return false;
++    out = std::move(scratch);
++    if (object_ids) *object_ids = std::move(ids);
+     return true;
+ }
+ 
+@@ -69,6 +88,7 @@ Hash serialize_working_tree(
+     std::vector<Hash>* referenced_leaf_hashes,
+     std::string* error) {
+ 
++    if (!wt.validate_groups(error)) return ZERO_HASH;
+     std::map<std::string, std::vector<std::pair<std::string, WorkingTreeEntry>>> dirs;
+     wt.for_each_including_deleted([&](const std::string& path, const WorkingTreeEntry& entry) {
+         if ((entry.kind == EntryKind::Blob || entry.kind == EntryKind::Symlink) &&
+@@ -124,6 +144,7 @@ Hash serialize_working_tree(
+             }
+         }
+         auto body = serialize_tree_entries(children);
++        if (body.empty()) { if (error) *error = "invalid tree entries"; return ZERO_HASH; }
+         Hash h = store.write_tree(body);
+         if (h == ZERO_HASH) {
+             if (error) {
+@@ -199,20 +220,30 @@ bool rebuild_working_tree(
+         }
+ 
+         std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>> entries;
+-        if (!deserialize_tree_entries(body, entries)) {
++        std::vector<uint64_t> ids;
++        if (!deserialize_tree_entries(body, entries, &ids)) {
+             if (error) *error = "corrupt tree object: " + hash_to_hex(hash);
+             return false;
+         }
+ 
++        size_t index = 0;
+         for (auto& [name, mode, kind, h] : entries) {
+             std::string path = (prefix == "/") ? ("/" + name) : (prefix + "/" + name);
+-            scratch[path] = {kind, h, mode};
++            scratch[path] = {kind, h, mode, ids[index++]};
+             if (kind == EntryKind::Tree) {
+                 stack.push_back({h, path});
+             }
+         }
+     }
+ 
++    std::map<uint64_t, WorkingTreeEntry> groups;
++    for (const auto& [path, e] : scratch) if (e.kind == EntryKind::Blob) {
++        auto [it, inserted] = groups.emplace(e.object_id, e);
++        if (!inserted && (it->second.hash != e.hash || it->second.mode != e.mode)) {
++            if (error) *error = "corrupt hardlink group: conflicting content/mode";
++            return false;
++        }
++    }
+     wt.set_base(std::move(scratch));
+     return true;
+ }
+diff --git a/src/cas/tree_serialize.h b/src/cas/tree_serialize.h
+index 880ebfd..4461799 100644
+--- a/src/cas/tree_serialize.h
++++ b/src/cas/tree_serialize.h
+@@ -12,7 +12,8 @@ std::vector<uint8_t> serialize_tree_entries(
+ 
+ bool deserialize_tree_entries(
+     const std::vector<uint8_t>& body,
+-    std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>>& out);
++    std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>>& out,
++    std::vector<uint64_t>* object_ids = nullptr);
+ 
+ Hash serialize_working_tree(
+     const WorkingTree& wt,
+diff --git a/src/cas/working_tree.cpp b/src/cas/working_tree.cpp
+index 4081915..d02bf7b 100644
+--- a/src/cas/working_tree.cpp
++++ b/src/cas/working_tree.cpp
+@@ -1,8 +1,131 @@
+ #include "working_tree.h"
+ #include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <limits>
++#include <stdexcept>
+ 
+ namespace cas {
+ 
++// Process-monotonic across rollback and open-unlinked objects. Rebuild observes
++// restored IDs; the allocator is never reset when a branch changes generation.
++static std::atomic<uint64_t> next_object_id{
++    static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::system_clock::now().time_since_epoch()).count())};
++
++uint64_t allocate_object_id() {
++    uint64_t id = next_object_id.fetch_add(1);
++    if (id < 2 || id >= static_cast<uint64_t>(INT64_MAX))
++        throw std::overflow_error("regular-file identity exhausted");
++    return id;
++}
++
++void observe_object_id(uint64_t id) {
++    if (id < 2 || id >= static_cast<uint64_t>(INT64_MAX))
++        throw std::invalid_argument("invalid regular-file identity");
++    uint64_t next = next_object_id.load();
++    while (next <= id && !next_object_id.compare_exchange_weak(next, id + 1)) {}
++}
++
++const WorkingTree::Names* WorkingTree::names_locked(uint64_t id) const {
++    auto it = group_delta_.find(id);
++    if (it != group_delta_.end()) return &it->second;
++    if (group_base_) {
++        auto bit = group_base_->find(id);
++        if (bit != group_base_->end()) return &bit->second;
++    }
++    return nullptr;
++}
++
++void WorkingTree::insert_locked(const std::string& path, WorkingTreeEntry entry) {
++    if (entry.kind == EntryKind::Blob) {
++        if (!entry.object_id) entry.object_id = allocate_object_id();
++        else observe_object_id(entry.object_id);
++    } else entry.object_id = 0;
++    auto old = lookup_raw_locked(path);
++    const bool unchanged_id = old && old->kind == entry.kind && old->object_id == entry.object_id;
++    GroupMap prepared_groups;
++    auto prepare = [&](uint64_t id, bool add) {
++        const auto* names = names_locked(id);
++        Names next = names ? *names : Names{};
++        if (add) next.insert(path); else next.erase(path);
++        prepared_groups.emplace(id, std::move(next));
++    };
++    if (!unchanged_id && old && old->kind == EntryKind::Blob) prepare(old->object_id, false);
++    if (!unchanged_id && entry.kind == EntryKind::Blob) prepare(entry.object_id, true);
++    EntryMap prepared_entry;
++    if (delta_.find(path) == delta_.end()) prepared_entry.emplace(path, entry);
++    // All allocations above precede publication. Set swaps, node transfers and
++    // trivial entry assignment below cannot allocate or expose a half update.
++    for (auto it = prepared_groups.begin(); it != prepared_groups.end();) {
++        auto found = group_delta_.find(it->first);
++        if (found == group_delta_.end()) { ++it; continue; }
++        found->second.swap(it->second);
++        it = prepared_groups.erase(it);
++    }
++    group_delta_.merge(prepared_groups);
++    delta_.merge(prepared_entry);
++    delta_.find(path)->second = entry;
++}
++
++std::vector<std::string> WorkingTree::aliases(uint64_t id) const {
++    std::lock_guard<std::mutex> lk(mu_);
++    const auto* names = names_locked(id);
++    return names ? std::vector<std::string>(names->begin(), names->end()) : std::vector<std::string>{};
++}
++
++size_t WorkingTree::link_count(uint64_t id) const {
++    std::lock_guard<std::mutex> lk(mu_);
++    const auto* names = names_locked(id);
++    return names ? names->size() : 0;
++}
++
++void WorkingTree::update_file(uint64_t id, const Hash& hash, uint32_t mode) {
++    std::lock_guard<std::mutex> lk(mu_);
++    const auto* names = names_locked(id);
++    if (!names) return;
++    const WorkingTreeEntry next{EntryKind::Blob, hash, mode, id};
++    // Prepare only this group's missing overlay nodes. A failed allocation
++    // leaves delta_ untouched; merge transfers nodes without allocating and
++    // the remaining entry assignments are trivial and cannot fail.
++    EntryMap prepared;
++    for (const auto& path : *names)
++        if (delta_.find(path) == delta_.end()) prepared.emplace(path, next);
++    delta_.merge(prepared);
++    for (const auto& path : *names) delta_.find(path)->second = next;
++}
++
++bool WorkingTree::has_hardlinks() const {
++    std::lock_guard<std::mutex> lk(mu_);
++    for (const auto& [id, names] : group_delta_)
++        if (names.size() > 1) return true;
++    if (group_base_) for (const auto& [id, names] : *group_base_)
++        if (!group_delta_.count(id) && names.size() > 1) return true;
++    return false;
++}
++
++bool WorkingTree::validate_groups(std::string* error) const {
++    std::lock_guard<std::mutex> lk(mu_);
++    std::map<uint64_t, WorkingTreeEntry> first;
++    bool valid = true;
++    merged_for_each_locked([&](const std::string&, const WorkingTreeEntry& e) {
++        if (e.kind != EntryKind::Blob) return;
++        if (e.object_id < 2 || e.object_id >= static_cast<uint64_t>(INT64_MAX)) { valid = false; return; }
++        auto [it, inserted] = first.emplace(e.object_id, e);
++        if (!inserted && (it->second.hash != e.hash || it->second.mode != e.mode)) valid = false;
++    });
++    if (!valid && error) *error = "invalid hardlink group identity or conflicting content/mode";
++    return valid;
++}
++
++void WorkingTree::rebuild_groups_locked(const EntryMap& entries) {
++    GroupMap groups;
++    for (const auto& [path, e] : entries)
++        if (e.kind == EntryKind::Blob) groups[e.object_id].insert(path);
++    group_base_ = std::make_shared<const GroupMap>(std::move(groups));
++    group_delta_.clear();
++}
++
+ std::optional<WorkingTreeEntry> WorkingTree::lookup_raw_locked(const std::string& path) const {
+     // Delta fast path (spec rider 1): skip the probe when the overlay is
+     // empty so the common post-freeze lookup pays one map find, as before.
+@@ -31,13 +154,13 @@ std::optional<WorkingTreeEntry> WorkingTree::lookup_raw(const std::string& path)
+ 
+ void WorkingTree::insert(const std::string& path, const WorkingTreeEntry& entry) {
+     std::lock_guard<std::mutex> lk(mu_);
+-    delta_[path] = entry;
++    insert_locked(path, entry);
+ }
+ 
+ void WorkingTree::insert_source(const std::string& path,
+                                 const WorkingTreeEntry& entry) {
+     std::lock_guard<std::mutex> lk(mu_);
+-    delta_[path] = entry;
++    insert_locked(path, entry);
+     // Before authority, remove() already whiteouts every path. Retain an
+     // explicit marker only when it is needed to override post-authority
+     // tombstone hygiene.
+@@ -55,11 +178,14 @@ void WorkingTree::remove_locked(const std::string& path) {
+             in_base = (bit != base_->end() && bit->second.kind != EntryKind::Deleted);
+         }
+         if (!in_base && source_origin_paths_.count(path) == 0) {
++            auto old = lookup_raw_locked(path);
++            if (old && old->kind == EntryKind::Blob)
++                insert_locked(path, {EntryKind::Deleted, ZERO_HASH, 0});
+             delta_.erase(path);
+             return;
+         }
+     }
+-    delta_[path] = {EntryKind::Deleted, ZERO_HASH, 0};
++    insert_locked(path, {EntryKind::Deleted, ZERO_HASH, 0});
+ }
+ 
+ void WorkingTree::remove(const std::string& path) {
+@@ -67,57 +193,117 @@ void WorkingTree::remove(const std::string& path) {
+     remove_locked(path);
+ }
+ 
++void WorkingTree::rename_paths_locked(const EntryMap& paths, const std::string& from,
++                                      const std::string& to, std::set<uint64_t>* changed_ids) {
++    EntryMap changes;
++    std::set<std::string> erasures;
++    std::set<uint64_t> prepared_ids;
++    auto plan_remove = [&](const std::string& path) {
++        auto bit = base_ ? base_->find(path) : EntryMap::const_iterator{};
++        const bool in_base = base_ && bit != base_->end() && bit->second.kind != EntryKind::Deleted;
++        if (base_authoritative_ && !in_base && !source_origin_paths_.count(path)) {
++            changes.erase(path);
++            erasures.insert(path);
++        } else {
++            changes[path] = {EntryKind::Deleted, ZERO_HASH, 0};
++            erasures.erase(path);
++        }
++    };
++    for (const auto& [path, entry] : paths) {
++        plan_remove(path);
++        std::string destination = path == from ? to : to + path.substr(from.size());
++        if (entry.kind == EntryKind::Deleted) plan_remove(destination);
++        else {
++            changes[destination] = entry;
++            erasures.erase(destination);
++            if (changed_ids && entry.kind == EntryKind::Blob && !changed_ids->count(entry.object_id))
++                prepared_ids.insert(entry.object_id);
++        }
++    }
++
++    GroupMap prepared_groups;
++    auto next_names = [&](uint64_t id) -> Names& {
++        auto found = prepared_groups.find(id);
++        if (found != prepared_groups.end()) return found->second;
++        const auto* names = names_locked(id);
++        return prepared_groups.emplace(id, names ? *names : Names{}).first->second;
++    };
++    auto plan_group = [&](const std::string& path, const WorkingTreeEntry* next) {
++        auto old = lookup_raw_locked(path);
++        const uint64_t old_id = old && old->kind == EntryKind::Blob ? old->object_id : 0;
++        const uint64_t next_id = next && next->kind == EntryKind::Blob ? next->object_id : 0;
++        if (old_id == next_id) return;
++        if (old_id) next_names(old_id).erase(path);
++        if (next_id) next_names(next_id).insert(path);
++    };
++    for (const auto& [path, entry] : changes) plan_group(path, &entry);
++    for (const auto& path : erasures) plan_group(path, nullptr);
++
++    // Only touched path nodes, group names and output IDs were allocated above.
++    // Publish under the existing WT lock using nonallocating swaps/transfers.
++    for (auto it = prepared_groups.begin(); it != prepared_groups.end();) {
++        auto existing = group_delta_.find(it->first);
++        if (existing == group_delta_.end()) { ++it; continue; }
++        existing->second.swap(it->second);
++        it = prepared_groups.erase(it);
++    }
++    group_delta_.merge(prepared_groups);
++    for (const auto& [path, entry] : changes) {
++        auto existing = delta_.find(path);
++        if (existing != delta_.end()) existing->second = entry;
++    }
++    delta_.merge(changes);
++    for (const auto& path : erasures) delta_.erase(path);
++    if (changed_ids) changed_ids->merge(prepared_ids);
++}
++
+ void WorkingTree::rename_entry(const std::string& old_path, const std::string& new_path) {
+     std::lock_guard<std::mutex> lk(mu_);
+-    auto e = lookup_raw_locked(old_path);
+-    if (!e.has_value()) return;
+-    WorkingTreeEntry entry = *e;
+-    remove_locked(old_path);
+-    if (entry.kind == EntryKind::Deleted) {
+-        // Moving a whiteout: route the destination through remove_locked so a
+-        // non-base path is hygienically erased (no spurious tombstone) while a
+-        // base path still receives its whiteout. Mirrors rename_dir.
+-        remove_locked(new_path);
+-    } else {
+-        delta_[new_path] = entry;
++    auto entry = lookup_raw_locked(old_path);
++    if (!entry || old_path == new_path) return;
++    auto target = lookup_raw_locked(new_path);
++    if (entry->kind == EntryKind::Blob && target && target->kind == EntryKind::Blob &&
++        target->object_id == entry->object_id) return;
++    EntryMap to_move{{old_path, *entry}};
++    rename_paths_locked(to_move, old_path, new_path, nullptr);
++}
++
++void WorkingTree::for_each_in_subtree_locked(const std::string& root,
++    const std::function<void(const std::string&, const WorkingTreeEntry&)>& fn) const {
++    auto entry = lookup_raw_locked(root);
++    if (entry && !root.empty() && root.back() != '/') fn(root, *entry);
++    std::string prefix = root;
++    if (!prefix.empty() && prefix.back() != '/') prefix += '/';
++    auto bit = base_ ? base_->lower_bound(prefix) : EntryMap::const_iterator{};
++    auto bend = base_ ? base_->end() : EntryMap::const_iterator{};
++    auto dit = delta_.lower_bound(prefix);
++    auto in_prefix = [&](EntryMap::const_iterator it, EntryMap::const_iterator end) {
++        return it != end && it->first.compare(0, prefix.size(), prefix) == 0;
++    };
++    while ((base_ && in_prefix(bit, bend)) || in_prefix(dit, delta_.end())) {
++        const bool b_ok = base_ && in_prefix(bit, bend);
++        const bool d_ok = in_prefix(dit, delta_.end());
++        if (d_ok && (!b_ok || dit->first < bit->first)) { fn(dit->first, dit->second); ++dit; }
++        else if (b_ok && (!d_ok || bit->first < dit->first)) { fn(bit->first, bit->second); ++bit; }
++        else { fn(dit->first, dit->second); ++dit; ++bit; }
+     }
+ }
+ 
+-void WorkingTree::rename_dir(const std::string& old_prefix, const std::string& new_prefix) {
++void WorkingTree::for_each_in_subtree(const std::string& root,
++    const std::function<void(const std::string&, const WorkingTreeEntry&)>& fn) const {
+     std::lock_guard<std::mutex> lk(mu_);
+-    std::string scan = old_prefix;
+-    if (!scan.empty() && scan.back() != '/') scan += '/';
++    for_each_in_subtree_locked(root, fn);
++}
+ 
+-    // Collect the merged raw view under the prefix (delta wins), matching
+-    // the old implementation's to_move semantics (Deleted entries move too).
+-    std::map<std::string, WorkingTreeEntry> to_move;
+-    if (base_) {
+-        for (auto it = base_->lower_bound(scan); it != base_->end(); ++it) {
+-            if (it->first.compare(0, scan.size(), scan) != 0) break;
+-            to_move[it->first] = it->second;
+-        }
+-    }
+-    for (auto it = delta_.lower_bound(scan); it != delta_.end(); ++it) {
+-        if (it->first.compare(0, scan.size(), scan) != 0) break;
+-        to_move[it->first] = it->second;
+-    }
+-    auto dir_e = lookup_raw_locked(old_prefix);
+-    if (dir_e.has_value()) to_move[old_prefix] = *dir_e;
+-
+-    for (auto& [path, entry] : to_move) {
+-        remove_locked(path);
+-        std::string new_path = (path == old_prefix)
+-            ? new_prefix
+-            : new_prefix + path.substr(old_prefix.size());
+-        if (entry.kind == EntryKind::Deleted) {
+-            // Moving a whiteout: it only matters if the destination path
+-            // exists in an authoritative base; remove_locked applies the
+-            // same hygiene decision for us.
+-            remove_locked(new_path);
+-        } else {
+-            delta_[new_path] = entry;
+-        }
+-    }
++void WorkingTree::rename_dir(const std::string& old_prefix, const std::string& new_prefix,
++                             std::set<uint64_t>* changed_ids) {
++    std::lock_guard<std::mutex> lk(mu_);
++    if (old_prefix == new_prefix) return;
++    EntryMap to_move;
++    for_each_in_subtree_locked(old_prefix, [&](const std::string& path, const WorkingTreeEntry& entry) {
++        to_move.emplace(path, entry);
++    });
++    rename_paths_locked(to_move, old_prefix, new_prefix, changed_ids);
+ }
+ 
+ void WorkingTree::merged_for_each_locked(
+@@ -170,6 +356,8 @@ void WorkingTree::clear() {
+     std::lock_guard<std::mutex> lk(mu_);
+     base_.reset();
+     delta_.clear();
++    group_base_.reset();
++    group_delta_.clear();
+     source_origin_paths_.clear();
+     base_authoritative_ = false;
+ }
+@@ -200,6 +388,8 @@ WorkingTree::WorkingTree(WorkingTree&& other) noexcept {
+     std::lock_guard<std::mutex> lk(other.mu_);
+     base_ = std::move(other.base_);
+     delta_ = std::move(other.delta_);
++    group_base_ = std::move(other.group_base_);
++    group_delta_ = std::move(other.group_delta_);
+     source_origin_paths_ = std::move(other.source_origin_paths_);
+     base_authoritative_ = other.base_authoritative_;
+ }
+@@ -211,6 +401,8 @@ WorkingTree& WorkingTree::operator=(WorkingTree&& other) noexcept {
+     std::lock_guard<std::mutex> lk2(other.mu_, std::adopt_lock);
+     base_ = std::move(other.base_);
+     delta_ = std::move(other.delta_);
++    group_base_ = std::move(other.group_base_);
++    group_delta_ = std::move(other.group_delta_);
+     source_origin_paths_ = std::move(other.source_origin_paths_);
+     base_authoritative_ = other.base_authoritative_;
+     return *this;
+@@ -221,6 +413,8 @@ WorkingTree WorkingTree::clone() const {
+     WorkingTree copy;
+     copy.base_ = base_;                    // shared, not copied
+     copy.delta_ = delta_;
++    copy.group_base_ = group_base_;
++    copy.group_delta_ = group_delta_;
+     copy.source_origin_paths_ = source_origin_paths_;
+     copy.base_authoritative_ = base_authoritative_;
+     return copy;
+@@ -228,6 +422,11 @@ WorkingTree WorkingTree::clone() const {
+ 
+ void WorkingTree::set_base(EntryMap&& entries) {
+     std::lock_guard<std::mutex> lk(mu_);
++    for (auto& [path, e] : entries) if (e.kind == EntryKind::Blob) {
++        if (!e.object_id) e.object_id = allocate_object_id();
++        else observe_object_id(e.object_id);
++    }
++    rebuild_groups_locked(entries);
+     base_ = std::make_shared<const EntryMap>(std::move(entries));
+     delta_.clear();
+     source_origin_paths_.clear();
+@@ -243,6 +442,7 @@ void WorkingTree::fold_into_base() {
+         for (auto& [k, v] : delta_) merged[k] = v;
+         base_ = std::make_shared<const EntryMap>(std::move(merged));
+     }
++    rebuild_groups_locked(*base_);
+     delta_ = EntryMap{};
+     source_origin_paths_.clear();
+     base_authoritative_ = true;
+diff --git a/src/cas/working_tree.h b/src/cas/working_tree.h
+index 2f383e3..b183ade 100644
+--- a/src/cas/working_tree.h
++++ b/src/cas/working_tree.h
+@@ -18,6 +18,7 @@ struct WorkingTreeEntry {
+     EntryKind kind;
+     Hash hash;
+     uint32_t mode;
++    uint64_t object_id = 0; // regular-file identity, independent of CAS content
+ };
+ 
+ struct WorkingTreeMemoryStats {
+@@ -44,6 +45,9 @@ struct WorkingTreeMemoryStats {
+ // authoritative (bootstrap walk folded, or rebuilt from a commit),
+ // removing a path absent from both the base and live source simply erases
+ // the delta entry.
++uint64_t allocate_object_id();
++void observe_object_id(uint64_t id);
++
+ class WorkingTree {
+ public:
+     using EntryMap = std::map<std::string, WorkingTreeEntry>;
+@@ -63,7 +67,18 @@ public:
+     void insert_source(const std::string& path, const WorkingTreeEntry& entry);
+     void remove(const std::string& path);
+     void rename_entry(const std::string& old_path, const std::string& new_path);
+-    void rename_dir(const std::string& old_prefix, const std::string& new_prefix);
++    void rename_dir(const std::string& old_prefix, const std::string& new_prefix,
++                    std::set<uint64_t>* changed_ids = nullptr);
++    std::vector<std::string> aliases(uint64_t object_id) const;
++    size_t link_count(uint64_t object_id) const;
++    void update_file(uint64_t object_id, const Hash& hash, uint32_t mode);
++    bool has_hardlinks() const;
++    bool validate_groups(std::string* error = nullptr) const;
++
++    // Exact root plus all merged descendants, including whiteouts. Iterates
++    // only the two prefix ranges and emits each merged path once.
++    void for_each_in_subtree(const std::string& root,
++        const std::function<void(const std::string&, const WorkingTreeEntry&)>& fn) const;
+ 
+     std::vector<std::pair<std::string, WorkingTreeEntry>> list_dir(const std::string& dir_path) const;
+ 
+@@ -106,14 +121,25 @@ public:
+ 
+ private:
+     std::optional<WorkingTreeEntry> lookup_raw_locked(const std::string& path) const;
++    using Names = std::set<std::string>;
++    using GroupMap = std::map<uint64_t, Names>;
++    const Names* names_locked(uint64_t id) const;
++    void insert_locked(const std::string& path, WorkingTreeEntry entry);
+     void remove_locked(const std::string& path);
++    void rename_paths_locked(const EntryMap& paths, const std::string& from,
++                             const std::string& to, std::set<uint64_t>* changed_ids);
++    void rebuild_groups_locked(const EntryMap& entries);
+     // Merged ordered iteration over base_ and delta_ (delta wins per key).
++    void for_each_in_subtree_locked(const std::string& root,
++        const std::function<void(const std::string&, const WorkingTreeEntry&)>& fn) const;
+     void merged_for_each_locked(
+         const std::function<void(const std::string&, const WorkingTreeEntry&)>& fn) const;
+ 
+     mutable std::mutex mu_;
+     std::shared_ptr<const EntryMap> base_;
+     EntryMap delta_;
++    std::shared_ptr<const GroupMap> group_base_;
++    GroupMap group_delta_;
+     // Paths known to remain present in source_root but not necessarily in
+     // base_. Markers are folded away once their entries become base content.
+     std::set<std::string> source_origin_paths_;
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 5dbc119..e59e65d 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -45,6 +45,9 @@ if(NOT MSVC)
+ endif()
+ endif()
+ 
++add_executable(cas_test_hardlinks unit/test_hardlinks.cpp)
++target_link_libraries(cas_test_hardlinks PRIVATE cas_core)
++
+ add_executable(cas_test_working_tree unit/test_working_tree.cpp)
+ target_link_libraries(cas_test_working_tree PRIVATE cas_core)
+ 
+@@ -286,6 +289,17 @@ endif()
+ 
+ target_compile_options(cas_test_write_buffer PRIVATE -UNDEBUG)
+ 
++add_executable(cas_test_linux_hardlinks
++    unit/test_linux_hardlinks.cpp
++    support/ebpf_loader_stub.cpp
++    ../src/cas/platform/linux/fuse_read_buffer.cpp)
++target_include_directories(cas_test_linux_hardlinks PRIVATE ${FUSE3_INCLUDE_DIRS})
++target_compile_options(cas_test_linux_hardlinks PRIVATE ${FUSE3_CFLAGS_OTHER})
++target_link_libraries(cas_test_linux_hardlinks PRIVATE cas_core ${FUSE3_LIBRARIES} Threads::Threads)
++if(AGENTVFS_EBPF)
++    target_link_libraries(cas_test_linux_hardlinks PRIVATE ${LIBBPF_LIBRARIES} elf z)
++endif()
++
+ add_executable(cas_test_linux_live_files
+     unit/test_linux_live_files.cpp
+     support/ebpf_loader_stub.cpp
+@@ -317,6 +331,7 @@ set(AGENTVFS_STANDALONE_TEST_TARGETS
+     cas_test_win_helpers
+     cas_test_workspace_cli
+     cas_test_fuse_t_preflight
++    cas_test_hardlinks
+     cas_test_working_tree
+     cas_test_working_tree_delta
+     cas_test_tree_rebuild
+@@ -354,7 +369,8 @@ set(AGENTVFS_STANDALONE_TEST_TARGETS
+     cas_test_lua_backend
+     cas_test_ldpreload_preload
+     cas_test_fuse_read_buffer
+-    cas_test_linux_live_files)
++    cas_test_linux_live_files
++    cas_test_linux_hardlinks)
+ 
+ foreach(test_target IN LISTS AGENTVFS_STANDALONE_TEST_TARGETS)
+     if(TARGET ${test_target})
+diff --git a/tests/unit/test_hardlinks.cpp b/tests/unit/test_hardlinks.cpp
+new file mode 100644
+index 0000000..08cacdd
+--- /dev/null
++++ b/tests/unit/test_hardlinks.cpp
+@@ -0,0 +1,312 @@
++#include "bootstrap.h"
++#include "branch_merge.h"
++#include "tree_serialize.h"
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
++#include <unistd.h>
++#include <new>
++
++// Allocation injection is confined to this test executable; production has no
++// fault hook or allocator abstraction.
++static int allocations_before_failure = -1;
++void* operator new(std::size_t size) {
++    if (allocations_before_failure == 0) throw std::bad_alloc();
++    if (allocations_before_failure > 0) --allocations_before_failure;
++    if (void* ptr = std::malloc(size ? size : 1)) return ptr;
++    throw std::bad_alloc();
++}
++void operator delete(void* ptr) noexcept { std::free(ptr); }
++void operator delete(void* ptr, std::size_t) noexcept { std::free(ptr); }
++
++using namespace cas;
++namespace fs = std::filesystem;
++#define REQUIRE(x) do { if (!(x)) { std::fprintf(stderr,"FAILED %s at %d\n",#x,__LINE__); std::abort(); } } while (0)
++struct Temp {
++    std::string root;
++    Temp() { char name[]="/tmp/ctx-hardlink-unit-XXXXXX"; REQUIRE(mkdtemp(name)); root=name; }
++    ~Temp() { fs::remove_all(root); }
++};
++
++static void allocation_failure_keeps_the_whole_group() {
++    WorkingTree base; Hash before{}; before[0]=1;
++    base.insert("/a",{EntryKind::Blob,before,0100644});
++    auto entry=*base.lookup("/a"); base.insert("/b",entry); base.fold_into_base();
++    Hash after{}; after[0]=2;
++    bool failed=false, succeeded=false;
++    for (int budget=0; budget<16 && !succeeded; ++budget) {
++        auto candidate=base.clone();
++        allocations_before_failure=budget;
++        try { candidate.update_file(entry.object_id,after,0100600); succeeded=true; }
++        catch (const std::bad_alloc&) { failed=true; }
++        allocations_before_failure=-1;
++        auto a=candidate.lookup("/a"), b=candidate.lookup("/b");
++        REQUIRE(a && b && a->hash==b->hash && a->mode==b->mode);
++        REQUIRE(a->hash==(succeeded ? after : before));
++    }
++    REQUIRE(failed && succeeded);
++}
++
++static void allocation_failure_keeps_alias_index_consistent() {
++    WorkingTree base; Hash bytes{}; bytes[0]=4;
++    base.insert("/a",{EntryKind::Blob,bytes,0100644});
++    auto entry=*base.lookup("/a"); base.insert("/b",entry); base.fold_into_base();
++    bool failed=false, succeeded=false;
++    for (int budget=0; budget<16 && !succeeded; ++budget) {
++        auto candidate=base.clone(); allocations_before_failure=budget;
++        try { candidate.insert("/c",entry); succeeded=true; }
++        catch (const std::bad_alloc&) { failed=true; }
++        allocations_before_failure=-1;
++        REQUIRE(candidate.lookup("/c").has_value()==succeeded);
++        REQUIRE(candidate.link_count(entry.object_id)==(succeeded ? 3 : 2));
++    }
++    REQUIRE(failed && succeeded);
++}
++
++static WorkingTree::EntryMap raw_entries(const WorkingTree& wt) {
++    WorkingTree::EntryMap entries;
++    wt.for_each_including_deleted([&](const std::string& path, const WorkingTreeEntry& e) { entries.emplace(path,e); });
++    return entries;
++}
++
++static void require_same_state(const WorkingTree& wt, const WorkingTree::EntryMap& before) {
++    auto after=raw_entries(wt); REQUIRE(after.size()==before.size());
++    auto a=after.cbegin(); auto b=before.cbegin();
++    std::map<uint64_t,std::vector<std::string>> names;
++    for (;a!=after.end();++a,++b) {
++        REQUIRE(a->first==b->first && a->second.kind==b->second.kind);
++        REQUIRE(a->second.hash==b->second.hash && a->second.mode==b->second.mode && a->second.object_id==b->second.object_id);
++        if (b->second.kind==EntryKind::Blob) names[b->second.object_id].push_back(b->first);
++    }
++    for (const auto& [id,aliases]:names) {
++        REQUIRE(wt.aliases(id)==aliases && wt.link_count(id)==aliases.size());
++    }
++}
++
++static void allocation_failure_keeps_rename_atomic(int scenario) {
++    WorkingTree base; Hash content{}; content[0]=5;
++    base.insert("/a",{EntryKind::Blob,content,0100644}); auto source=*base.lookup("/a");
++    std::string from="/a",to="/c";
++    if (scenario==1 || scenario==2) base.insert("/b",source);
++    if (scenario==2) {
++        Hash target{}; target[0]=6;
++        base.insert("/target",{EntryKind::Blob,target,0100600});
++        base.insert("/target-outside",*base.lookup("/target")); to="/target";
++    }
++    if (scenario==3) {
++        from="/dir"; to="/moved";
++        base.insert("/dir",{EntryKind::Tree,ZERO_HASH,0040755}); base.insert("/dir/first",source);
++        Hash second{}; second[0]=7;
++        base.insert("/dir/second",{EntryKind::Blob,second,0100600});
++        base.insert("/dir/sub",{EntryKind::Tree,ZERO_HASH,0040700});
++        base.insert("/dir/sub/third",{EntryKind::Blob,content,0100640});
++    }
++    base.insert("/unrelated",{EntryKind::Blob,content,0100644}); base.fold_into_base();
++    const auto before=raw_entries(base);
++    bool failed=false,succeeded=false;
++    for (int budget=0;budget<256 && !succeeded;++budget) {
++        auto candidate=base.clone(); std::set<uint64_t> changed{42};
++        allocations_before_failure=budget;
++        try {
++            if (scenario==3) candidate.rename_dir(from,to,&changed);
++            else candidate.rename_entry(from,to);
++            succeeded=true;
++        } catch (const std::bad_alloc&) { failed=true; }
++        allocations_before_failure=-1;
++        if (!succeeded) {
++            require_same_state(candidate,before); REQUIRE(changed==std::set<uint64_t>{42});
++        } else {
++            REQUIRE(!candidate.lookup(from) && candidate.lookup(to));
++            REQUIRE(candidate.lookup("/unrelated")->object_id==base.lookup("/unrelated")->object_id);
++            if (scenario==3) {
++                REQUIRE(candidate.lookup("/moved/first")->object_id==source.object_id);
++                REQUIRE(candidate.lookup("/moved/second") && candidate.lookup("/moved/sub/third"));
++                REQUIRE(candidate.link_count(source.object_id)==2 && candidate.lookup("/a"));
++                REQUIRE(changed.count(42) && changed.count(source.object_id) && changed.size()==4);
++            } else {
++                REQUIRE(candidate.lookup(to)->object_id==source.object_id);
++                REQUIRE(candidate.link_count(source.object_id)==(scenario==0 ? 1 : 2));
++                if (scenario==2) {
++                    auto retained=candidate.lookup("/target-outside");
++                    REQUIRE(retained && retained->hash==before.at("/target-outside").hash);
++                    REQUIRE(candidate.link_count(retained->object_id)==1);
++                }
++            }
++        }
++    }
++    REQUIRE(failed && succeeded);
++    std::printf("PASS rename allocation scenario %d\n",scenario);
++}
++
++static void deep_subtree_visits_and_outside_alias(int depth) {
++    WorkingTree wt; Hash content{}; content[0]=0x21;
++    wt.insert("/deep",{EntryKind::Tree,ZERO_HASH,0040755});
++    std::string directory="/deep",leaf;
++    for (int level=0;level<depth;++level) {
++        directory+="/d"+std::to_string(level);
++        wt.insert(directory,{EntryKind::Tree,ZERO_HASH,0040755});
++        leaf=directory+"/file"; wt.insert(leaf,{EntryKind::Blob,content,0100644});
++    }
++    const auto shared=*wt.lookup(leaf);
++    wt.insert("/deep/alias",shared); wt.insert("/outside-alias",shared);
++    for (int i=0;i<2048;++i) wt.insert("/unrelated-"+std::to_string(i),{EntryKind::Blob,content,0100644});
++    wt.insert("/deep-neighbor",{EntryKind::Tree,ZERO_HASH,0040755});
++    wt.insert("/deep-neighbor/file",{EntryKind::Blob,content,0100644});
++    wt.fold_into_base();
++    wt.remove("/deep/d0/file"); // merged whiteout stays in the scoped raw walk
++    auto shadow=*wt.lookup("/deep/d0/d1/file"); shadow.mode=0100600;
++    wt.insert("/deep/d0/d1/file",shadow); // base and delta overlap: emit once
++    wt.insert("/deep/new",{EntryKind::Blob,content,0100644});
++    wt.insert("/outside-delta",{EntryKind::Blob,content,0100644});
++
++    WorkingTree::EntryMap expected;
++    wt.for_each_including_deleted([&](const std::string& path,const WorkingTreeEntry& e) {
++        if (path=="/deep" || path.rfind("/deep/",0)==0) expected.emplace(path,e);
++    });
++    std::map<std::string,size_t> visits;
++    WorkingTree::EntryMap actual;
++    std::set<uint64_t> ids;
++    size_t count=0;
++    wt.for_each_in_subtree("/deep",[&](const std::string& path,const WorkingTreeEntry& e) {
++        ++count; ++visits[path]; actual.emplace(path,e);
++        if (e.kind==EntryKind::Blob) ids.insert(e.object_id);
++    });
++    REQUIRE(count==expected.size() && actual.size()==expected.size());
++    REQUIRE(count==static_cast<size_t>(2*depth+3));
++    auto a=actual.cbegin(); auto b=expected.cbegin();
++    for (;a!=actual.cend();++a,++b) {
++        REQUIRE(a->first==b->first && visits.at(a->first)==1);
++        REQUIRE(a->second.kind==b->second.kind && a->second.hash==b->second.hash);
++        REQUIRE(a->second.mode==b->second.mode && a->second.object_id==b->second.object_id);
++    }
++    REQUIRE(actual.at("/deep/d0/file").kind==EntryKind::Deleted);
++    REQUIRE(ids.count(shared.object_id) && !visits.count("/outside-alias") && !visits.count("/deep-neighbor"));
++    REQUIRE(ids.size()==static_cast<size_t>(depth)); // one removed, one new, aliases share ID
++
++    const auto outside=*wt.lookup("/outside-alias");
++    wt.rename_dir("/deep","/moved");
++    REQUIRE(!wt.lookup("/deep") && wt.lookup("/moved"));
++    const std::string moved_leaf="/moved"+leaf.substr(5);
++    REQUIRE(wt.lookup(moved_leaf)->object_id==shared.object_id);
++    REQUIRE(wt.lookup("/moved/alias")->object_id==shared.object_id);
++    REQUIRE(wt.link_count(shared.object_id)==3 && wt.lookup("/outside-alias")->hash==outside.hash);
++    Hash changed{}; changed[0]=0x22; wt.update_file(shared.object_id,changed,0100600);
++    REQUIRE(wt.lookup("/outside-alias")->hash==changed && wt.lookup(moved_leaf)->hash==changed);
++    REQUIRE(wt.lookup("/unrelated-0")->hash==content && wt.lookup("/moved/new")->hash==content);
++    std::printf("PASS deep subtree depth=%d callback_visits=%zu expected=%zu\n",depth,count,expected.size());
++}
++
++static void groups_and_cow() {
++    WorkingTree parent;
++    Hash content{}; content[0]=7;
++    parent.insert("/a",{EntryKind::Blob,content,0100644});
++    auto original=*parent.lookup("/a");
++    parent.insert("/dir",{EntryKind::Tree,ZERO_HASH,0040755});
++    parent.insert("/dir/b",original);
++    parent.insert("/equal",{EntryKind::Blob,content,0100644});
++    REQUIRE(parent.lookup("/equal")->object_id!=original.object_id);
++    REQUIRE(parent.link_count(original.object_id)==2);
++    parent.fold_into_base();
++    WorkingTree child=parent.clone();
++    Hash changed{}; changed[0]=8;
++    child.update_file(original.object_id,changed,0100600);
++    REQUIRE(child.lookup("/a")->hash==changed && child.lookup("/dir/b")->mode==0100600);
++    REQUIRE(parent.lookup("/a")->hash==content && parent.lookup("/dir/b")->mode==0100644);
++    child.rename_entry("/a","/dir/b");
++    REQUIRE(child.lookup("/a") && child.lookup("/dir/b"));
++    child.rename_dir("/dir","/moved");
++    REQUIRE(child.lookup("/moved/b")->object_id==original.object_id);
++    REQUIRE(child.link_count(original.object_id)==2 && parent.lookup("/dir/b"));
++    child.remove("/a"); child.remove("/moved/b");
++    REQUIRE(child.link_count(original.object_id)==0 && parent.link_count(original.object_id)==2);
++    child.insert("/a",{EntryKind::Blob,content,0100644});
++    REQUIRE(child.lookup("/a")->object_id!=original.object_id);
++    child.update_file(original.object_id,changed,0100600);
++    REQUIRE(child.lookup("/a")->hash==content);
++}
++
++static void persistence_and_bad_groups() {
++    Temp tmp; ObjectStore store(tmp.root); REQUIRE(store.init_layout());
++    Hash blob=store.write_blob(std::vector<uint8_t>{'x'}); REQUIRE(blob!=ZERO_HASH);
++    WorkingTree wt; wt.insert("/a",{EntryKind::Blob,blob,0100644});
++    auto entry=*wt.lookup("/a");
++    wt.insert("/d",{EntryKind::Tree,ZERO_HASH,0040755}); wt.insert("/d/b",entry);
++    wt.insert("/equal",{EntryKind::Blob,blob,0100644});
++    std::vector<Hash> written; auto root=serialize_working_tree(wt,store,written); REQUIRE(root!=ZERO_HASH);
++    WorkingTree restored; REQUIRE(rebuild_working_tree(root,store,restored));
++    REQUIRE(restored.lookup("/a")->object_id==restored.lookup("/d/b")->object_id);
++    REQUIRE(restored.lookup("/equal")->object_id!=entry.object_id);
++    REQUIRE(restored.link_count(entry.object_id)==2);
++    std::ifstream object(store.object_path(root),std::ios::binary); char tag[4]; object.read(tag,4);
++    REQUIRE(std::string(tag,4)=="hlnk");
++    auto corrupt=entry; corrupt.mode=0100600; wt.insert("/d/b",corrupt);
++    REQUIRE(serialize_working_tree(wt,store,written)==ZERO_HASH);
++    // Construct a cross-directory conflicting group without going through WT's
++    // publication validator: rebuild must reject before touching its destination.
++    auto nested=store.write_tree(serialize_tree_entries({{"b",corrupt}})); REQUIRE(nested!=ZERO_HASH);
++    auto bad=store.write_tree(serialize_tree_entries({{"a",entry},{"d",{EntryKind::Tree,nested,0040755}}}));
++    auto before=restored.lookup("/a")->hash;
++    REQUIRE(!rebuild_working_tree(bad,store,restored));
++    REQUIRE(restored.lookup("/a")->hash==before && restored.link_count(entry.object_id)==2);
++    auto body=serialize_tree_entries({{"a",entry}});
++    std::vector<std::tuple<std::string,uint32_t,EntryKind,Hash>> decoded;
++    body.push_back(0); REQUIRE(!deserialize_tree_entries(body,decoded)); body.pop_back();
++    body.back()=0; // force the high ID byte low, then explicitly zero all ID bytes
++    std::fill(body.end()-8,body.end(),0); REQUIRE(!deserialize_tree_entries(body,decoded));
++    std::ofstream(tmp.root+"/version",std::ios::trunc)<<"1\n";
++    REQUIRE(!store.init_layout());
++}
++
++static void source_first_lookup_and_early_checkpoint() {
++    Temp tmp; fs::create_directory(tmp.root+"/source"); fs::create_directory(tmp.root+"/source/d");
++    std::ofstream(tmp.root+"/source/a")<<"source";
++    REQUIRE(::link((tmp.root+"/source/a").c_str(),(tmp.root+"/source/d/b").c_str())==0);
++    // A link outside the imported root must not inflate mounted nlink.
++    REQUIRE(::link((tmp.root+"/source/a").c_str(),(tmp.root+"/outside").c_str())==0);
++    std::ofstream(tmp.root+"/source/equal")<<"source";
++    ObjectStore store(tmp.root+"/store"); REQUIRE(store.init_layout());
++    WorkingTree wt; InodeMap map; std::mutex checkpoint;
++    Bootstrap bootstrap(tmp.root+"/source",store,wt,map,checkpoint);
++    REQUIRE(bootstrap.topology_ready());
++    auto a=wt.lookup("/a"), b=wt.lookup("/d/b");
++    REQUIRE(a && b && a->object_id==b->object_id && wt.link_count(a->object_id)==2);
++    REQUIRE(wt.lookup("/d") && wt.lookup("/d")->kind==EntryKind::Tree);
++    REQUIRE(bootstrap.ensure_path("/equal")); REQUIRE(wt.lookup("/equal")->object_id!=a->object_id);
++    std::vector<Hash> written; auto root=serialize_working_tree(wt,store,written); REQUIRE(root!=ZERO_HASH);
++    WorkingTree restored; REQUIRE(rebuild_working_tree(root,store,restored));
++    REQUIRE(restored.lookup("/d/b") && restored.link_count(a->object_id)==2);
++    wt.remove("/d/b"); wt.remove("/a");
++    REQUIRE(!bootstrap.ensure_path("/a")); REQUIRE(wt.link_count(a->object_id)==0);
++}
++
++static void merge_stays_singleton_and_group_rejection() {
++    WorkingTree base; Hash blob{}; blob[0]=3;
++    base.insert("/a",{EntryKind::Blob,blob,0100644}); base.fold_into_base();
++    WorkingTree source=base.clone(), target=base.clone();
++    source.rename_entry("/a","/source-name"); target.rename_entry("/a","/target-name");
++    auto merged=merge_trees(base,source,target); REQUIRE(merged.ok);
++    REQUIRE(merged.merged.lookup("/source-name") && merged.merged.lookup("/target-name"));
++    auto left=merged.merged.lookup("/source-name")->object_id;
++    auto right=merged.merged.lookup("/target-name")->object_id;
++    REQUIRE(left!=right && !merged.merged.has_hardlinks());
++    Hash changed{}; changed[0]=9; merged.merged.update_file(left,changed,0100600);
++    REQUIRE(merged.merged.lookup("/target-name")->hash==blob);
++    target.insert("/alias",*target.lookup("/target-name"));
++    REQUIRE(!merge_trees(base,source,target).ok);
++}
++
++int main(int argc,char** argv) {
++    if (argc==2) {
++        allocation_failure_keeps_rename_atomic(std::atoi(argv[1]));
++        return 0;
++    }
++    deep_subtree_visits_and_outside_alias(8); deep_subtree_visits_and_outside_alias(48);
++    for (int scenario=0;scenario<4;++scenario) allocation_failure_keeps_rename_atomic(scenario);
++    allocation_failure_keeps_the_whole_group();
++    allocation_failure_keeps_alias_index_consistent();
++    groups_and_cow(); persistence_and_bad_groups(); source_first_lookup_and_early_checkpoint();
++    merge_stays_singleton_and_group_rejection();
++    std::puts("PASS test_hardlinks");
++}
+diff --git a/tests/unit/test_linux_hardlinks.cpp b/tests/unit/test_linux_hardlinks.cpp
+new file mode 100644
+index 0000000..62588f6
+--- /dev/null
++++ b/tests/unit/test_linux_hardlinks.cpp
+@@ -0,0 +1,325 @@
++// Reuse the unchanged 0002 adapter fixture and helpers; its original target
++// still executes every original case independently.
++#define main contextfs_original_live_file_tests_main
++#include "test_linux_live_files.cpp"
++#undef main
++#include "control_protocol.h"
++#include <future>
++#include <thread>
++
++// Only the public request context/reply boundary is replaced in this component
++// test. ll_open, routing, locks, rollback, WT and FH operations are production.
++struct AdapterRequest {
++    LinuxMount* mount;
++    struct fuse_ctx caller{};
++    int context_reads = 0;
++    int error = -1;
++    uint64_t opened_fh = 0;
++    std::function<void()> after_path_validation;
++    fuse_req_t request() { return reinterpret_cast<fuse_req_t>(this); }
++};
++extern "C" void* fuse_req_userdata(fuse_req_t req) {
++    return reinterpret_cast<AdapterRequest*>(req)->mount;
++}
++extern "C" const struct fuse_ctx* fuse_req_ctx(fuse_req_t req) {
++    auto& test = *reinterpret_cast<AdapterRequest*>(req);
++    if (++test.context_reads == 2 && test.after_path_validation) test.after_path_validation();
++    return &test.caller;
++}
++extern "C" int fuse_reply_err(fuse_req_t req, int error) {
++    reinterpret_cast<AdapterRequest*>(req)->error = error; return 0;
++}
++extern "C" int fuse_reply_open(fuse_req_t req, const struct fuse_file_info* fi) {
++    auto& test = *reinterpret_cast<AdapterRequest*>(req);
++    test.error = 0; test.opened_fh = fi->fh; return 0;
++}
++
++// Local to this test executable, using the same finite allocation-budget
++// technique as test_hardlinks. There is no production fault-injection hook.
++static int allocations_before_failure = -1;
++void* operator new(std::size_t size) {
++    if (allocations_before_failure == 0) throw std::bad_alloc();
++    if (allocations_before_failure > 0) --allocations_before_failure;
++    if (void* ptr = std::malloc(size ? size : 1)) return ptr;
++    throw std::bad_alloc();
++}
++void operator delete(void* ptr) noexcept { std::free(ptr); }
++void operator delete(void* ptr, std::size_t) noexcept { std::free(ptr); }
++
++static void rename_allocation_failure_returns_enomem() {
++    constexpr const char* source="/source-name-longer-than-small-string-storage";
++    constexpr const char* target="/replacement-name-longer-than-small-string-storage";
++    bool failed=false,succeeded=false;
++    for (int budget=0;budget<256 && !succeeded;++budget) {
++        Fixture f; auto writer=create(source,"source"); auto replaced=create(target,"target");
++        REQUIRE(cas_link(source,"/source-outside")==0 && cas_link(target,"/target-outside")==0);
++        auto before_source=*f.daemon->working_tree().lookup(source);
++        auto before_target=*f.daemon->working_tree().lookup(target);
++        int rc=0; bool escaped=false;
++        allocations_before_failure=budget;
++        try { rc=cas_rename(source,target,0); }
++        catch (const std::bad_alloc&) { escaped=true; }
++        allocations_before_failure=-1;
++        REQUIRE(!escaped);
++        if (rc==-ENOMEM) {
++            failed=true;
++            auto a=f.daemon->working_tree().lookup(source), b=f.daemon->working_tree().lookup(target);
++            REQUIRE(a && b && a->hash==before_source.hash && b->hash==before_target.hash);
++            REQUIRE(a->mode==before_source.mode && b->mode==before_target.mode);
++            REQUIRE(a->object_id==before_source.object_id && b->object_id==before_target.object_id);
++            REQUIRE(f.daemon->working_tree().link_count(a->object_id)==2);
++            REQUIRE(f.daemon->working_tree().link_count(b->object_id)==2);
++        } else {
++            REQUIRE(rc==0); succeeded=true;
++            REQUIRE(!f.daemon->working_tree().lookup(source));
++            REQUIRE(f.daemon->working_tree().lookup(target)->object_id==before_source.object_id);
++            REQUIRE(f.daemon->working_tree().link_count(before_target.object_id)==1);
++            REQUIRE(f.daemon->get_fh(writer.fh)->live->path==target);
++            REQUIRE(f.daemon->get_fh(replaced.fh)->live->path=="/target-outside");
++        }
++        REQUIRE(read_file(writer)=="source" && read_file(replaced)=="target");
++        REQUIRE(cas_release(nullptr,&writer)==0 && cas_release(nullptr,&replaced)==0);
++    }
++    REQUIRE(failed && succeeded);
++}
++
++static void deep_directory_rename_keeps_outside_alias_live() {
++    Fixture f; REQUIRE(cas_mkdir("/deep",0755)==0);
++    std::string directory="/deep";
++    for (int i=0;i<32;++i) {
++        directory+="/d"+std::to_string(i); REQUIRE(cas_mkdir(directory.c_str(),0755)==0);
++        auto ordinary=create((directory+"/ordinary").c_str(),"independent");
++        REQUIRE(cas_release(nullptr,&ordinary)==0);
++    }
++    const std::string original=directory+"/linked";
++    auto writer=create(original.c_str(),"before"); REQUIRE(cas_link(original.c_str(),"/outside")==0);
++    auto outside=open_file("/outside");
++    REQUIRE(cas_rename("/deep","/moved",0)==0);
++    const std::string moved="/moved"+original.substr(5);
++    struct stat inside{},external{};
++    REQUIRE(cas_getattr(moved.c_str(),&inside,nullptr)==0 && cas_getattr("/outside",&external,nullptr)==0);
++    REQUIRE(inside.st_ino==external.st_ino && inside.st_nlink==2 && external.st_nlink==2);
++    REQUIRE(f.daemon->get_fh(writer.fh)->live->path==moved);
++    REQUIRE(cas_write(nullptr,"SHARED",6,0,&writer)==6 && read_file(outside)=="SHARED");
++    REQUIRE(cas_release(nullptr,&writer)==0 && cas_release(nullptr,&outside)==0);
++}
++
++static void kernel_inode_identity_and_filess_getattr() {
++    Fixture f; LinuxMount mount(*f.daemon);
++    auto writer=create("/a","before"); REQUIRE(cas_mkdir("/dir",0755)==0);
++    REQUIRE(cas_link("/a","/dir/b")==0 && cas_link("/a","/c")==0);
++    auto reader=open_file("/dir/b");
++    auto branch=f.daemon->main_branch();
++    auto a=mount.record("/a",branch), b=mount.record("/dir/b",branch);
++    REQUIRE(a && a==b && a->ino==b->ino); // actual kernel reply identity, not just stat.ino
++    mount.bind(a,writer); mount.bind(b,reader); a->lookups=2;
++    mount.forget(a->ino,2); REQUIRE(mount.node(a->ino) && a->opens==2);
++    struct stat st{}; REQUIRE(mount.stat_node(a,st,nullptr)==0 && st.st_nlink==3);
++    REQUIRE(cas_rename("/a","/dir/b",0)==0);
++    REQUIRE(f.daemon->working_tree().lookup("/a") && f.daemon->working_tree().lookup("/dir/b"));
++    REQUIRE(mount.record("/dir/b",branch)==a);
++    REQUIRE(cas_unlink("/a")==0);
++    REQUIRE(mount.stat_node(a,st,nullptr)==0 && st.st_nlink==2);
++    REQUIRE(cas_unlink("/dir/b")==0 && cas_unlink("/c")==0);
++    REQUIRE(mount.stat_node(b,st,nullptr)==0 && st.st_nlink==0 && st.st_size==6);
++    auto replacement=create("/a","replacement");
++    auto fresh=mount.record("/a",branch); REQUIRE(fresh && fresh->ino!=a->ino);
++    REQUIRE(cas_write(nullptr,"ORPHAN",6,0,&writer)==6 && read_file(reader)=="ORPHAN");
++    REQUIRE(mount.stat_node(a,st,nullptr)==0 && st.st_nlink==0 && st.st_size==6);
++    REQUIRE(read_file(replacement)=="replacement");
++    REQUIRE(cas_release(nullptr,&writer)==0); mount.released(a->ino,writer.fh);
++    REQUIRE(cas_release(nullptr,&reader)==0); mount.released(b->ino,reader.fh);
++    REQUIRE(!mount.node(a->ino));
++    REQUIRE(cas_release(nullptr,&replacement)==0);
++}
++
++static void kernel_inode_stale_generation_and_directory_names() {
++    Fixture f; LinuxMount mount(*f.daemon); auto branch=f.daemon->main_branch();
++    REQUIRE(cas_mkdir("/dir",0755)==0); auto writer=create("/dir/a","saved");
++    auto directory=mount.record("/dir",branch), original=mount.record("/dir/a",branch);
++    mount.bind(original,writer); original->lookups=1;
++    auto cp=f.daemon->checkpoint_branch(branch,"inode-generation"); REQUIRE(cp.ok);
++    auto plan=mount.prepare_rename(0,"/dir","/moved");
++    REQUIRE(cas_rename("/dir","/moved",0)==0); mount.renamed(plan);
++    REQUIRE(directory->path=="/moved" && mount.record("/moved",branch)==directory);
++    struct fuse_file_info directory_fi{}; struct stat directory_stat{};
++    REQUIRE(mount.stat_node(directory,directory_stat,&directory_fi)==0 && S_ISDIR(directory_stat.st_mode));
++    REQUIRE(cas_write(nullptr,"dirty",5,0,&writer)==5);
++    REQUIRE(f.daemon->rollback_branch_to_commit("main",cp.commit_hash).ok);
++    struct stat st{}; REQUIRE(mount.stat_node(original,st,nullptr)==-ESTALE);
++    auto restored=mount.record("/dir/a",branch); REQUIRE(restored && restored->ino!=original->ino);
++    REQUIRE(mount.stat_node(restored,st,nullptr)==0 && st.st_size==5);
++    REQUIRE(cas_release(nullptr,&writer)==-ESTALE); mount.released(original->ino,writer.fh);
++    mount.forget(original->ino,1); REQUIRE(!mount.node(original->ino));
++}
++
++static void retained_directory_uses_current_caller_route() {
++    Fixture f; LinuxMount mount(*f.daemon);
++    REQUIRE(cas_mkdir("/dir",0755)==0); auto old=create("/dir/read","main");
++    auto main=f.daemon->main_branch(); auto directory=mount.record("/dir",main);
++    auto id=f.daemon->create_branch("side","main"); auto side=f.daemon->branch(id); REQUIRE(side);
++    auto changed=f.daemon->store().write_blob(std::vector<uint8_t>{'s','i','d','e'});
++    auto entry=side->wt.lookup("/dir/read"); REQUIRE(entry);
++    side->wt.update_file(entry->object_id,changed,entry->mode);
++    bool routed=false;
++    auto& router=f.daemon->router(); router.~BranchRouter();
++    new (&router) BranchRouter(BranchRouter::Hooks{
++        [](const std::string& path) -> uint64_t { return path=="/sys/fs/cgroup/side" ? 101 : 100; },
++        [&](Pid pid) { REQUIRE(pid==test_context.pid); return routed ? "/side" : "/main"; }, {}, {}});
++    REQUIRE(router.register_cgroup("/sys/fs/cgroup/side",id));
++    REQUIRE(f.daemon->branch_for_pid(test_context.pid)==main); routed=true;
++    REQUIRE(f.daemon->branch_for_pid(test_context.pid)==side);
++    std::string path; std::shared_ptr<BranchContext> selected;
++    REQUIRE(mount.child(directory->ino,"created",path,selected)==0);
++    {
++        struct fuse_ctx caller{test_context.uid,test_context.gid,test_context.pid,0};
++        LinuxCallScope scope(*f.daemon,caller,selected);
++        auto created=create(path.c_str(),"child-only"); REQUIRE(cas_release(nullptr,&created)==0);
++    }
++    REQUIRE(!main->wt.lookup("/dir/created") && side->wt.lookup("/dir/created"));
++    REQUIRE(selected==side && read_file(old)=="main");
++    REQUIRE(mount.child(directory->ino,"read",path,selected)==0);
++    {
++        struct fuse_ctx caller{test_context.uid,test_context.gid,test_context.pid,0};
++        LinuxCallScope scope(*f.daemon,caller,selected);
++        auto reader=open_file(path.c_str()); REQUIRE(read_file(reader)=="side");
++        REQUIRE(cas_release(nullptr,&reader)==0);
++    }
++    side->wt.remove("/dir");
++    REQUIRE(mount.child(directory->ino,"must-not-use-main",path,selected)==-ENOENT);
++    REQUIRE(cas_release(nullptr,&old)==0);
++}
++
++static void open_validation_is_serialized_with_rollback() {
++    Fixture f; LinuxMount mount(*f.daemon); auto main=f.daemon->main_branch();
++    auto saved=create("/x","saved-object");
++    auto checkpoint=f.daemon->checkpoint_branch(main,"before-recreate"); REQUIRE(checkpoint.ok);
++    REQUIRE(cas_release(nullptr,&saved)==0 && cas_unlink("/x")==0);
++    auto current=create("/x","current-object"); auto node=mount.record("/x",main); mount.bind(node,current);
++    AdapterRequest request{}; request.mount=&mount;
++    request.caller={test_context.uid,test_context.gid,test_context.pid,0};
++    std::thread control; bool rollback_ok=false; bool rollback_was_excluded=false;
++    std::promise<bool> ready; auto state=ready.get_future();
++    request.after_path_validation=[&] {
++        control=std::thread([&] {
++            // A successful try_lock proves the old validation/open gap is
++            // exposed. Complete the real rollback before allowing OPEN on.
++            if (f.daemon->alias_policy_mutex().try_lock()) {
++                f.daemon->alias_policy_mutex().unlock();
++                rollback_ok=f.daemon->rollback_branch_to_commit("main",checkpoint.commit_hash).ok;
++                ready.set_value(false);
++            } else {
++                ready.set_value(true);
++                rollback_ok=f.daemon->rollback_branch_to_commit("main",checkpoint.commit_hash).ok;
++            }
++        });
++        rollback_was_excluded=state.get();
++    };
++    struct fuse_file_info fi{}; fi.flags=O_RDWR|O_TRUNC;
++    ll_open(request.request(),node->ino,&fi); if (control.joinable()) control.join();
++    REQUIRE(request.error==0 && rollback_ok);
++    auto opened=f.daemon->get_fh(request.opened_fh); REQUIRE(opened && opened->live);
++    REQUIRE(opened->live->object_id==node->object_id);
++    REQUIRE(rollback_was_excluded && opened->stale);
++    auto restored=open_file("/x"); REQUIRE(read_file(restored)=="saved-object");
++    REQUIRE(cas_release(nullptr,&restored)==0);
++    REQUIRE(cas_release(nullptr,&fi)==-ESTALE); mount.released(node->ino,fi.fh);
++    REQUIRE(cas_release(nullptr,&current)==-ESTALE); mount.released(node->ino,current.fh);
++}
++
++static void aliases_and_orphan() {
++    Fixture f;
++    auto writer=create("/a","abcdef"); REQUIRE(cas_flush("/a",&writer)==0);
++    REQUIRE(cas_link("/a","/b")==0);
++    auto reader=open_file("/b");
++    struct stat a{},b{};
++    REQUIRE(cas_getattr("/a",&a,nullptr)==0 && cas_getattr("/b",&b,nullptr)==0);
++    REQUIRE(a.st_ino==b.st_ino && a.st_nlink==2 && b.st_nlink==2);
++    fuse_bufvec* old=nullptr; REQUIRE(cas_read_buf("/b",&old,128,0,&reader)==0);
++    REQUIRE(old->buf[0].flags & FUSE_BUF_IS_FD);
++    REQUIRE(cas_write("/a","SHARED",6,0,&writer)==6 && read_file(reader)=="SHARED");
++    REQUIRE(read_reply(old)=="abcdef"); free_reply(old);
++    REQUIRE(cas_chmod(nullptr,0600,&writer)==0);
++    REQUIRE(cas_getattr("/b",&b,nullptr)==0 && (b.st_mode&07777)==0600);
++    REQUIRE(cas_truncate(nullptr,2,&writer)==0 && read_file(reader)=="SH");
++    REQUIRE(cas_truncate("/b",6,nullptr)==0 && read_file(reader)==std::string("SH\0\0\0\0",6));
++    REQUIRE(cas_rename("/a","/b",0)==0);
++    REQUIRE(f.daemon->working_tree().lookup("/a") && f.daemon->working_tree().lookup("/b"));
++    REQUIRE(cas_mkdir("/dir",0755)==0 && cas_link("/a","/dir/c")==0);
++    REQUIRE(cas_rename("/dir","/moved",0)==0);
++    REQUIRE(cas_getattr("/moved/c",&b,nullptr)==0 && b.st_nlink==3 && b.st_ino==a.st_ino);
++    REQUIRE(cas_unlink("/a")==0 && cas_unlink("/b")==0 && cas_unlink("/moved/c")==0);
++    REQUIRE(cas_getattr(nullptr,&b,&reader)==0 && b.st_nlink==0);
++    auto replacement=create("/a","replacement");
++    REQUIRE(cas_write(nullptr,"ORPHAN",6,0,&writer)==6);
++    REQUIRE(cas_flush(nullptr,&writer)==0 && read_file(reader)=="ORPHAN");
++    REQUIRE(read_file(replacement)=="replacement");
++    REQUIRE(cas_getattr("/a",&b,nullptr)==0 && b.st_ino!=a.st_ino);
++    REQUIRE(cas_release(nullptr,&writer)==0 && cas_release(nullptr,&reader)==0);
++    REQUIRE(cas_release("/a",&replacement)==0);
++}
++
++static void dirty_fork_and_group_merge() {
++    Fixture f; auto parent=create("/a","before"); REQUIRE(cas_link("/a","/b")==0);
++    auto parent_cp=f.daemon->checkpoint_branch(f.daemon->main_branch(),"before-fork"); REQUIRE(parent_cp.ok);
++    REQUIRE(cas_write("/a","DIRTY!",6,0,&parent)==6);
++    auto id=f.daemon->create_branch("side","main"); REQUIRE(id!=UINT32_MAX);
++    auto side=f.daemon->branch(id); REQUIRE(side);
++    auto current=*f.daemon->working_tree().lookup("/a");
++    REQUIRE(side->wt.lookup("/a")->hash==current.hash && side->wt.lookup("/b")->hash==current.hash);
++    REQUIRE(side->wt.link_count(current.object_id)==2);
++    std::vector<uint8_t> bytes; REQUIRE(f.daemon->store().read_blob(current.hash,bytes));
++    REQUIRE(std::string(bytes.begin(),bytes.end())=="DIRTY!");
++    auto changed=f.daemon->store().write_blob(std::vector<uint8_t>{'s','i','d','e'});
++    side->wt.update_file(current.object_id,changed,0100600);
++    REQUIRE(side->wt.lookup("/b")->hash==changed && read_file(parent)=="DIRTY!");
++    auto side_cp=f.daemon->checkpoint_branch(side,"side-group"); REQUIRE(side_cp.ok);
++    Hash main_ref, side_ref; REQUIRE(f.daemon->refs().read_ref("main",main_ref)); REQUIRE(f.daemon->refs().read_ref("side",side_ref));
++    auto rejected=f.daemon->merge_branch("side","main","reject-group"); REQUIRE(!rejected.ok);
++    Hash ref; REQUIRE(f.daemon->refs().read_ref("main",ref) && ref==main_ref);
++    REQUIRE(f.daemon->refs().read_ref("side",ref) && ref==side_ref);
++    auto cp=f.daemon->checkpoint_branch(f.daemon->main_branch(),"persist-group"); REQUIRE(cp.ok);
++    REQUIRE(cas_release("/a",&parent)==0);
++    f.daemon.reset();
++    f.daemon=std::make_unique<Daemon>(f.root+"/source",f.root+"/mount",f.root+"/store"); REQUIRE(f.daemon->initialize());
++    test_context.private_data=f.daemon.get();
++    auto a=f.daemon->working_tree().lookup("/a"), b=f.daemon->working_tree().lookup("/b");
++    REQUIRE(a && b && a->object_id==b->object_id && a->hash==current.hash);
++    REQUIRE(f.daemon->working_tree().link_count(a->object_id)==2);
++    REQUIRE(f.daemon->branch_by_name("side")->wt.lookup("/b")->hash==changed);
++}
++
++static void policy_conflicts_are_rejected_before_publication() {
++    Fixture f; auto writer=create("/a","policy"); REQUIRE(cas_link("/a","/b")==0);
++    auto uniform=control_protocol::dispatch(*f.daemon,
++        R"(policy.install {"rules":[{"path_pattern":"*","soft_watch":"read"}]})");
++    REQUIRE(uniform.find("\"ok\":true")!=std::string::npos);
++    auto version=f.daemon->policy_version();
++    auto conflicting=control_protocol::dispatch(*f.daemon,
++        R"(policy.install {"rules":[{"path_pattern":"a","soft_watch":"read"},{"path_pattern":"b","soft_watch":"write"}]})");
++    REQUIRE(conflicting.find("\"ok\":false")!=std::string::npos && f.daemon->policy_version()==version);
++    REQUIRE(cas_mkdir("/dir",0755)==0);
++    REQUIRE(cas_link("/a","/dir/c")==-EOPNOTSUPP);
++    REQUIRE(cas_rename("/b","/dir/b",0)==-EOPNOTSUPP);
++    REQUIRE(f.daemon->working_tree().lookup("/b") && !f.daemon->working_tree().lookup("/dir/b"));
++    REQUIRE(cas_link("/a","/c")==0);
++    InodeKey key{1,f.daemon->working_tree().lookup("/a")->object_id,0};
++    f.daemon->inode_map().set(key,"/a"); REQUIRE(f.daemon->inode_map().get(key)=="<unknown-alias>");
++    REQUIRE(cas_release("/a",&writer)==0);
++}
++
++int main(int argc,char** argv) {
++    if (argc>1) {
++        if (std::string(argv[1])=="caller-route") retained_directory_uses_current_caller_route();
++        else if (std::string(argv[1])=="open-rollback") open_validation_is_serialized_with_rollback();
++        else return 2;
++        std::cout<<"PASS "<<argv[1]<<'\n'; return 0;
++    }
++    retained_directory_uses_current_caller_route(); open_validation_is_serialized_with_rollback();
++    kernel_inode_identity_and_filess_getattr();
++    kernel_inode_stale_generation_and_directory_names();
++    deep_directory_rename_keeps_outside_alias_live();
++    rename_allocation_failure_returns_enomem();
++    aliases_and_orphan(); dirty_fork_and_group_merge(); policy_conflicts_are_rejected_before_publication();
++    std::cout<<"PASS test_linux_hardlinks\n";
++}
+-- 
+2.54.0 (Apple Git-157)
+

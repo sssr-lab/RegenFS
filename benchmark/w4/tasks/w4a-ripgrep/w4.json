@@ -1,0 +1,60 @@
+{
+ "agent": 7200,
+ "family": "w4a",
+ "provenance": {
+  "archives": {
+   "004370bd1619183b54dbaa41719728edfe892ac6": "d0e04ddee0d3006a21f157b5d97b5b45b8c62a004b5d7a089b75c6ee9eabe419",
+   "4649aa9700619f94cf9c66876e9549d83420e16c": "0e815611527b663310e024ea73e0672c8f6a4fa277207037affad1d8905f515c",
+   "52115ab633cf04a60a43f2d3727cec729cda5c13": "b3cdfba66602072d25f80baff4961bf3d9d618f23b3fccd5f8b51b8f2b41aa4e",
+   "90a680ab45a7eaaffcccb22c4946771d6b424f02": "4182614f36eeeff8a40a42fe0cd01a3cd7460b8914d526f2d4058bd160421c43"
+  },
+  "repository": "https://codeload.github.com/BurntSushi/ripgrep/tar.gz/",
+  "start": "4649aa9700619f94cf9c66876e9549d83420e16c",
+  "steps": [
+   "bf63fe8f258afc09bae6caa48f0ae35eaf115005",
+   "e2362d4d5185d02fa857bf381e7bd52e66fafc73",
+   "163ac157d371e97a8ceb2c88f884e50698cefe5b",
+   "004370bd1619183b54dbaa41719728edfe892ac6",
+   "5fbc4fee64131b5cd14675be71e43768a9763553",
+   "90a680ab45a7eaaffcccb22c4946771d6b424f02",
+   "f722268814e878b133d926143f3019c164ef4bc1",
+   "14f4957b3d605f14ad58bc67e54197a3084fef5a",
+   "bfe2def12183f66689f23f52d85100fbc4b42d1a",
+   "52115ab633cf04a60a43f2d3727cec729cda5c13",
+   "7c004f224eb2c7b7a04ac246b456f0e4d6d36c9d",
+   "c93fc793a08f3a97e02457d5132b4cc346768014",
+   "483628469a2580e4eab0edfbe7a7f3f8b1951848",
+   "edafb612d2b93b0dc28531abf155bdd7e3bcfe63",
+   "da672f87e853d239b2f562d70c0b34d3afea6dfc"
+  ],
+  "tag": "14.1.1",
+  "tools_after_step": [
+   5,
+   12,
+   15,
+   20,
+   23,
+   33,
+   38,
+   43,
+   46,
+   60,
+   63,
+   66,
+   72,
+   75,
+   82
+  ]
+ },
+ "resources": {
+  "cpus": 8,
+  "memory": 16384,
+  "storage": 40960
+ },
+ "restores": [
+  [
+   60,
+   23
+  ]
+ ]
+}

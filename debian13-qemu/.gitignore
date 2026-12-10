@@ -1,0 +1,10 @@
+debian13.qcow2
+fs.qcow2
+bzImage
+kernel/
+seed.img
+serial.log
+*.pid
+*.sock
+port.conf
+resource-profile.env

@@ -1,0 +1,25 @@
+{
+ "operations": [
+  {
+   "op": "setup-size",
+   "target_bytes": 86966,
+   "total_bytes": 1140850688
+  },
+  {
+   "bytes": 86966,
+   "op": "rewrite",
+   "step": 1
+  },
+  {
+   "bytes": 86966,
+   "op": "rewrite",
+   "step": 2
+  },
+  {
+   "bytes": 86966,
+   "op": "rewrite",
+   "step": 3
+  }
+ ],
+ "seed": 20261028
+}

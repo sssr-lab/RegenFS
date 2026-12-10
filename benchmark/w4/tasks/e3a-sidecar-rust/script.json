@@ -1,0 +1,134 @@
+{
+ "branches": {
+  "1": {
+   "start": 8,
+   "steps": [
+    {
+     "arguments": {
+      "command": "cd /app && start=$(date +%s.%N) && cargo build --offline && end=$(date +%s.%N) && python3 -c \"import sys; print('CARGO_BUILD_SECONDS=%.3f' % (float(sys.argv[2]) - float(sys.argv[1])))\" $start $end && ./target/debug/e3a"
+     },
+     "tool": "bash"
+    },
+    {
+     "arguments": {
+      "command": "cd /app && cargo test --offline -q"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  },
+  "2": {
+   "start": 6,
+   "steps": [
+    {
+     "arguments": {
+      "command": "cd /app && start=$(date +%s.%N) && cargo build --offline && end=$(date +%s.%N) && python3 -c \"import sys; print('CARGO_BUILD_SECONDS=%.3f' % (float(sys.argv[2]) - float(sys.argv[1])))\" $start $end && ./target/debug/e3a"
+     },
+     "tool": "bash"
+    },
+    {
+     "arguments": {
+      "command": "cd /app && cargo test --offline -q"
+     },
+     "tool": "bash"
+    },
+    {
+     "arguments": {
+      "command": "find /app/target \\( -name '*.tmp' -o -name '*-working' -o -name '*-working.lock' -o \\( -type d \\( -name 'rmeta*' -o -name 'rustc*' \\) \\) \\) -print"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "[package]\nname = \"e3a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nutil = { path = \"util\" }\n",
+    "path": "/app/Cargo.toml"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "[package]\nname = \"util\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    "path": "/app/util/Cargo.toml"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "pub fn scale(x: u64) -> u64 {\n    x * 2\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn scales_by_a_whole_factor() {\n        assert_eq!(super::scale(5) % 5, 0);\n    }\n}\n",
+    "path": "/app/util/src/lib.rs"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "pub fn message() -> &'static str {\n    \"v1\"\n}\n\npub fn line() -> String {\n    format!(\"{}:{}\", message(), util::scale(5))\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn line_starts_with_the_message() {\n        assert!(super::line().starts_with(super::message()));\n    }\n}\n",
+    "path": "/app/src/lib.rs"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "fn main() {\n    println!(\"{}\", e3a::line());\n}\n",
+    "path": "/app/src/main.rs"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && start=$(date +%s.%N) && cargo build --offline && end=$(date +%s.%N) && python3 -c \"import sys; print('CARGO_BUILD_SECONDS=%.3f' % (float(sys.argv[2]) - float(sys.argv[1])))\" $start $end && ./target/debug/e3a"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "\"v2\"",
+      "oldText": "\"v1\""
+     }
+    ],
+    "path": "/app/src/lib.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && start=$(date +%s.%N) && cargo build --offline && end=$(date +%s.%N) && python3 -c \"import sys; print('CARGO_BUILD_SECONDS=%.3f' % (float(sys.argv[2]) - float(sys.argv[1])))\" $start $end && ./target/debug/e3a"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "x * 3",
+      "oldText": "x * 2"
+     }
+    ],
+    "path": "/app/util/src/lib.rs"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && start=$(date +%s.%N) && cargo build --offline && end=$(date +%s.%N) && python3 -c \"import sys; print('CARGO_BUILD_SECONDS=%.3f' % (float(sys.argv[2]) - float(sys.argv[1])))\" $start $end && ./target/debug/e3a"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

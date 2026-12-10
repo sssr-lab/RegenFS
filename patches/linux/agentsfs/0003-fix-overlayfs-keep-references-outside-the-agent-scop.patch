@@ -1,0 +1,317 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(overlayfs): keep references outside the agent scope across checkpoint
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/checkpoint.c b/fs/overlayfs/checkpoint.c
+index c7acbcce5..85a0be2fe 100644
+--- a/fs/overlayfs/checkpoint.c
++++ b/fs/overlayfs/checkpoint.c
+@@ -71,47 +71,217 @@ static struct dentry *ovl_prepare_workdir(struct super_block *sb,
+ }
+ 
+ /*
+- * Sidecar-owned inodes may retain historical lowers across checkpoint.  The
+- * layer objects are shallow-copied one slot forward, so rebase their pointers
+- * before freeing the old array.  Dentry and mount references stay unchanged.
++ * References that survive shrink_dcache_sb() belong to processes outside the
++ * drained agent scope: a script interpreter's open script, a cwd, a reader.
++ * They no longer refuse a checkpoint. Every live non-root overlay inode is
++ * held across the layer-array change and made exactly what a fresh lookup in
++ * the new stack would produce:
++ *  - lower-only inodes keep their stack; layer pointers move one slot down;
++ *  - inodes whose upper is in the current upper are demoted: that upper
++ *    becomes the top lower entry in the frozen layer (non-directories keep
++ *    only it, as a lower lookup stops at the first non-directory), so a later
++ *    write copies up into the new upper and open read-only realfiles re-open
++ *    after that copy-up;
++ *  - sidecar-owned inodes keep their sidecar upper, as before.
++ * An inode with an active writer (open for write, writable shared mapping,
++ * or an open in progress) cannot be demoted without letting the frozen layer
++ * change: it refuses with -EBUSY and is reported; callers retry.
+  */
+-static void ovl_checkpoint_rebase_sidecar(struct super_block *sb,
+-					const struct ovl_layer *old_layers)
++struct ovl_checkpoint_hold {
++	struct inode **inodes;
++	/* Before the pivot: new entry for each demotion. After: old entry. */
++	struct ovl_entry **entries;
++	unsigned int nr;
++};
++
++static bool ovl_checkpoint_candidate(struct inode *inode, struct inode *root)
+ {
+-	struct ovl_fs *ofs = OVL_FS(sb);
+-	struct inode *inode;
++	return inode != root &&
++		!(inode->i_state & (I_FREEING | I_WILL_FREE | I_NEW)) &&
++		!(inode->i_flags & S_DEAD);
++}
+ 
+-	lockdep_assert_held(&ofs->switch_lock);
+-	if (!ovl_has_sidecar(ofs))
+-		return;
++static bool ovl_checkpoint_sidecar(struct ovl_fs *ofs, struct inode *inode)
++{
++	return ovl_has_sidecar(ofs) &&
++		OVL_I(inode)->agentfs_owner == AGENTFS_OWNER_SIDECAR;
++}
+ 
+-	spin_lock(&sb->s_inode_list_lock);
+-	list_for_each_entry(inode, &sb->s_inodes, i_sb_list) {
+-		struct ovl_entry *oe;
+-		struct ovl_path *lowerstack;
+-		unsigned int i;
++static void ovl_checkpoint_busy(struct inode *inode, const char *why)
++{
++	struct dentry *alias = d_find_any_alias(inode);
++
++	if (alias)
++		pr_warn_ratelimited("checkpoint: %pd4 (ino %lu) %s; retry\n",
++				    alias, inode->i_ino, why);
++	else
++		pr_warn_ratelimited("checkpoint: ino %lu %s; retry\n",
++				    inode->i_ino, why);
++	dput(alias);
++}
+ 
+-		if (inode == d_inode(sb->s_root))
+-			continue;
+-		if (inode->i_state & (I_FREEING | I_WILL_FREE | I_NEW))
++/* Caller holds switch_lock and stack_lock for writing, after the shrink. */
++static int ovl_checkpoint_hold(struct super_block *sb,
++			       struct ovl_checkpoint_hold *h)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct inode *root = d_inode(sb->s_root), *inode;
++	unsigned int count = 0, i;
++	int err = 0;
++
++	lockdep_assert_held_write(&ofs->stack_lock);
++	spin_lock(&sb->s_inode_list_lock);
++	list_for_each_entry(inode, &sb->s_inodes, i_sb_list)
++		count += ovl_checkpoint_candidate(inode, root);
++	spin_unlock(&sb->s_inode_list_lock);
++	if (count) {
++		h->inodes = kvcalloc(count, sizeof(*h->inodes), GFP_KERNEL);
++		h->entries = kvcalloc(count, sizeof(*h->entries), GFP_KERNEL);
++		if (!h->inodes || !h->entries)
++			return -ENOMEM;
++		spin_lock(&sb->s_inode_list_lock);
++		list_for_each_entry(inode, &sb->s_inodes, i_sb_list) {
++			if (!ovl_checkpoint_candidate(inode, root))
++				continue;
++			/* Lookups wait for the stack lock; none can add inodes. */
++			if (WARN_ON_ONCE(h->nr == count)) {
++				err = -EBUSY;
++				break;
++			}
++			spin_lock(&inode->i_lock);
++			if (inode->i_state & (I_FREEING | I_WILL_FREE | I_NEW)) {
++				spin_unlock(&inode->i_lock);
++				continue;
++			}
++			__iget(inode);
++			spin_unlock(&inode->i_lock);
++			h->inodes[h->nr++] = inode;
++		}
++		spin_unlock(&sb->s_inode_list_lock);
++		if (err)
++			return err;
++	}
++	for (i = 0; i < h->nr; i++) {
++		struct ovl_inode *oi;
++		struct dentry *upper;
++
++		inode = h->inodes[i];
++		oi = OVL_I(inode);
++		upper = oi->__upperdentry;
++		/* A tmpfile copy-up keeps its workdir alias as the upper. */
++		if (!upper || ovl_checkpoint_sidecar(ofs, inode))
+ 			continue;
+-		if (inode->i_flags & S_DEAD)
++		if (atomic_read(&inode->i_writecount) > 0 ||
++		    atomic_read(&d_inode(upper)->i_writecount) > 0) {
++			ovl_checkpoint_busy(inode, "is open for writing");
++			return -EBUSY;
++		}
++		h->entries[i] = ovl_alloc_entry(S_ISDIR(inode->i_mode) ?
++						ovl_numlower(oi->oe) + 1 : 1);
++		if (!h->entries[i])
++			return -ENOMEM;
++	}
++	/* A path walk may hold a dying inode under RCU without a dentry
++	 * reference or an active stack reader. Drain it before replacing the
++	 * layer array: RCU callbacks fail their try-read and leave RCU.
++	 */
++	synchronize_rcu();
++	return 0;
++}
++
++/* A negative child's opaque bit records a whiteout in the old upper. That
++ * whiteout is now in the frozen layer; a fresh lookup does not set it. */
++static void ovl_checkpoint_forget_whiteouts(struct dentry *dir)
++{
++	struct dentry *child;
++
++	spin_lock(&dir->d_lock);
++	hlist_for_each_entry(child, &dir->d_children, d_sib)
++		if (d_really_is_negative(child))
++			ovl_dentry_clear_flag(OVL_E_OPAQUE, child);
++	spin_unlock(&dir->d_lock);
++}
++
++/* Point of no return: ofs->layers is the new array, readers are excluded. */
++static void ovl_checkpoint_demote(struct super_block *sb,
++				  const struct ovl_layer *old_layers,
++				  unsigned int old_numlayer,
++				  struct ovl_checkpoint_hold *h)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++	unsigned int i, k;
++
++	lockdep_assert_held(&ofs->switch_lock);
++	for (i = 0; i < h->nr; i++) {
++		struct inode *inode = h->inodes[i];
++		struct ovl_inode *oi = OVL_I(inode);
++		struct ovl_entry *oe = oi->oe, *demoted = h->entries[i];
++		struct ovl_path *lowerstack = ovl_lowerstack(oe);
++		struct dentry *alias;
++
++		for (k = 0; k < ovl_numlower(oe); k++) {
++			const struct ovl_layer *layer = lowerstack[k].layer;
++
++			if (layer >= old_layers && layer < old_layers + old_numlayer)
++				lowerstack[k].layer =
++					&ofs->layers[layer - old_layers + 1];
++		}
++		h->entries[i] = NULL;
++		if (!demoted)
+ 			continue;
+-		if (OVL_I(inode)->agentfs_owner != AGENTFS_OWNER_SIDECAR)
++		ovl_lowerstack(demoted)[0].dentry = oi->__upperdentry;
++		ovl_lowerstack(demoted)[0].layer = &ofs->layers[1];
++		if (S_ISDIR(inode->i_mode)) {
++			for (k = 0; k < ovl_numlower(oe); k++)
++				ovl_lowerstack(demoted)[k + 1] = lowerstack[k];
++			/* References moved; the old entry releases nothing. */
++			if (oe)
++				oe->__numlower = 0;
++		}
++		oi->oe = demoted;
++		smp_store_release(&oi->__upperdentry, NULL);
++		h->entries[i] = oe;
++		ovl_clear_flag(OVL_UPPERDATA, inode);
++		ovl_clear_flag(OVL_IMPURE, inode);
++		if (S_ISDIR(inode->i_mode)) {
++			/* Merged now; an open real-directory stream re-reads. */
++			ovl_set_flag(OVL_WHITEOUTS, inode);
++			ovl_dir_cache_invalidate(inode);
++		}
++		spin_lock(&inode->i_lock);
++		hlist_for_each_entry(alias, &inode->i_dentry, d_u.d_alias) {
++			ovl_dentry_clear_flag(OVL_E_UPPER_ALIAS, alias);
++			ovl_dentry_clear_flag(OVL_E_OPAQUE, alias);
++		}
++		spin_unlock(&inode->i_lock);
++	}
++	ovl_checkpoint_forget_whiteouts(sb->s_root);
++	for (i = 0; i < h->nr; i++) {
++		struct inode *inode = h->inodes[i];
++		struct dentry *alias;
++
++		if (!S_ISDIR(inode->i_mode) || ovl_checkpoint_sidecar(ofs, inode))
+ 			continue;
++		alias = d_find_any_alias(inode);
++		if (alias) {
++			ovl_checkpoint_forget_whiteouts(alias);
++			dput(alias);
++		}
++	}
++}
+ 
+-		oe = OVL_I(inode)->oe;
+-		lowerstack = ovl_lowerstack(oe);
+-		for (i = 0; i < ovl_numlower(oe); i++) {
+-			unsigned int idx;
++/* After the locks: drop holds, free unused new or replaced old entries. */
++static void ovl_checkpoint_release(struct ovl_checkpoint_hold *h)
++{
++	unsigned int i;
+ 
+-			if (!lowerstack[i].layer)
+-				continue;
+-			idx = lowerstack[i].layer - old_layers;
+-			lowerstack[i].layer = &ofs->layers[idx + 1];
+-		}
++	for (i = 0; i < h->nr; i++) {
++		if (h->entries[i])
++			ovl_free_entry(h->entries[i]);
++		iput(h->inodes[i]);
+ 	}
+-	spin_unlock(&sb->s_inode_list_lock);
++	kvfree(h->entries);
++	kvfree(h->inodes);
+ }
+ 
+ long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
+@@ -135,6 +305,7 @@ long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
+ 	unsigned int old_numlayer, old_numlower, i;
+ 	bool new_upper_locked = false, new_work_locked = false;
+ 	bool evidence_transition = false, clean = false;
++	struct ovl_checkpoint_hold held = {};
+ 	int err;
+ 
+ 	if (cmd != OVL_IOC_CHECKPOINT)
+@@ -421,17 +592,15 @@ long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
+ 	}
+ 
+ 	/*
+-	 * Quiescence check — sidecar inodes may remain active during checkpoint.
++	 * Hold every referenced inode across the pivot (see ovl_checkpoint_hold).
+ 	 * The sidecar layer is preserved across checkpoint: it is not frozen or
+ 	 * rotated. Userspace (on-restore.sh) handles sidecar cleanup/replay
+-	 * when restoring to a prior generation. This is intentional: the kernel
+-	 * preserves byte-level sidecar state and delegates replay semantics to
+-	 * the orchestration layer.
++	 * when restoring to a prior generation.
+ 	 */
+ 	agentfs_evidence_transition(sb, true);
+ 	evidence_transition = true;
+ 	shrink_dcache_sb(sb);
+-	err = ovl_check_quiescence_flags(sb, OVL_QUIESCE_SKIP_SIDECAR);
++	err = ovl_checkpoint_hold(sb, &held);
+ 	if (err)
+ 		goto out_free_lowerdirs;
+ 
+@@ -453,7 +622,7 @@ long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
+ 		ofs->numlayer = old_numlayer + 1;
+ 		new_layers = NULL;
+ 
+-		ovl_checkpoint_rebase_sidecar(sb, old_layers_ptr);
++		ovl_checkpoint_demote(sb, old_layers_ptr, old_numlayer, &held);
+ 
+ 		/* Freeze old upper mount (now at layers[1]) */
+ 		ofs->layers[1].mnt->mnt_flags |= MNT_READONLY | MNT_NOATIME;
+@@ -583,6 +752,7 @@ long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
+ 		}
+ 		up_write(&ofs->stack_lock);
+ 		mutex_unlock(&ofs->switch_lock);
++		ovl_checkpoint_release(&held);
+ 	}
+ 
+ 	/* A transition writer must not receive a successful save acknowledgement. */
+@@ -633,6 +803,7 @@ long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
+ 		ovl_inuse_unlock(upperpath.dentry);
+ 	up_write(&ofs->stack_lock);
+ 	mutex_unlock(&ofs->switch_lock);
++	ovl_checkpoint_release(&held);
+ out_put_paths:
+ 	path_put(&frozenpath);
+ 	path_put(&workpath);
+-- 
+2.43.0
+

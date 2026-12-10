@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(overlayfs): a deletion of one name of a sidecar object does not poison the name
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index 98da65af0..903c8f955 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -820,6 +820,24 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		(!(r->flags & OVL_AGENTFS_PROTECTED) ||
+ 		 (r->routing_state == OVL_AGENTFS_POLICY_ADMITTED &&
+ 		  r->physical_owner == AGENTFS_OWNER_SIDECAR));
++	/* The deletion of one name of a sidecar object at its admitted
++	 * exact-file route. Every name of a sidecar object is an admitted route
++	 * of its own (ovl_link() keeps a link inside one route, and a
++	 * multi-name object migrates only whole), so the object lives on only
++	 * under routes that keep it out of every checkpoint, and nothing of it
++	 * stays at a persistent name. cargo removes "deps/rg-<hash>" before the
++	 * linker writes it again while "target/debug/rg" still names the
++	 * admitted object: the name's next producer birth is a rebirth over a
++	 * deletion, as for an object with one name. Foreign changes and every
++	 * other alias event still poison the name.
++	 */
++	const bool sidecar_alias_deletion = deletion && dentry &&
++		d_is_positive(dentry) && d_is_reg(dentry) &&
++		r->type == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		r->flags & OVL_AGENTFS_PROTECTED &&
++		r->routing_state == OVL_AGENTFS_POLICY_ADMITTED &&
++		r->physical_owner == AGENTFS_OWNER_SIDECAR &&
++		OVL_I(d_inode(dentry))->agentfs_owner == AGENTFS_OWNER_SIDECAR;
+ 	u32 flags = 0;
+ 
+ 	if (events & OVL_AGENTFS_SUMMARY_UNSUPPORTED)
+@@ -868,14 +886,16 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 	}
+ 	/* Namespace imports and aliases cannot establish complete byte history,
+ 	 * except a producer's change of a clean object of the scope's producers
+-	 * through a sealed name (its other names are sealed names too), and a
+-	 * producer's change through a name inside a clean subtree range: while
+-	 * the range is clean, every link of its objects stayed inside it. */
++	 * through a sealed name (its other names are sealed names too), a
++	 * producer's change through a name inside a clean subtree range (while
++	 * the range is clean, every link of its objects stayed inside it), and
++	 * the deletion of one name of a sidecar object at its admitted route. */
+ 	if (facts ? facts->type != OVL_AGENTFS_POLICY_SUBTREE &&
+ 		    (!S_ISREG(facts->inode->i_mode) ||
+ 		     (facts->inode->i_nlink > 1 && !facts->alias)) :
+ 	    d_is_positive(dentry) && !d_is_dir(dentry) &&
+ 		    (!d_is_reg(dentry) || (d_inode(dentry)->i_nlink > 1 &&
++		     !sidecar_alias_deletion &&
+ 		     !(clean_alias && exact && record->kflags & AGENTFS_KF_SEAL) &&
+ 		     !(producer && !exact &&
+ 		       r->type == OVL_AGENTFS_POLICY_SUBTREE &&
+-- 
+2.43.0
+

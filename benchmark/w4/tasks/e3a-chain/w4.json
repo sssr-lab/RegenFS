@@ -1,0 +1,19 @@
+{
+ "agent": 1200,
+ "family": "e3a",
+ "resources": {
+  "cpus": 2,
+  "memory": 4096,
+  "storage": 20480
+ },
+ "restores": [
+  [
+   2,
+   1
+  ],
+  [
+   4,
+   3
+  ]
+ ]
+}

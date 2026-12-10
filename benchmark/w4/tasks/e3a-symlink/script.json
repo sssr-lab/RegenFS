@@ -1,0 +1,44 @@
+{
+ "branches": {
+  "1": {
+   "start": 2,
+   "steps": [
+    {
+     "arguments": {
+      "command": "ls -la /app"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "target\n",
+    "path": "/app/a.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "ln -s a.txt /app/s && ln -s missing /app/dangling"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "rm /app/s /app/dangling && ln -s /etc/hostname /app/s"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

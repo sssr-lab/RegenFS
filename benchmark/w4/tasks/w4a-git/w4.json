@@ -1,0 +1,57 @@
+{
+ "agent": 7200,
+ "family": "w4a",
+ "provenance": {
+  "archives": {
+   "683c54c999c301c2cd6f715c411407c413b1d84e": "863d0b8a22d46ac58dba8e061d0426bae380493d8d0a386f889a3e8a379f9f8f"
+  },
+  "repository": "https://codeload.github.com/git/git/tar.gz/",
+  "start": "683c54c999c301c2cd6f715c411407c413b1d84e",
+  "steps": [
+   "f50df872a45c4a1010dc5378055b1be0e844add1",
+   "de35b7b3ffb6e642b47f748eb38e31182377fb0a",
+   "def5e32bc56617c8f43ddc17ee5785abf1b865d4",
+   "1a764cdbdcaba4e9b1d4d5d00b51716977178392",
+   "52241c96c7514b837233336033b8edc20f8ea0e8",
+   "01d17c05305edefbbe62926f5a5425207324a87f",
+   "8d6413a1bef7876b9c17a79358bd70b764ffacba",
+   "eb7923be1ff0a81e9ce5849f6a6202a4d9e9d0f2",
+   "ef0d6b715118afe1fb5e10199d75544f1423109d",
+   "650b2e2fdbb7bbf04c619a878b5aa2120913e281",
+   "f3db666cca0170a43ed602e7130c705882ce7574",
+   "27fe152e887ad49ed06580d4baa56371eaade289",
+   "b9b404fa1cdb43a54962188d883fafb5d2f9912d",
+   "f76fe4ab067b9d6e530edf8205b5672ebad27bfc",
+   "6767149eca352db846ae065fa67614a1b4bc45a6"
+  ],
+  "tag": "v2.49.0",
+  "tools_after_step": [
+   16,
+   27,
+   31,
+   49,
+   53,
+   80,
+   100,
+   113,
+   116,
+   122,
+   128,
+   134,
+   138,
+   146,
+   150
+  ]
+ },
+ "resources": {
+  "cpus": 8,
+  "memory": 16384,
+  "storage": 40960
+ },
+ "restores": [
+  [
+   122,
+   53
+  ]
+ ]
+}

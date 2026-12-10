@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "pre-formal-feasibility-20261019",
+  "phase": "pre-formal-resource-and-credential-feasibility",
+  "historical_selection": "selection-pre-feasibility-20261019.json",
+  "previous_selection_sha256": "c65fb49275e4ae0313833c482966741b0eb624e85ed7a4fd84b42995549e7414",
+  "authorization": "Fixed pre-collection source cohort constraints: exclude provider-key-bound GUI tasks and tasks requiring more than 32 GiB of memory.",
+  "evidence": [
+    "benchmark/tasks/catalog.json",
+    "benchmark/tasks/source-lock.json"
+  ],
+  "uses_solution_or_test_body_or_model_scores": false,
+  "replacements": [
+    {
+      "from": "swe-marathon:excel-clone",
+      "to": "swe-marathon:vliw-kernel-optimization",
+      "reason": "Remove original required Anthropic CUA/key dependency before formal collection; same pinned suite, hard difficulty and script/service hint; web UI becomes iterative VLIW optimization."
+    },
+    {
+      "from": "frontier-swe:cranelift-codegen-opt",
+      "to": "frontier-swe:pyright-type-checking-optimization",
+      "reason": "Original 131072MiB task cannot fit available host and no larger host exists; preserve mature-software correctness/performance optimization at original 32768MiB cap. Frontier hints change native/script 4/1 to 3/2 and difficulty hard to frontier."
+    }
+  ]
+}

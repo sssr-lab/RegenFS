@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:cancel-async-tasks",
+  "hook": "cancel-async-tasks.recovery.py",
+  "fault_paths": ["run.py"],
+  "approved_regenerable_paths": []
+}

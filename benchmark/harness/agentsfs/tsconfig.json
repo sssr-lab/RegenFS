@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2023","module":"NodeNext","moduleResolution":"NodeNext","strict":true,"skipLibCheck":true,"noEmit":true,"allowJs":true,"checkJs":false,"types":["node"],"typeRoots":["../pi/node_modules/@types"],"paths":{"@earendil-works/pi-coding-agent":["../pi/node_modules/@earendil-works/pi-coding-agent/dist/index.d.ts"]}},"include":["*.ts","*.mjs"]}

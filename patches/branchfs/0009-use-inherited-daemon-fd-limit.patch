@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): use the inherited daemon open-file hard limit
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/daemon.rs b/src/daemon.rs
+index 92fa0ce..1d0800e 100644
+--- a/src/daemon.rs
++++ b/src/daemon.rs
+@@ -388,6 +388,30 @@ pub fn is_daemon_running(socket_path: &Path) -> bool {
+     UnixStream::connect(socket_path).is_ok()
+ }
+ 
++/// Raise the open-file soft limit to the hard limit this process inherited.
++///
++/// Every open FUSE file object holds a backing descriptor in the daemon and all
++/// clients share its table, so the conventional 1024 soft default is exhausted
++/// long before the hard limit the caller already grants. The hard limit and
++/// descriptor lifetimes are unchanged. Returns the effective soft limit.
++#[cfg(target_os = "linux")]
++pub fn use_inherited_fd_limit() -> std::io::Result<libc::rlim_t> {
++    let mut limit = libc::rlimit {
++        rlim_cur: 0,
++        rlim_max: 0,
++    };
++    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
++        return Err(std::io::Error::last_os_error());
++    }
++    if limit.rlim_cur < limit.rlim_max {
++        limit.rlim_cur = limit.rlim_max;
++        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) } != 0 {
++            return Err(std::io::Error::last_os_error());
++        }
++    }
++    Ok(limit.rlim_cur)
++}
++
+ pub fn start_daemon_background(
+     base_path: &Path,
+     storage_path: &Path,
+diff --git a/src/main.rs b/src/main.rs
+index 381b796..930ba64 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -360,6 +360,9 @@ fn main() -> Result<()> {
+             storage,
+             max_storage,
+         } => {
++            #[cfg(target_os = "linux")]
++            daemon::use_inherited_fd_limit()
++                .map_err(|e| anyhow::anyhow!("Failed to raise daemon open-file limit: {}", e))?;
+             std::fs::create_dir_all(&storage)?;
+             let storage = storage.canonicalize()?;
+             let base = base.canonicalize()?;
+diff --git a/tests/test_daemon_fd_limit.rs b/tests/test_daemon_fd_limit.rs
+new file mode 100644
+index 0000000..3be791e
+--- /dev/null
++++ b/tests/test_daemon_fd_limit.rs
+@@ -0,0 +1,74 @@
++//! The daemon started through the CLI uses its inherited open-file hard limit.
++#![cfg(target_os = "linux")]
++
++use std::os::unix::net::UnixStream;
++use std::os::unix::process::CommandExt;
++use std::path::PathBuf;
++use std::process::{Command, Stdio};
++use std::time::{Duration, Instant};
++
++const LOW: libc::rlim_t = 256;
++
++fn limits(pid: u32) -> (String, String) {
++    let text = std::fs::read_to_string(format!("/proc/{}/limits", pid)).unwrap();
++    let line = text.lines().find(|l| l.starts_with("Max open files")).unwrap();
++    let fields: Vec<&str> = line.split_whitespace().collect();
++    (fields[3].to_string(), fields[4].to_string())
++}
++
++#[test]
++fn run_daemon_raises_soft_limit_to_inherited_hard_limit() {
++    let mut hard = libc::rlimit {
++        rlim_cur: 0,
++        rlim_max: 0,
++    };
++    assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut hard) }, 0);
++    if hard.rlim_max <= LOW {
++        eprintln!("inherited hard limit {} leaves nothing to raise", hard.rlim_max);
++        return;
++    }
++    let root = std::env::temp_dir().join(format!("branchfs-fd-limit-{}", uuid::Uuid::new_v4()));
++    let base = root.join("base");
++    let storage = root.join("store");
++    std::fs::create_dir_all(&base).unwrap();
++    let mut command = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_branchfs")));
++    command
++        .arg("run-daemon")
++        .arg("--base")
++        .arg(&base)
++        .arg("--storage")
++        .arg(&storage)
++        .stdin(Stdio::null())
++        .stdout(Stdio::null())
++        .stderr(Stdio::null());
++    unsafe {
++        command.pre_exec(|| {
++            let mut limit = libc::rlimit {
++                rlim_cur: 0,
++                rlim_max: 0,
++            };
++            if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) != 0 {
++                return Err(std::io::Error::last_os_error());
++            }
++            limit.rlim_cur = LOW;
++            if libc::setrlimit(libc::RLIMIT_NOFILE, &limit) != 0 {
++                return Err(std::io::Error::last_os_error());
++            }
++            Ok(())
++        });
++    }
++    let mut child = command.spawn().unwrap();
++    let socket = storage.join("daemon.sock");
++    let deadline = Instant::now() + Duration::from_secs(10);
++    while UnixStream::connect(&socket).is_err() {
++        assert!(child.try_wait().unwrap().is_none(), "daemon exited before publishing its socket");
++        assert!(Instant::now() < deadline, "daemon did not publish its socket");
++        std::thread::sleep(Duration::from_millis(20));
++    }
++    let (soft, max) = limits(child.id());
++    child.kill().unwrap();
++    child.wait().unwrap();
++    std::fs::remove_dir_all(&root).unwrap();
++    assert_eq!(max, hard.rlim_max.to_string(), "hard limit must stay inherited");
++    assert_eq!(soft, max, "daemon soft limit must equal its inherited hard limit");
++}

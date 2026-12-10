@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(overlayfs): let OVL_IOC_SWITCH_STACK carry a stack of OVL_MAX_STACK lower layers
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/hot_switch.c b/fs/overlayfs/hot_switch.c
+index 29a13f73a..b40653920 100644
+--- a/fs/overlayfs/hot_switch.c
++++ b/fs/overlayfs/hot_switch.c
+@@ -16,6 +16,14 @@
+ #include <linux/overflow.h>
+ #include <uapi/linux/overlayfs.h>
+ #include "overlayfs.h"
++#include "params.h"
++
++/*
++ * A switch names every lower layer in its payload: the upper, the work and at
++ * most OVL_MAX_STACK lower paths, each at most PATH_MAX bytes with its
++ * terminator or separator.
++ */
++#define OVL_SWITCH_MAX_PAYLOAD ((OVL_MAX_STACK + 2) * PATH_MAX)
+ 
+ struct ovl_switch_config {
+ 	struct path upperpath;
+@@ -32,20 +40,25 @@ static int ovl_parse_lowerdir(const char *lowerdir_str,
+ 	unsigned int count = 0;
+ 	int err;
+ 
+-	buf = kstrdup(lowerdir_str, GFP_KERNEL);
++	buf = kvmemdup(lowerdir_str, strlen(lowerdir_str) + 1, GFP_KERNEL);
+ 	if (!buf)
+ 		return -ENOMEM;
+ 
+-	/* Count colons to determine number of layers */
++	/* Count the paths; an empty one between colons is skipped below */
+ 	for (p = buf; *p; p++) {
+-		if (*p == ':')
++		if (*p != ':' && (p == buf || p[-1] == ':'))
+ 			count++;
+ 	}
+-	count++; /* N colons = N+1 paths */
++	if (count > OVL_MAX_STACK) {
++		pr_err("overlayfs: switch: too many lower directories, limit is %d\n",
++		       OVL_MAX_STACK);
++		kvfree(buf);
++		return -EINVAL;
++	}
+ 
+ 	cfg->lowerpaths = kcalloc(count, sizeof(struct path), GFP_KERNEL);
+ 	if (!cfg->lowerpaths) {
+-		kfree(buf);
++		kvfree(buf);
+ 		return -ENOMEM;
+ 	}
+ 
+@@ -76,7 +89,7 @@ static int ovl_parse_lowerdir(const char *lowerdir_str,
+ 		goto out_put;
+ 	}
+ 
+-	kfree(buf);
++	kvfree(buf);
+ 	return 0;
+ 
+ out_put:
+@@ -84,7 +97,7 @@ static int ovl_parse_lowerdir(const char *lowerdir_str,
+ 		path_put(&cfg->lowerpaths[cfg->nr_lower]);
+ 	kfree(cfg->lowerpaths);
+ 	cfg->lowerpaths = NULL;
+-	kfree(buf);
++	kvfree(buf);
+ 	return err;
+ }
+ 
+@@ -652,7 +665,7 @@ long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
+ 	if (hdr.flags != 0)
+ 		return -EINVAL;
+ 
+-	if (hdr.payload_len == 0 || hdr.payload_len > (4096 * 4))
++	if (hdr.payload_len == 0 || hdr.payload_len > OVL_SWITCH_MAX_PAYLOAD)
+ 		return -EINVAL;
+ 
+ 	if (hdr.upperdir_len == 0 || hdr.workdir_len == 0 ||
+@@ -778,7 +791,7 @@ long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
+ 		char *buf, *p, *next;
+ 		unsigned int idx = 1;
+ 
+-		buf = kstrdup(lower_str, GFP_KERNEL);
++		buf = kvmemdup(lower_str, strlen(lower_str) + 1, GFP_KERNEL);
+ 		if (!buf) {
+ 			err = -ENOMEM;
+ 			goto out_free_lowerdirs;
+@@ -792,7 +805,7 @@ long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
+ 			if (*p) {
+ 				new_lowerdirs[idx] = kstrdup(p, GFP_KERNEL);
+ 				if (!new_lowerdirs[idx]) {
+-					kfree(buf);
++					kvfree(buf);
+ 					err = -ENOMEM;
+ 					goto out_free_lowerdirs;
+ 				}
+@@ -800,7 +813,7 @@ long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
+ 			}
+ 			p = next;
+ 		}
+-		kfree(buf);
++		kvfree(buf);
+ 	}
+ 
+ 	new_upperdir_str = kstrdup(upper_str, GFP_KERNEL);
+-- 
+2.43.0
+

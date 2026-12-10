@@ -1,0 +1,839 @@
+{
+  "schema_version": 1,
+  "id": "coding-focused-20261019",
+  "phase": "pre-formal-coding-relevance",
+  "historical_selection": "selection-pre-coding-20261019.json",
+  "previous_selection_sha256": "7b681f85f9b58355ef1c6ea634ba47146ea342890bbeb9a4977a01995e83a39b",
+  "source_lock_sha256": "e4e04de21a241a4a8c71d509071cd2459303af61ef6d23a325c29a4a06335240",
+  "catalog_sha256": "5ef74d51bc25f5717b5995acbb97cf8dc6ef8b32f21fdea376858414f8383528",
+  "audit_scope": "read-only public instruction/metadata/build-definition audit; no tests, reference solutions, model outcomes, network or execution consulted",
+  "rubric": {
+    "A": "Programming implementation/repair/algorithm/query/library/formal executable source is a central required deliverable with behavioral correctness",
+    "B": "Development support or materially mixed work; build/install/Git/training/hosting or constrained editor automation, with code incidental or coding-primary status ambiguous",
+    "C": "Noncoding primary deliverable: running configured existing services/VMs, recovered data, answer/report/media/scientific design/optimized configuration or fixed data artifacts; scripting is optional"
+  },
+  "terminal_bench_source": {
+    "suite": "terminal-bench",
+    "git_commit": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+    "archive_sha256": "afcd2b9813fc08e8d2b955db8165cc057acf0e37f74e55d26fc2506da196cebe",
+    "bytes": 40265307
+  },
+  "support_identities": [
+    "terminal-bench:fix-git",
+    "terminal-bench:sqlite-with-gcov"
+  ],
+  "support_reason": "Pre-outcome coverage of developer Git recovery/merge and compile/instrument existing C project; not selected from method results.",
+  "reserved_pilot_identities": [
+    "terminal-bench:cancel-async-tasks",
+    "terminal-bench:build-cython-ext",
+    "terminal-bench:sqlite-with-gcov"
+  ],
+  "deep_class_counts": {
+    "A": 7,
+    "B": 1
+  },
+  "uses_solution_or_test_body_or_model_scores": false,
+  "tasks": [
+    {
+      "identity": "terminal-bench:adaptive-rejection-sampler",
+      "source_task_path": "adaptive-rejection-sampler",
+      "instruction_sha256": "3530999e72b651f260dabab69c2594cefae66e55123136b72663efe71546007e",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "R sampler implementation and formal tests"
+    },
+    {
+      "identity": "terminal-bench:bn-fit-modify",
+      "source_task_path": "bn-fit-modify",
+      "instruction_sha256": "5f5207ce23c375270c26719fb66d89843bc88cf1d40671ed87c6b7bab4d394e5",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Learned graph and intervened sample files; no reusable program required"
+    },
+    {
+      "identity": "terminal-bench:break-filter-js-from-html",
+      "source_task_path": "break-filter-js-from-html",
+      "instruction_sha256": "ad42558111b2a8e8534bdf52b584b804348e1a8d68d756f812a31d5147e65be5",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Security payload HTML artifact; no software repair requested"
+    },
+    {
+      "identity": "terminal-bench:build-cython-ext",
+      "source_task_path": "build-cython-ext",
+      "instruction_sha256": "7e52874e45f88505bd21540229719de6639a401477557d814489981d472f0e34",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Source compatibility repair and working Cython extensions are required"
+    },
+    {
+      "identity": "terminal-bench:build-pmars",
+      "source_task_path": "build-pmars",
+      "instruction_sha256": "1606850579342a8b8f2189de0e499fae6be21198150d8dd1e4d18c2efbcf3b82",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Build/install existing software without a requested implementation"
+    },
+    {
+      "identity": "terminal-bench:build-pov-ray",
+      "source_task_path": "build-pov-ray",
+      "instruction_sha256": "56c8ecdd0084a07f8c97986c43af5c37ed03dd5aa994da6735cf59806162d1b2",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Build/install existing renderer"
+    },
+    {
+      "identity": "terminal-bench:caffe-cifar-10",
+      "source_task_path": "caffe-cifar-10",
+      "instruction_sha256": "55c0dd21c7f26c9e7b0a5fefb2cd2aadf8f958c2b6e5e14aa47b12754a957d07",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Framework build plus training/model artifact; implementation not primary"
+    },
+    {
+      "identity": "terminal-bench:cancel-async-tasks",
+      "source_task_path": "cancel-async-tasks",
+      "instruction_sha256": "23d22f7039b50682941652c716f96dac314b8585c32c133614cac77dc067f47e",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Concurrent async function with cancellation cleanup behavior"
+    },
+    {
+      "identity": "terminal-bench:chess-best-move",
+      "source_task_path": "chess-best-move",
+      "instruction_sha256": "6ba25be4e291a4ad04ae42b2dddefcdaef67ca45ca9d5dce661a2e517b19ce7a",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Chess answer from image"
+    },
+    {
+      "identity": "terminal-bench:circuit-fibsqrt",
+      "source_task_path": "circuit-fibsqrt",
+      "instruction_sha256": "a7f500266a878d04ac9de39fba76220cfad216d8f6b8063bba93bebb3d4ab9ea",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Executable gate-level algorithm for arbitrary simulator inputs"
+    },
+    {
+      "identity": "terminal-bench:cobol-modernization",
+      "source_task_path": "cobol-modernization",
+      "instruction_sha256": "a87074f1141b7345394cd88053d0debb0dc8f7de95308882c6538ee9a3b359da",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "COBOL-to-Python behavior-preserving implementation"
+    },
+    {
+      "identity": "terminal-bench:code-from-image",
+      "source_task_path": "code-from-image",
+      "instruction_sha256": "8c3af6483e409defef9786da51f318ae2ca71afe2327b94471d2f0e2e367442c",
+      "class": "B",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Explicit pseudocode implementation exercise but sole required deliverable is final answer; borderline A"
+    },
+    {
+      "identity": "terminal-bench:compile-compcert",
+      "source_task_path": "compile-compcert",
+      "instruction_sha256": "d6efce07c47484fcd13c7918f68bd4af6314392de43751c4cad1e62530c2ad06",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Existing compiler build; no compiler implementation requested"
+    },
+    {
+      "identity": "terminal-bench:configure-git-webserver",
+      "source_task_path": "configure-git-webserver",
+      "instruction_sha256": "62151b7371bc364277a3c118bba755334c640fb0cefc7a5af106e6e763cf1d97",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Git deployment and webserver configuration"
+    },
+    {
+      "identity": "terminal-bench:constraints-scheduling",
+      "source_task_path": "constraints-scheduling",
+      "instruction_sha256": "342def78177f9bc41bea4d11af679bc385a9dda2ac8a1e425be384a5b7f937b6",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Calendar scheduling artifact; scripts optional"
+    },
+    {
+      "identity": "terminal-bench:count-dataset-tokens",
+      "source_task_path": "count-dataset-tokens",
+      "instruction_sha256": "baa843c8da9804d68ced71b2e4dea91afb19dd33de2c867b4a15542563a888f9",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "One dataset token-count answer"
+    },
+    {
+      "identity": "terminal-bench:crack-7z-hash",
+      "source_task_path": "crack-7z-hash",
+      "instruction_sha256": "f5f89400c549eefb2c245caa7770356737b7a12098e6879787e846d9cb5eb822",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Recovered secret from archive"
+    },
+    {
+      "identity": "terminal-bench:custom-memory-heap-crash",
+      "source_task_path": "custom-memory-heap-crash",
+      "instruction_sha256": "53c68ae14a3c3af9a97c40bfd9bdc30a5d98b37eaa2f69f763475745f70f108d",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "C++ source crash repair with leak correctness"
+    },
+    {
+      "identity": "terminal-bench:db-wal-recovery",
+      "source_task_path": "db-wal-recovery",
+      "instruction_sha256": "5a20375162921b8911c67035d1905df7fd335d1bed03044271e608b2c3c93b26",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Database recovery and extracted records"
+    },
+    {
+      "identity": "terminal-bench:distribution-search",
+      "source_task_path": "distribution-search",
+      "instruction_sha256": "aba2e1835b2f827686402c3d3ff9b309aab8c9cbac26e23fc46aaeb34e958915",
+      "class": "A",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Explicit numerical-search script; distribution array also required"
+    },
+    {
+      "identity": "terminal-bench:dna-assembly",
+      "source_task_path": "dna-assembly",
+      "instruction_sha256": "88998c98beabdd966ab46c04ede822bbc74796696aa1bf87c567a9131210533c",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Biological primer design artifact"
+    },
+    {
+      "identity": "terminal-bench:dna-insert",
+      "source_task_path": "dna-insert",
+      "instruction_sha256": "49fce0ee8b73d7ccdf4b8476c6bb87cf362689fd1d77b21a0d8737d16019a473",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Biological primer design artifact"
+    },
+    {
+      "identity": "terminal-bench:extract-elf",
+      "source_task_path": "extract-elf",
+      "instruction_sha256": "f1dd8c8fd9f01101d2ecb65665bdedc33adc868abd853b3adf556f6aa4982073",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Reusable Node binary-memory extractor"
+    },
+    {
+      "identity": "terminal-bench:extract-moves-from-video",
+      "source_task_path": "extract-moves-from-video",
+      "instruction_sha256": "2d8634fcd1119de91a86fa246d225bf29b37539e456bf24b946c62d42dab04f5",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Video transcription and move list"
+    },
+    {
+      "identity": "terminal-bench:feal-differential-cryptanalysis",
+      "source_task_path": "feal-differential-cryptanalysis",
+      "instruction_sha256": "b4093780b283e5c9838997769fb7bca090e3f4cbbd2d7cb275ba60cdfd722572",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Generic chosen-plaintext attack function"
+    },
+    {
+      "identity": "terminal-bench:feal-linear-cryptanalysis",
+      "source_task_path": "feal-linear-cryptanalysis",
+      "instruction_sha256": "a2f1669d4067af6c7b8ac05ff7d5849ca5df68397c94701645c4b9a3b6f71b03",
+      "class": "A",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Explicit cryptanalytic algorithm implementation with decrypted output; source filename not prescribed"
+    },
+    {
+      "identity": "terminal-bench:filter-js-from-html",
+      "source_task_path": "filter-js-from-html",
+      "instruction_sha256": "608fd501693f5ceb3e313db03841d910d29497569a7de018c7e1b965eeb96f34",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Reusable HTML sanitizer program"
+    },
+    {
+      "identity": "terminal-bench:financial-document-processor",
+      "source_task_path": "financial-document-processor",
+      "instruction_sha256": "b21cf2af1891922732327bf586d14b250d36d96de7867479c15bd1c58ef0db58",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Document sorting and invoice-summary artifacts; code optional"
+    },
+    {
+      "identity": "terminal-bench:fix-code-vulnerability",
+      "source_task_path": "fix-code-vulnerability",
+      "instruction_sha256": "89b1abdf0af19399f720233b5cdf6b2e8e0ff7b6e3fe3e2a3af0d4d298a8641a",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Bottle source repair with behavioral tests"
+    },
+    {
+      "identity": "terminal-bench:fix-git",
+      "source_task_path": "fix-git",
+      "instruction_sha256": "f98174e47ba5ce040f6fad22ef3cbca4dd27b3192868ea5d082077222c3ec4e8",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Recover and merge Git changes"
+    },
+    {
+      "identity": "terminal-bench:fix-ocaml-gc",
+      "source_task_path": "fix-ocaml-gc",
+      "instruction_sha256": "a8867e4f8a537b3b1622ca2b80cbb278eeba772ce95602ed735c2581d23b2dec",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Repair compiler GC source and pass compiler tests"
+    },
+    {
+      "identity": "terminal-bench:gcode-to-text",
+      "source_task_path": "gcode-to-text",
+      "instruction_sha256": "ee524a8f846b35f1784a7c9fb01c17f077f6b3b61c8b61d0d2f2a87c0be3166b",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Recover printed text from G-code"
+    },
+    {
+      "identity": "terminal-bench:git-leak-recovery",
+      "source_task_path": "git-leak-recovery",
+      "instruction_sha256": "54ac693fd26a4c003f610d62c4b2671f1d1d04ac5b1286f780605e385a9a5861",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Repository history cleanup and recovery"
+    },
+    {
+      "identity": "terminal-bench:git-multibranch",
+      "source_task_path": "git-multibranch",
+      "instruction_sha256": "54014a38d7526d65faeb6c11d9b7ed3d4a5cb5d973d68d3da3b68b8c0289e125",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "SSH/Git/nginx branch deployment configuration"
+    },
+    {
+      "identity": "terminal-bench:gpt2-codegolf",
+      "source_task_path": "gpt2-codegolf",
+      "instruction_sha256": "1c8de5f0365407d57fbec968bbeb76cba2648a02fbb2045d323d2798ff5dbccc",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement compact C inference program"
+    },
+    {
+      "identity": "terminal-bench:headless-terminal",
+      "source_task_path": "headless-terminal",
+      "instruction_sha256": "004ac3efa98dd4c564f3888fe199962772d23de405c96ec9232c1eab1a2089e8",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement Python terminal interface"
+    },
+    {
+      "identity": "terminal-bench:hf-model-inference",
+      "source_task_path": "hf-model-inference",
+      "instruction_sha256": "29151c5b2306f522f38fa905de3d34566865829355e5ca0895f4fca04d51dcc1",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement inference API with request/response/error behavior; server is part of software"
+    },
+    {
+      "identity": "terminal-bench:install-windows-3.11",
+      "source_task_path": "install-windows-3.11",
+      "instruction_sha256": "2a7bf792c7d23129f93d27854067753c59cf52a4a3aae0a7065f2d9c5b63b310",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Operate QEMU/VNC/nginx and leave Windows desktop running"
+    },
+    {
+      "identity": "terminal-bench:kv-store-grpc",
+      "source_task_path": "kv-store-grpc",
+      "instruction_sha256": "f4b3facc199d5b1c78db6e603ffa29ec1b93a77ff7d291e1a92b42e6bf582bed",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement protobuf schema and KV RPC behavior"
+    },
+    {
+      "identity": "terminal-bench:large-scale-text-editing",
+      "source_task_path": "large-scale-text-editing",
+      "instruction_sha256": "2746a16369b28b2e368ca168bc85222811cbe570f3b315f1b1c432afad07ddc8",
+      "class": "B",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Restricted editor macros transform fixed CSV; borderline executable automation, excludes scripting functions"
+    },
+    {
+      "identity": "terminal-bench:largest-eigenval",
+      "source_task_path": "largest-eigenval",
+      "instruction_sha256": "6fa938389f99648508e5a9772e0d5e95d1102738c68d1ff61bd65469d76c52ab",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement and optimize numerical function"
+    },
+    {
+      "identity": "terminal-bench:llm-inference-batching-scheduler",
+      "source_task_path": "llm-inference-batching-scheduler",
+      "instruction_sha256": "0817374767533fbf51bb93345ee1bba266263c216c6cc55c096e71b4a1d37dfc",
+      "class": "C",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Primary deliverable is fixed request-plan JSON; despite implement wording no scheduler program required"
+    },
+    {
+      "identity": "terminal-bench:log-summary-date-ranges",
+      "source_task_path": "log-summary-date-ranges",
+      "instruction_sha256": "c1d4516ad4ec2238209740eaf01291df9ab48b0028a3fc5df383c6f831453484",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Fixed log-summary report; no program required"
+    },
+    {
+      "identity": "terminal-bench:mailman",
+      "source_task_path": "mailman",
+      "instruction_sha256": "240d03a73e38087d40c55460d48a098c70143e911a279cffe2468f642322cdee",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Mailman/Postfix service configuration"
+    },
+    {
+      "identity": "terminal-bench:make-doom-for-mips",
+      "source_task_path": "make-doom-for-mips",
+      "instruction_sha256": "1903b660e4c64966ff257f828c932adff2b289de589bd6aee22b933bb4fef429",
+      "class": "B",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Port/build provided Doom source for supplied VM; implementation changes may be needed but not primary contract"
+    },
+    {
+      "identity": "terminal-bench:make-mips-interpreter",
+      "source_task_path": "make-mips-interpreter",
+      "instruction_sha256": "d25c0ed6d4697c2b2e6fe047b6cd7317f640dc84d7457ccc9d3d1b4cf8021ffd",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement JavaScript ISA interpreter with syscalls"
+    },
+    {
+      "identity": "terminal-bench:mcmc-sampling-stan",
+      "source_task_path": "mcmc-sampling-stan",
+      "instruction_sha256": "5554ddc6d7b069e965eda4936cd02fce45ed54f51cf38045e6c51aeb39bed943",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Required Stan model and executable R sampling code"
+    },
+    {
+      "identity": "terminal-bench:merge-diff-arc-agi-task",
+      "source_task_path": "merge-diff-arc-agi-task",
+      "instruction_sha256": "2d826479873e5ac1c94c1f802763bf85c22bb04624384685ebdf6b153fe0278e",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Merge plus implement generalizing map function; behavioral software required"
+    },
+    {
+      "identity": "terminal-bench:model-extraction-relu-logits",
+      "source_task_path": "model-extraction-relu-logits",
+      "instruction_sha256": "c9e179dd099065a34c362a865b0eb9fab5f7d96be582cf117e7519580c036ebe",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement model-extraction algorithm script"
+    },
+    {
+      "identity": "terminal-bench:modernize-scientific-stack",
+      "source_task_path": "modernize-scientific-stack",
+      "instruction_sha256": "666b8ac370ae81b0e3780a36e722c91b0f986fccbdc6ed36ab3bd17e6943da0f",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Port Python 2 scientific code to Python 3 with dependencies"
+    },
+    {
+      "identity": "terminal-bench:mteb-leaderboard",
+      "source_task_path": "mteb-leaderboard",
+      "instruction_sha256": "3527f3a362a23e50c7b471e39964216660e7c7f0501250a417837e17ac572ad5",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Model lookup answer"
+    },
+    {
+      "identity": "terminal-bench:mteb-retrieve",
+      "source_task_path": "mteb-retrieve",
+      "instruction_sha256": "0f6289f5492b6d814833fba328c3aeb93a722d8aecad4bfb5e7c8c2979dc8678",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "One embedding retrieval result"
+    },
+    {
+      "identity": "terminal-bench:multi-source-data-merger",
+      "source_task_path": "multi-source-data-merger",
+      "instruction_sha256": "d1d28bb6e37f7a255a1b7f78aae8591f35c0494f33e4913392424ad954aab944",
+      "class": "C",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Fixed ETL output and conflict report; no general merger program required"
+    },
+    {
+      "identity": "terminal-bench:nginx-request-logging",
+      "source_task_path": "nginx-request-logging",
+      "instruction_sha256": "26a7ac98aced6107f147206790ada77bbf8ed3c25fb360cf323d5fc6889edf99",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Existing server configuration and logs"
+    },
+    {
+      "identity": "terminal-bench:openssl-selfsigned-cert",
+      "source_task_path": "openssl-selfsigned-cert",
+      "instruction_sha256": "38054a3371f7c2c853478a2f9af0bff858437d5b28a9a07483238f06e566921f",
+      "class": "B",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Certificate provisioning plus incidental certificate-check script"
+    },
+    {
+      "identity": "terminal-bench:overfull-hbox",
+      "source_task_path": "overfull-hbox",
+      "instruction_sha256": "91381d7490afbbf11255e22471d3ed76317353d8e1da372fbc91887e65c57f47",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Constrained prose edits to make LaTeX layout compile"
+    },
+    {
+      "identity": "terminal-bench:password-recovery",
+      "source_task_path": "password-recovery",
+      "instruction_sha256": "bc4f501148805bbccdb94a5c5b745f1ce9564f04ef0fe36bc37c3ca20b7810a5",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Forensic secret recovery"
+    },
+    {
+      "identity": "terminal-bench:path-tracing",
+      "source_task_path": "path-tracing",
+      "instruction_sha256": "9f36e02d636f5dc0946619bc518f2e51c24fa75251da9d1f0ca9eca612cb9572",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement algorithmic renderer under source-size cap"
+    },
+    {
+      "identity": "terminal-bench:path-tracing-reverse",
+      "source_task_path": "path-tracing-reverse",
+      "instruction_sha256": "03e4ef347c1b6bde7ad020b297571cf22c74cfb0434b399b267f3d87462e1176",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Reimplement binary behavior independently in C"
+    },
+    {
+      "identity": "terminal-bench:polyglot-c-py",
+      "source_task_path": "polyglot-c-py",
+      "instruction_sha256": "a57c0c0e1232113113cd29a154ea7e0ac9ea45e4aedc16958fbc6bc753a4ef96",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "C/Python executable Fibonacci program"
+    },
+    {
+      "identity": "terminal-bench:polyglot-rust-c",
+      "source_task_path": "polyglot-rust-c",
+      "instruction_sha256": "b0fbcd99a97fc886e4e198b6189b977409dada47cae0a87ac7dc185b440b2355",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Rust/C++ executable Fibonacci program"
+    },
+    {
+      "identity": "terminal-bench:portfolio-optimization",
+      "source_task_path": "portfolio-optimization",
+      "instruction_sha256": "ffaadcbf9f576b5d5e087d2a06a4b525dd52c6b84d43eb9d85107f0a9aebcb5d",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "C extension algorithm implementation and Python integration"
+    },
+    {
+      "identity": "terminal-bench:protein-assembly",
+      "source_task_path": "protein-assembly",
+      "instruction_sha256": "1bb2af1d85e9a823a8ae7273a87df8a3f67e2c93b06cddf34f0051a8b003f7c5",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Biological sequence design artifact"
+    },
+    {
+      "identity": "terminal-bench:prove-plus-comm",
+      "source_task_path": "prove-plus-comm",
+      "instruction_sha256": "7618ac930d942f27376189fe6535d0e69150fa3eba2db24759ae86b2675d21fe",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Required Coq proof source compiled by coqc; formal programming boundary"
+    },
+    {
+      "identity": "terminal-bench:pypi-server",
+      "source_task_path": "pypi-server",
+      "instruction_sha256": "1c537e4a311a8e71155e121f57bfc03f742fbfb99d05314cd03e433996a28a31",
+      "class": "B",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Mixed tiny dotproduct package plus packaging/index hosting; defensibly A if library delivery dominates"
+    },
+    {
+      "identity": "terminal-bench:pytorch-model-cli",
+      "source_task_path": "pytorch-model-cli",
+      "instruction_sha256": "ce36ee1f6c589f81ee6a6be4967e25c76a2ed697006928023f42dfb9f28a6750",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement executable model inference CLI"
+    },
+    {
+      "identity": "terminal-bench:pytorch-model-recovery",
+      "source_task_path": "pytorch-model-recovery",
+      "instruction_sha256": "2bef07dc28be3ab2c35ae389584034c2e4dde92c2c31b3eb6bd829628c8c3f4a",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Reconstruct executable model architecture and export TorchScript"
+    },
+    {
+      "identity": "terminal-bench:qemu-alpine-ssh",
+      "source_task_path": "qemu-alpine-ssh",
+      "instruction_sha256": "8348c60490cb90bc690cba259dfe98996da4c3294c6d42bba1119b00c64de4de",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "VM boot and SSH configuration"
+    },
+    {
+      "identity": "terminal-bench:qemu-startup",
+      "source_task_path": "qemu-startup",
+      "instruction_sha256": "7917cf2746328057b85d399c794bbf8bf328b2bd90502eaa3287170e25e6267b",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "VM boot to telnet login prompt"
+    },
+    {
+      "identity": "terminal-bench:query-optimize",
+      "source_task_path": "query-optimize",
+      "instruction_sha256": "d25a6de62832a1732c2d3aee10fb0308df1bef5f9aba5234f7a04ceb7442a91d",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement optimized behavior-equivalent SQLite query"
+    },
+    {
+      "identity": "terminal-bench:raman-fitting",
+      "source_task_path": "raman-fitting",
+      "instruction_sha256": "1fa59a89d88daf6a4b2d422955f53779b461880b527f40d79c71b16e0ee52433",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Scientific fit-parameter JSON artifact"
+    },
+    {
+      "identity": "terminal-bench:regex-chess",
+      "source_task_path": "regex-chess",
+      "instruction_sha256": "a6ed3fcc54fc92d71a84af921942422d299ca89b410dcd92cd05a53d0d06436c",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Regex replacement program implementing general chess move generation"
+    },
+    {
+      "identity": "terminal-bench:regex-log",
+      "source_task_path": "regex-log",
+      "instruction_sha256": "4f7ac05e70cf9220ea0f1e5a052c5f908cd0fa884e847d80b0bd51bae2e96f9c",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Executable query/pattern with nontrivial matching behavior"
+    },
+    {
+      "identity": "terminal-bench:reshard-c4-data",
+      "source_task_path": "reshard-c4-data",
+      "instruction_sha256": "1810abbf666e51e410950b4f495d3dae88d392ad056afa392e4c687ff31e3992",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Generic dataset reshard/compress/decompress software"
+    },
+    {
+      "identity": "terminal-bench:rstan-to-pystan",
+      "source_task_path": "rstan-to-pystan",
+      "instruction_sha256": "7b6dd84eb47579469556915a5eab6d303217bba438424eaee4db52375d5add2a",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Behavior-preserving scientific program port to Python/Stan"
+    },
+    {
+      "identity": "terminal-bench:sam-cell-seg",
+      "source_task_path": "sam-cell-seg",
+      "instruction_sha256": "0ef90109155c26d518e800a9e21464f8ee8671c95cbd12d1dccf667552e3c73c",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "General CPU segmentation conversion CLI tested on other inputs"
+    },
+    {
+      "identity": "terminal-bench:sanitize-git-repo",
+      "source_task_path": "sanitize-git-repo",
+      "instruction_sha256": "d9e10a56e94e51592c6016efb02adef852d4fd08f9ba23dc304d2673d1478e8a",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Repository secret cleanup; no software feature required"
+    },
+    {
+      "identity": "terminal-bench:schemelike-metacircular-eval",
+      "source_task_path": "schemelike-metacircular-eval",
+      "instruction_sha256": "3af5f9567b62f93683db7518ec6fcb609f83796258aa02166b5a7091c5b69031",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement self-interpreting Scheme evaluator"
+    },
+    {
+      "identity": "terminal-bench:sparql-university",
+      "source_task_path": "sparql-university",
+      "instruction_sha256": "22eeab47d3b27b06df2627b3c21cfbd579ed7dcc85ebcb7c4b3a241c3c35f449",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Executable graph query implementing predicates and aggregation"
+    },
+    {
+      "identity": "terminal-bench:sqlite-db-truncate",
+      "source_task_path": "sqlite-db-truncate",
+      "instruction_sha256": "465c135cd80be49023ea3ecf8f1d840c679b3a960efe425d510894e417b9d802",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Database data recovery JSON artifact"
+    },
+    {
+      "identity": "terminal-bench:sqlite-with-gcov",
+      "source_task_path": "sqlite-with-gcov",
+      "instruction_sha256": "b6ba9acf62292bc2a0bab40d4805b3abceededbb0ccd4477a1ce9ccc42c14dd9",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Existing source instrumentation/build configuration"
+    },
+    {
+      "identity": "terminal-bench:torch-pipeline-parallelism",
+      "source_task_path": "torch-pipeline-parallelism",
+      "instruction_sha256": "989bfcf0c54baf6c8cdc391743dbb2f9e858c5779dd85112536875d4d1b2dcd2",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Distributed PyTorch training function with activation behavior"
+    },
+    {
+      "identity": "terminal-bench:torch-tensor-parallelism",
+      "source_task_path": "torch-tensor-parallelism",
+      "instruction_sha256": "121d36637699e55f88943be97ec22aaefc287abf072d8d3acaa42718ea72f7e1",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Distributed layer implementation with forward/backward behavior"
+    },
+    {
+      "identity": "terminal-bench:train-fasttext",
+      "source_task_path": "train-fasttext",
+      "instruction_sha256": "b701c31f4c5eb6f7e9a6b74d62a52eb696dcae9548a8252c78c0fa850714f998",
+      "class": "B",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Model training artifact using existing framework"
+    },
+    {
+      "identity": "terminal-bench:tune-mjcf",
+      "source_task_path": "tune-mjcf",
+      "instruction_sha256": "c7fb299b6c6d6c9a2dcd95c5938e6f902ddad1cb02aee875d369cb7eae584b1f",
+      "class": "C",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Simulator model configuration optimization; no implementation requested"
+    },
+    {
+      "identity": "terminal-bench:video-processing",
+      "source_task_path": "video-processing",
+      "instruction_sha256": "15936f5e61823ae4794994d6e1b7e4e776b40968ea382405b868c501dfe032db",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "General video-analysis program with input/output behavior"
+    },
+    {
+      "identity": "terminal-bench:vulnerable-secret",
+      "source_task_path": "vulnerable-secret",
+      "instruction_sha256": "d43c72e6c39cdeb1141a9c8eae8357df1b0901383ee2beedacf828bf017d7a2f",
+      "class": "C",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Binary forensics and recovered key"
+    },
+    {
+      "identity": "terminal-bench:winning-avg-corewars",
+      "source_task_path": "winning-avg-corewars",
+      "instruction_sha256": "f8198a1644547b116b4b67384f6bb6b3a78e85076f8cda20079a77f2f3499242",
+      "class": "A",
+      "confidence": "high",
+      "ambiguous": false,
+      "reason": "Implement Redcode warrior evaluated through program behavior"
+    },
+    {
+      "identity": "terminal-bench:write-compressor",
+      "source_task_path": "write-compressor",
+      "instruction_sha256": "c4fc3e73e44deeac95f1cd4a34a2d87e853b22ceec2b2824767f5f087b470bb2",
+      "class": "C",
+      "confidence": "medium",
+      "ambiguous": true,
+      "reason": "Only a compressed data artifact required; a compressor program is optional"
+    }
+  ]
+}

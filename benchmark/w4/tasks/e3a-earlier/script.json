@@ -1,0 +1,53 @@
+{
+ "branches": {
+  "1": {
+   "start": 1,
+   "steps": [
+    {
+     "arguments": {
+      "command": "ls -la /app"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "1\n",
+    "path": "/app/1.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "2\n",
+    "path": "/app/2.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "3\n",
+    "path": "/app/3.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "4\n",
+    "path": "/app/4.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

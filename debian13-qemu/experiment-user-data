@@ -1,0 +1,24 @@
+#cloud-config
+hostname: agentsfs-experiment
+manage_etc_hosts: true
+users:
+  - default
+  - name: debian
+    groups: sudo
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - __AGENTFS_SSH_PUBLIC_KEY__
+ssh_pwauth: false
+package_update: true
+packages:
+  - qemu-guest-agent
+  - cloud-guest-utils
+  - ca-certificates
+  - curl
+  - git
+  - initramfs-tools
+  - zstd
+runcmd:
+  - [ systemctl, enable, --now, qemu-guest-agent ]

@@ -1,0 +1,1 @@
+W4 E3A task `e3a-sidecar-reclaim`: a foreign build/x.o reaches a checkpoint, clang renames a new object onto it, then make deletes it after a failing recipe; restores to after and to before that dead route is reclaimed. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

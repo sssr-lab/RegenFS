@@ -1,0 +1,1 @@
+W4 W4B task `w4b-build`: traversal, git status, and the full build and tests of git, ripgrep, fmt, zstd and Poco, three times each in one tool call. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

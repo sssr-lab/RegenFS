@@ -1,0 +1,5503 @@
+{
+ "schema_version": 1,
+ "source": {
+  "artifact": {
+   "sha256": "b68ebdf649a0310c4556e59216419f5a137e27ec5c5a7d513bde525bd6ca9079"
+  },
+  "dataset_version": "repository",
+  "kind": "repository_task_tree"
+ },
+ "tasks": [
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "a8305b39a7c2dd728bea786a715f6ee7e85a37a4b16dac85b4dcc623912ab761",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-chain",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a8305b39a7c2dd728bea786a715f6ee7e85a37a4b16dac85b4dcc623912ab761",
+   "restores": [
+    [
+     2,
+     1
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   "source_task_path": "tasks/e3a-chain",
+   "suite": "w4",
+   "task_id": "e3a-chain",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "a1f61e9642dc5645023b5ed4c568d9bb55da6e7b8c8a9b5fe746c90908662d1c",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-chmod",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a1f61e9642dc5645023b5ed4c568d9bb55da6e7b8c8a9b5fe746c90908662d1c",
+   "restores": [
+    [
+     3,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/e3a-chmod",
+   "suite": "w4",
+   "task_id": "e3a-chmod",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "197c12b7cd4534483e811492d4b2943da258c70a5c195f04296e18ceac0b8b4a",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-create",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "197c12b7cd4534483e811492d4b2943da258c70a5c195f04296e18ceac0b8b4a",
+   "restores": [
+    [
+     2,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/e3a-create",
+   "suite": "w4",
+   "task_id": "e3a-create",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "77ffc06787a03fcd4e0ba4873c7deb2626b07f30019ad8c0166744e9893c7d47",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-delete",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "77ffc06787a03fcd4e0ba4873c7deb2626b07f30019ad8c0166744e9893c7d47",
+   "restores": [
+    [
+     3,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/e3a-delete",
+   "suite": "w4",
+   "task_id": "e3a-delete",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "b16a754020a11465edd930a0a79aa42b48d3984f0ad087efbcc2226f4d710eb8",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-earlier",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b16a754020a11465edd930a0a79aa42b48d3984f0ad087efbcc2226f4d710eb8",
+   "restores": [
+    [
+     4,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/e3a-earlier",
+   "suite": "w4",
+   "task_id": "e3a-earlier",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "5fec8ec09cb1287d35e8a042dc426fa61edf7c232c2296b5b45ba2493879794f",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-edit",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "5fec8ec09cb1287d35e8a042dc426fa61edf7c232c2296b5b45ba2493879794f",
+   "restores": [
+    [
+     2,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/e3a-edit",
+   "suite": "w4",
+   "task_id": "e3a-edit",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "6bfe3b28cdab7d5d1bb8452b2fceec47bfa100896c2bae29d0a9dc4c9ff992a2",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-hardlink",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "6bfe3b28cdab7d5d1bb8452b2fceec47bfa100896c2bae29d0a9dc4c9ff992a2",
+   "restores": [
+    [
+     3,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/e3a-hardlink",
+   "suite": "w4",
+   "task_id": "e3a-hardlink",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "6fb112f5a6beacebc317d94663f6d184dab38d942a613b262e5bf33ba3546dfa",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-overwrite",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "6fb112f5a6beacebc317d94663f6d184dab38d942a613b262e5bf33ba3546dfa",
+   "restores": [
+    [
+     2,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/e3a-overwrite",
+   "suite": "w4",
+   "task_id": "e3a-overwrite",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "7e58ca0fd7bf344c0633375fec3ce80185c185b6b46ba62da99df53d3adc7bd4",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-rename",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "7e58ca0fd7bf344c0633375fec3ce80185c185b6b46ba62da99df53d3adc7bd4",
+   "restores": [
+    [
+     2,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/e3a-rename",
+   "suite": "w4",
+   "task_id": "e3a-rename",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "fb93c4f2502d28bc1fab8fbcb702f0fb9c212c01c49b3c6f9d7d8991096fbf9a",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-sidecar-build",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "fb93c4f2502d28bc1fab8fbcb702f0fb9c212c01c49b3c6f9d7d8991096fbf9a",
+   "restores": [
+    [
+     9,
+     5
+    ]
+   ],
+   "source_task_path": "tasks/e3a-sidecar-build",
+   "suite": "w4",
+   "task_id": "e3a-sidecar-build",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "fb3d646d6f191255e28999ad94fd008e07d81f019ea8b0a19d75ec179d68fe87",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-sidecar-evict",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "fb3d646d6f191255e28999ad94fd008e07d81f019ea8b0a19d75ec179d68fe87",
+   "restores": [
+    [
+     8,
+     6
+    ],
+    [
+     10,
+     5
+    ]
+   ],
+   "source_task_path": "tasks/e3a-sidecar-evict",
+   "suite": "w4",
+   "task_id": "e3a-sidecar-evict",
+   "verifier_entry_sha256": "acb0ca932afc34701c5a32101106a78de7f82c8831a5dbb2d8cbb32c1de1e978",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "089ba6b18a3b30549f7d8fbd95b446eb8e559952ee34022884aaca0cd10c5cf2",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-sidecar-pin",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "089ba6b18a3b30549f7d8fbd95b446eb8e559952ee34022884aaca0cd10c5cf2",
+   "restores": [
+    [
+     7,
+     6
+    ]
+   ],
+   "source_task_path": "tasks/e3a-sidecar-pin",
+   "suite": "w4",
+   "task_id": "e3a-sidecar-pin",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "157cbafcae04462b63caad5451a1c7c88fb4a93bd23693e29ff13bac6efdb8e9",
+    "instruction.md": "313849ffc5d3357e5667445261266ac1e09453fb5a3c84cd873b57a6cb52f316",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-sidecar-reclaim",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "313849ffc5d3357e5667445261266ac1e09453fb5a3c84cd873b57a6cb52f316",
+   "restores": [
+    [
+     7,
+     6
+    ],
+    [
+     8,
+     5
+    ]
+   ],
+   "source_task_path": "tasks/e3a-sidecar-reclaim",
+   "suite": "w4",
+   "task_id": "e3a-sidecar-reclaim",
+   "verifier_entry_sha256": "f2f879a758656cc800491508c0400b8e574b7bd03714da13b5baf5c3c1932b9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "157cbafcae04462b63caad5451a1c7c88fb4a93bd23693e29ff13bac6efdb8e9",
+    "instruction.md": "cc417811fb461ed0524fcfa5e65cc39283b4e4c1d042ca4c7a7c5c737e162e88",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-sidecar-rename",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "cc417811fb461ed0524fcfa5e65cc39283b4e4c1d042ca4c7a7c5c737e162e88",
+   "restores": [
+    [
+     9,
+     5
+    ]
+   ],
+   "source_task_path": "tasks/e3a-sidecar-rename",
+   "suite": "w4",
+   "task_id": "e3a-sidecar-rename",
+   "verifier_entry_sha256": "11acff188e5d975c1d70607b2a96db8bdc0ac073c86020415b30498d03334452",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "8f58cc06d516cd0fcafa00d09dbf7a14fcd1b910f8124486afb0282d36b0f8a5",
+    "instruction.md": "5b10400df69ec4fe6a5abae377bd6be8650db93ad262c3f57cfc0cfbce47d3a5",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-sidecar-rust",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "5b10400df69ec4fe6a5abae377bd6be8650db93ad262c3f57cfc0cfbce47d3a5",
+   "restores": [
+    [
+     10,
+     8
+    ],
+    [
+     12,
+     6
+    ]
+   ],
+   "source_task_path": "tasks/e3a-sidecar-rust",
+   "suite": "w4",
+   "task_id": "e3a-sidecar-rust",
+   "verifier_entry_sha256": "c94881583835c18062adcabe6fd102d5eb47f8636a8f25a0f120d4a60b6b3722",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "dca992e6b18c2ceca0fb85efa493704b61325f0ac891b66111a15aaab4305ca5",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-symlink",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "dca992e6b18c2ceca0fb85efa493704b61325f0ac891b66111a15aaab4305ca5",
+   "restores": [
+    [
+     3,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/e3a-symlink",
+   "suite": "w4",
+   "task_id": "e3a-symlink",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "3a55f22a6bf98d14f3c257f51aee04a292054f291a465f49b4391dfd588b051b",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-tree",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3a55f22a6bf98d14f3c257f51aee04a292054f291a465f49b4391dfd588b051b",
+   "restores": [
+    [
+     2,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/e3a-tree",
+   "suite": "w4",
+   "task_id": "e3a-tree",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 1200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "162de2e50f8397f661fd651063771122632d8ad1dd1ec9188837baf7f39eaa0f",
+    "task.toml": "c193abf63130a9334431119c0171860344a81e16936740f18818dfc79cc8107b"
+   },
+   "execution_gates": [],
+   "family": "e3a",
+   "identity": "w4:e3a-truncate",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "162de2e50f8397f661fd651063771122632d8ad1dd1ec9188837baf7f39eaa0f",
+   "restores": [
+    [
+     2,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/e3a-truncate",
+   "suite": "w4",
+   "task_id": "e3a-truncate",
+   "verifier_entry_sha256": "33625e07b6d68673cd456ebce197bfa7a8d9778f37c19fde9e156f28f31cc319",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5295dcddcc586a710a16ba3abf082746997bc37522049ed6596fabb387baa981",
+    "instruction.md": "bc32e3ec8dcf60bf1bf68dbd2ef9ff07d85d24369a6903d60610cd2b603ceae0",
+    "task.toml": "6652c8eac3ebbf80a61afe9e5dd7fa59d0ca885e23ae245682b5bb8ba08c357b"
+   },
+   "execution_gates": [],
+   "family": "w4a",
+   "identity": "w4:w4a-fmt",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "bc32e3ec8dcf60bf1bf68dbd2ef9ff07d85d24369a6903d60610cd2b603ceae0",
+   "restores": [
+    [
+     41,
+     21
+    ]
+   ],
+   "source_task_path": "tasks/w4a-fmt",
+   "suite": "w4",
+   "task_id": "w4a-fmt",
+   "verifier_entry_sha256": "2f64c8c9badc2db8145e4135b374ae591f78f4968c06b01b9aa1fad019bdf3df",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "540e2130589afbf8a677cad6d3286650844c36302f0656918daf0bf317e8a2ef",
+    "instruction.md": "653af781fcacc3e95f784d24d481cd639db7fe49990028bcda73317ab277e1f6",
+    "task.toml": "6652c8eac3ebbf80a61afe9e5dd7fa59d0ca885e23ae245682b5bb8ba08c357b"
+   },
+   "execution_gates": [],
+   "family": "w4a",
+   "identity": "w4:w4a-git",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "653af781fcacc3e95f784d24d481cd639db7fe49990028bcda73317ab277e1f6",
+   "restores": [
+    [
+     122,
+     53
+    ]
+   ],
+   "source_task_path": "tasks/w4a-git",
+   "suite": "w4",
+   "task_id": "w4a-git",
+   "verifier_entry_sha256": "4fb8072b3e7665932e7238e2638958e2de777a4b99d10c20806ac025695574e3",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "635d845c4d8e8d900df8e79d42967c4c6dc2e32f1b199914b83c10c5ecfed5af",
+    "instruction.md": "04b310121f951e8b9625258d7059d9c46750616df1275d18199f65e4e7bf28bd",
+    "task.toml": "6652c8eac3ebbf80a61afe9e5dd7fa59d0ca885e23ae245682b5bb8ba08c357b"
+   },
+   "execution_gates": [],
+   "family": "w4a",
+   "identity": "w4:w4a-ripgrep",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "04b310121f951e8b9625258d7059d9c46750616df1275d18199f65e4e7bf28bd",
+   "restores": [
+    [
+     60,
+     23
+    ]
+   ],
+   "source_task_path": "tasks/w4a-ripgrep",
+   "suite": "w4",
+   "task_id": "w4a-ripgrep",
+   "verifier_entry_sha256": "76d557f48bc4a12e7b451a54237171eaa01dc795e8b20887fa627ad095a5033c",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "51e1f53df5084794febf1260e3123168ea309e28497a7da5866fa23ea689cc35",
+    "instruction.md": "3b65a0d67c8101ee9c889b90d57e3d2ed823a1245ccd91ec4702afbdd1eb5fab",
+    "task.toml": "6652c8eac3ebbf80a61afe9e5dd7fa59d0ca885e23ae245682b5bb8ba08c357b"
+   },
+   "execution_gates": [],
+   "family": "w4a",
+   "identity": "w4:w4a-zstd",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3b65a0d67c8101ee9c889b90d57e3d2ed823a1245ccd91ec4702afbdd1eb5fab",
+   "restores": [
+    [
+     98,
+     41
+    ]
+   ],
+   "source_task_path": "tasks/w4a-zstd",
+   "suite": "w4",
+   "task_id": "w4a-zstd",
+   "verifier_entry_sha256": "ae4efef0c581b0ced418ed77355a90d30166ac8e3546ddc2bde217d7b7f7c1cc",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 43200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "a3af0191f8d7aa6a842485e169d3d6a95257281030eb770d01ef68265834d9f2",
+    "instruction.md": "981b1f863ced6d47f16f53a82aeba199bdeba4fbcf5bb51776bbd381358ce660",
+    "task.toml": "32a821f043d7f56e14210b104fe87dd99eab7ef0414f3c0bf0c08a8dcd5a2464"
+   },
+   "execution_gates": [],
+   "family": "w4b",
+   "identity": "w4:w4b-build",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "981b1f863ced6d47f16f53a82aeba199bdeba4fbcf5bb51776bbd381358ce660",
+   "restores": [],
+   "source_task_path": "tasks/w4b-build",
+   "suite": "w4",
+   "task_id": "w4b-build",
+   "verifier_entry_sha256": "2c4ef0d465f2e5e2d851348e4ea796524011f4e977bfd2e7c6af8fd0941a98da",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "8c0ac36562a1a3903820ade8d21da6caee88b0256051890a02df5bc0e70a5d0c",
+    "instruction.md": "939d400ae7fceec0eaaaf418236655bfcd6e5bca7621604143ebe5695eb8b571",
+    "task.toml": "4eac083a366098fdd7dab8fca796a85f3a4558702d202d307b8a2fb12ff947e0"
+   },
+   "execution_gates": [],
+   "family": "w4b",
+   "identity": "w4:w4b-fio",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "939d400ae7fceec0eaaaf418236655bfcd6e5bca7621604143ebe5695eb8b571",
+   "restores": [],
+   "source_task_path": "tasks/w4b-fio",
+   "suite": "w4",
+   "task_id": "w4b-fio",
+   "verifier_entry_sha256": "2c4ef0d465f2e5e2d851348e4ea796524011f4e977bfd2e7c6af8fd0941a98da",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "41733c3b267dd7640a4d88aca76d6cad5a235da1b646edda7143b5dd38626a7d",
+    "instruction.md": "61c14bc0d59ea50748bb823dd25f9f9357eabb268dbad82bb8c5b67da07573cf",
+    "task.toml": "4eac083a366098fdd7dab8fca796a85f3a4558702d202d307b8a2fb12ff947e0"
+   },
+   "execution_gates": [],
+   "family": "w4b",
+   "identity": "w4:w4b-paths",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "61c14bc0d59ea50748bb823dd25f9f9357eabb268dbad82bb8c5b67da07573cf",
+   "restores": [],
+   "source_task_path": "tasks/w4b-paths",
+   "suite": "w4",
+   "task_id": "w4b-paths",
+   "verifier_entry_sha256": "ece3c9af5e6a95fbebc3e3d9599c42e38efae8a9dfab67973fca71545a2bdbef",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "8c0ac36562a1a3903820ade8d21da6caee88b0256051890a02df5bc0e70a5d0c",
+    "instruction.md": "5b4ccdec2c761d75b77f2908f657a4497dbeaa8f3149dbcee41672fbf6a9dfb4",
+    "task.toml": "4eac083a366098fdd7dab8fca796a85f3a4558702d202d307b8a2fb12ff947e0"
+   },
+   "execution_gates": [],
+   "family": "w4b",
+   "identity": "w4:w4b-small",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "5b4ccdec2c761d75b77f2908f657a4497dbeaa8f3149dbcee41672fbf6a9dfb4",
+   "restores": [],
+   "source_task_path": "tasks/w4b-small",
+   "suite": "w4",
+   "task_id": "w4b-small",
+   "verifier_entry_sha256": "2c4ef0d465f2e5e2d851348e4ea796524011f4e977bfd2e7c6af8fd0941a98da",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "3076af9649937a240875723704113ddfadf36e293ecf33a354ac3b3fb809340e",
+    "instruction.md": "cc5418bd7e73b785a94cd91a25cbb8c9cc852ecf65d3a7f9c71db5228016300f",
+    "task.toml": "af4c7df64939c1370ded00f699f3c4a5ca2ad2da4101ffd296cb09492acf30f2"
+   },
+   "execution_gates": [],
+   "family": "w4c",
+   "identity": "w4:w4c-depth",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "cc5418bd7e73b785a94cd91a25cbb8c9cc852ecf65d3a7f9c71db5228016300f",
+   "restores": [
+    [
+     200,
+     1
+    ]
+   ],
+   "source_task_path": "tasks/w4c-depth",
+   "suite": "w4",
+   "task_id": "w4c-depth",
+   "verifier_entry_sha256": "68e291d65e80ccc47267f35440998585e36cf6ad22dd513da3aa61a5b471afcd",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 21600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "c8aa75a1f3473c81ed73a2664945d7ec1b9c57c9e5f3bb2d1ee31387b2d699c6",
+    "instruction.md": "eddb5f5f49884edc38ca864842004a999974fb6669aa2c3d4846afa5c08480d2",
+    "task.toml": "88d88ca1bba451e0c6fc319b2c14a225697acf8f7bc91fb1119898c38e609032"
+   },
+   "execution_gates": [],
+   "family": "w4d",
+   "identity": "w4:w4d-poco-w1",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "eddb5f5f49884edc38ca864842004a999974fb6669aa2c3d4846afa5c08480d2",
+   "restores": [],
+   "source_task_path": "tasks/w4d-poco-w1",
+   "suite": "w4",
+   "task_id": "w4d-poco-w1",
+   "verifier_entry_sha256": "48c198cbbf8e53978982e9a4c13febcb8fb0ee78f87772e721043212f9baf49a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 21600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "c8aa75a1f3473c81ed73a2664945d7ec1b9c57c9e5f3bb2d1ee31387b2d699c6",
+    "instruction.md": "426de8e113ff67c2c11123a0956bd1da5f3ee19ed4b1ddfa3180cc98133deed2",
+    "task.toml": "88d88ca1bba451e0c6fc319b2c14a225697acf8f7bc91fb1119898c38e609032"
+   },
+   "execution_gates": [],
+   "family": "w4d",
+   "identity": "w4:w4d-poco-w1-rollback",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "426de8e113ff67c2c11123a0956bd1da5f3ee19ed4b1ddfa3180cc98133deed2",
+   "restores": [
+    [
+     30,
+     15
+    ]
+   ],
+   "source_task_path": "tasks/w4d-poco-w1-rollback",
+   "suite": "w4",
+   "task_id": "w4d-poco-w1-rollback",
+   "verifier_entry_sha256": "1623fa16d37d3ebbc7f6c60b3bcc0f4f78b9d55b81e91654ab6ea520d8c48af4",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "6da59af561e1e5259440127ccf53f833fefeecb4d5f885d175d5b2a4aa97c7d3",
+    "instruction.md": "78ec08815792605e521edb6c51c9539ba147b5f9f5acb7c7a36e963a4c272f14",
+    "task.toml": "eb27d6d27d89c7ff635f346bcaa31d8e17398378b1d704d8362a4ee44a834bb1"
+   },
+   "execution_gates": [],
+   "family": "w4m",
+   "identity": "w4:w4m-paths",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "78ec08815792605e521edb6c51c9539ba147b5f9f5acb7c7a36e963a4c272f14",
+   "restores": [],
+   "source_task_path": "tasks/w4m-paths",
+   "suite": "w4",
+   "task_id": "w4m-paths",
+   "verifier_entry_sha256": "9aef7d3f0792a743c0c2f2679d319e02d76f0be5ee0e6e99cbfc5abb95808535",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 7200.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 8,
+    "gpus": 0,
+    "memory_mb": 16384,
+    "storage_mb": 40960
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "6da59af561e1e5259440127ccf53f833fefeecb4d5f885d175d5b2a4aa97c7d3",
+    "instruction.md": "5132cfd18dbee393eaaec8a24ba347cbc66083085948cba66831d8c82e748eb8",
+    "task.toml": "eb27d6d27d89c7ff635f346bcaa31d8e17398378b1d704d8362a4ee44a834bb1"
+   },
+   "execution_gates": [],
+   "family": "w4m",
+   "identity": "w4:w4m-update",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "5132cfd18dbee393eaaec8a24ba347cbc66083085948cba66831d8c82e748eb8",
+   "restores": [],
+   "source_task_path": "tasks/w4m-update",
+   "suite": "w4",
+   "task_id": "w4m-update",
+   "verifier_entry_sha256": "9e4f6e02b98c9367b991d08d5f5f8f9357ae7ee519b84a64ce3d51b75af3ea05",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4034e4c13b5baecb5ece3bc8e4eb149ea54fd762ce86bd2dbd325251ae3f7b1d",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-depth-growth",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4034e4c13b5baecb5ece3bc8e4eb149ea54fd762ce86bd2dbd325251ae3f7b1d",
+   "restores": [],
+   "source_task_path": "tasks/w4s-depth-growth",
+   "suite": "w4",
+   "task_id": "w4s-depth-growth",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "dded6b9b3ec61fae5cf975f9f552052a60c762cf9cd48edfe08ffef242d1a6fb",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-00",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "dded6b9b3ec61fae5cf975f9f552052a60c762cf9cd48edfe08ffef242d1a6fb",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-00",
+   "suite": "w4",
+   "task_id": "w4s-files-00",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "2526920702ef597c4b5dfc96d3efa4e82b8dd10452a5bcf37c14da03a5121fa0",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-01",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "2526920702ef597c4b5dfc96d3efa4e82b8dd10452a5bcf37c14da03a5121fa0",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-01",
+   "suite": "w4",
+   "task_id": "w4s-files-01",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4d654aea09ddd6e1f6936df47f37624e7bc370a18c8f166639b31fc1ddcfb538",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-02",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4d654aea09ddd6e1f6936df47f37624e7bc370a18c8f166639b31fc1ddcfb538",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-02",
+   "suite": "w4",
+   "task_id": "w4s-files-02",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "9b584150fb7e83849ca1f4bb09bad0490714360231d17e07c29940dbb7ecfb22",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-03",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "9b584150fb7e83849ca1f4bb09bad0490714360231d17e07c29940dbb7ecfb22",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-03",
+   "suite": "w4",
+   "task_id": "w4s-files-03",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "2344bbca9a77347bba1efda12bb07ca85de00317a53250d86a14c7a418d81156",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-04",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "2344bbca9a77347bba1efda12bb07ca85de00317a53250d86a14c7a418d81156",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-04",
+   "suite": "w4",
+   "task_id": "w4s-files-04",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "86c7fc661992108a4193e990bce6008f78af8946df356bd418e9faaa7cbdbc47",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-05",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "86c7fc661992108a4193e990bce6008f78af8946df356bd418e9faaa7cbdbc47",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-05",
+   "suite": "w4",
+   "task_id": "w4s-files-05",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "8a916c987fc7d46affa9ecd7ae17a1ee6a8875dc97164ce5114f7af8e6ad3ef3",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-06",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "8a916c987fc7d46affa9ecd7ae17a1ee6a8875dc97164ce5114f7af8e6ad3ef3",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-06",
+   "suite": "w4",
+   "task_id": "w4s-files-06",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "1bd79296d6f181239f8e909e2eaf6a5c23f1b185dd23a30c58533abc3e6c2c41",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-07",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "1bd79296d6f181239f8e909e2eaf6a5c23f1b185dd23a30c58533abc3e6c2c41",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-07",
+   "suite": "w4",
+   "task_id": "w4s-files-07",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "dc217be8bc8737c909e15764fd3209a706bfb56aa273349ca11bc09795d1b2ff",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-08",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "dc217be8bc8737c909e15764fd3209a706bfb56aa273349ca11bc09795d1b2ff",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-08",
+   "suite": "w4",
+   "task_id": "w4s-files-08",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a290f48341bfa914fbf44ed7ba33a19d3880e60a672979d82b05d40771ffecd3",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-09",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a290f48341bfa914fbf44ed7ba33a19d3880e60a672979d82b05d40771ffecd3",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-09",
+   "suite": "w4",
+   "task_id": "w4s-files-09",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "928529e75b01b61ef37c1979067af44fb712feb3020ad91867d5f96e827c0050",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-10",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "928529e75b01b61ef37c1979067af44fb712feb3020ad91867d5f96e827c0050",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-10",
+   "suite": "w4",
+   "task_id": "w4s-files-10",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "b100ac974dc3b761722cec8b974be3525144fdd4c317dda29d82dae6a41d8c1d",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-11",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b100ac974dc3b761722cec8b974be3525144fdd4c317dda29d82dae6a41d8c1d",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-11",
+   "suite": "w4",
+   "task_id": "w4s-files-11",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "2ae42aabac5789933dde60d3f19d8ddc38cad672e77bd5bbac7b9bfb13e4ab76",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-12",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "2ae42aabac5789933dde60d3f19d8ddc38cad672e77bd5bbac7b9bfb13e4ab76",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-12",
+   "suite": "w4",
+   "task_id": "w4s-files-12",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "28938df6e32bddd7c236aa1542da7070c6e9885a8091da2718083a742d33e7d3",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-13",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "28938df6e32bddd7c236aa1542da7070c6e9885a8091da2718083a742d33e7d3",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-13",
+   "suite": "w4",
+   "task_id": "w4s-files-13",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "350352cd4a24b51ee1546ac4ee0521a3181b0166528d61cb8903e71a13f8d5e9",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-14",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "350352cd4a24b51ee1546ac4ee0521a3181b0166528d61cb8903e71a13f8d5e9",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-14",
+   "suite": "w4",
+   "task_id": "w4s-files-14",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3e757c663cd64f8b4fc86f94b481a970dc6402b687a0fbc31721a4b513e9e702",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-15",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3e757c663cd64f8b4fc86f94b481a970dc6402b687a0fbc31721a4b513e9e702",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-15",
+   "suite": "w4",
+   "task_id": "w4s-files-15",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "185b3d7c10afba632e72578f6277963d09ee8f1fe400ce21550311dcf37a5aa6",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-16",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "185b3d7c10afba632e72578f6277963d09ee8f1fe400ce21550311dcf37a5aa6",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-16",
+   "suite": "w4",
+   "task_id": "w4s-files-16",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "14fbea84585e8463f0f343bfb4b983ab4dd867b211be2c8a7fb9ed60c3c8c650",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-17",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "14fbea84585e8463f0f343bfb4b983ab4dd867b211be2c8a7fb9ed60c3c8c650",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-17",
+   "suite": "w4",
+   "task_id": "w4s-files-17",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "7160e30b4409a19b6b70c687b54753f35ba13fd63e5e91effe1ab0976e26acec",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-18",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "7160e30b4409a19b6b70c687b54753f35ba13fd63e5e91effe1ab0976e26acec",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-18",
+   "suite": "w4",
+   "task_id": "w4s-files-18",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "2a37d73f204028958aa856fde1d9e71315236913054307f88f7292c0f8cc0aa8",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-19",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "2a37d73f204028958aa856fde1d9e71315236913054307f88f7292c0f8cc0aa8",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-19",
+   "suite": "w4",
+   "task_id": "w4s-files-19",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "df484376b9742b6024d7c824f8dc1ee457f052ccc37ccad7cffdca955282bbc7",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-20",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "df484376b9742b6024d7c824f8dc1ee457f052ccc37ccad7cffdca955282bbc7",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-20",
+   "suite": "w4",
+   "task_id": "w4s-files-20",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "819b7aa0f670cb8b571e5ee64dff80a6826825c67c41a3f461b6e9e76aac35c0",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-21",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "819b7aa0f670cb8b571e5ee64dff80a6826825c67c41a3f461b6e9e76aac35c0",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-21",
+   "suite": "w4",
+   "task_id": "w4s-files-21",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "9b75b7fe25cf9b2582bf31cc893ed3d0953d907dbeec4e2c82e2668d182fc909",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-22",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "9b75b7fe25cf9b2582bf31cc893ed3d0953d907dbeec4e2c82e2668d182fc909",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-22",
+   "suite": "w4",
+   "task_id": "w4s-files-22",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "5a74bb29b30e6f7e8895f448d0c657d5aef3fd97f2564cbf01e0abeccea68bbc",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-23",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "5a74bb29b30e6f7e8895f448d0c657d5aef3fd97f2564cbf01e0abeccea68bbc",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-23",
+   "suite": "w4",
+   "task_id": "w4s-files-23",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "ee84577c0b821e48ed8c2316a48d0539ba3fb0d7c3aea701f85cf91236a50a4c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-24",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "ee84577c0b821e48ed8c2316a48d0539ba3fb0d7c3aea701f85cf91236a50a4c",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-24",
+   "suite": "w4",
+   "task_id": "w4s-files-24",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "b5f9af22b18690629e1ad01e7d5b4b15db2a61fbe9f1d63b60fc2257c5fc13e8",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-25",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b5f9af22b18690629e1ad01e7d5b4b15db2a61fbe9f1d63b60fc2257c5fc13e8",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-25",
+   "suite": "w4",
+   "task_id": "w4s-files-25",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "86a129a47fe8475a15bb257f152814d7c4a7cb1e311d59b7e47cf00d24fb3bcd",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-26",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "86a129a47fe8475a15bb257f152814d7c4a7cb1e311d59b7e47cf00d24fb3bcd",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-26",
+   "suite": "w4",
+   "task_id": "w4s-files-26",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4fcdaf1dca29251a362657ccbe0ffc453125eefedf37e9d3572d335cf6adbfda",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-27",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4fcdaf1dca29251a362657ccbe0ffc453125eefedf37e9d3572d335cf6adbfda",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-27",
+   "suite": "w4",
+   "task_id": "w4s-files-27",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "95201c702ae355281186600c623b1bb453c390bb4239c1d967441196b4b53671",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-28",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "95201c702ae355281186600c623b1bb453c390bb4239c1d967441196b4b53671",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-28",
+   "suite": "w4",
+   "task_id": "w4s-files-28",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "b4c6466791845ec8a04826e6d134dfa85ec2434b55b6adc54277e6c0baec4751",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-29",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b4c6466791845ec8a04826e6d134dfa85ec2434b55b6adc54277e6c0baec4751",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-29",
+   "suite": "w4",
+   "task_id": "w4s-files-29",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "220307251c0bfaa3a62afcd4a8b2ef093c1f07a0cef9f976e11bd86f0b803973",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-30",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "220307251c0bfaa3a62afcd4a8b2ef093c1f07a0cef9f976e11bd86f0b803973",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-30",
+   "suite": "w4",
+   "task_id": "w4s-files-30",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "2ce301e1f604ef9b1d7efcdfb2eb4af1e1c158f3b6476704b3aad280bc9512d9",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-31",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "2ce301e1f604ef9b1d7efcdfb2eb4af1e1c158f3b6476704b3aad280bc9512d9",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-31",
+   "suite": "w4",
+   "task_id": "w4s-files-31",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a32c6c80c6b5d7446ff606f05ca67fd15fe4e53c7da5c9299f47addf5f2b03a9",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-32",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a32c6c80c6b5d7446ff606f05ca67fd15fe4e53c7da5c9299f47addf5f2b03a9",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-32",
+   "suite": "w4",
+   "task_id": "w4s-files-32",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "df16bd11523c3ee0a3a61735bf2aadf5cf85ffbad2e21512e0ae2a8cfb533496",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-33",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "df16bd11523c3ee0a3a61735bf2aadf5cf85ffbad2e21512e0ae2a8cfb533496",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-33",
+   "suite": "w4",
+   "task_id": "w4s-files-33",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "cc52808404b9db2847aa333e1f1ba7be0ed29d9d4e67ba1663279eb0c1f0eb8c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-34",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "cc52808404b9db2847aa333e1f1ba7be0ed29d9d4e67ba1663279eb0c1f0eb8c",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-34",
+   "suite": "w4",
+   "task_id": "w4s-files-34",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3b83355a5abd2fa69fff2d73f09ac3c61e6e7dbabf28bd163d2384d44d866f69",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-35",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3b83355a5abd2fa69fff2d73f09ac3c61e6e7dbabf28bd163d2384d44d866f69",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-35",
+   "suite": "w4",
+   "task_id": "w4s-files-35",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "fb8bbfb36b83720aba5cb9c0f5b3160518f452eb029f38412f1402af89bbf250",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-36",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "fb8bbfb36b83720aba5cb9c0f5b3160518f452eb029f38412f1402af89bbf250",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-36",
+   "suite": "w4",
+   "task_id": "w4s-files-36",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "bbe47feb83974fb12d52968f893d3b7b271fb8892cc11675629913b4a3353821",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-37",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "bbe47feb83974fb12d52968f893d3b7b271fb8892cc11675629913b4a3353821",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-37",
+   "suite": "w4",
+   "task_id": "w4s-files-37",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "0c1f7080428340e1da0d858dcfdceedc6edc82dbb0b408af5c02de29ca0096c5",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-38",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "0c1f7080428340e1da0d858dcfdceedc6edc82dbb0b408af5c02de29ca0096c5",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-38",
+   "suite": "w4",
+   "task_id": "w4s-files-38",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a179506bd7267c8e2c8424c988ce374a8905a3ad085599f8c7ac86ac4c97f93f",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-39",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a179506bd7267c8e2c8424c988ce374a8905a3ad085599f8c7ac86ac4c97f93f",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-39",
+   "suite": "w4",
+   "task_id": "w4s-files-39",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "6d58f30ebb304b0c6ffd4d4a3338d841c5b2b034595543ded0678fabcd923cc2",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-40",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "6d58f30ebb304b0c6ffd4d4a3338d841c5b2b034595543ded0678fabcd923cc2",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-40",
+   "suite": "w4",
+   "task_id": "w4s-files-40",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "8aba47389a82054c5fba83ab9c3b42de0c24c84a21d4aaf914b07cab873ec06d",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-41",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "8aba47389a82054c5fba83ab9c3b42de0c24c84a21d4aaf914b07cab873ec06d",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-41",
+   "suite": "w4",
+   "task_id": "w4s-files-41",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3724e691d832dff61d4252944e2f1c18d26980c2ea712e00470688d2b39d1ff8",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-42",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3724e691d832dff61d4252944e2f1c18d26980c2ea712e00470688d2b39d1ff8",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-42",
+   "suite": "w4",
+   "task_id": "w4s-files-42",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "e2cb09ce273efbc7b700101ffdb6d6aee5c470e59646119b13ca2678c5b5735e",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-43",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "e2cb09ce273efbc7b700101ffdb6d6aee5c470e59646119b13ca2678c5b5735e",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-43",
+   "suite": "w4",
+   "task_id": "w4s-files-43",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a58d8c7a0387075e3faadcfe0a4fed138d91f7208c10192560ac2c60b4f5d276",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-44",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a58d8c7a0387075e3faadcfe0a4fed138d91f7208c10192560ac2c60b4f5d276",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-44",
+   "suite": "w4",
+   "task_id": "w4s-files-44",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "2cad09c5646b47b1eebccf29f92f66295e3cf37081f7c1a8794fd83e09f8d9e8",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-45",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "2cad09c5646b47b1eebccf29f92f66295e3cf37081f7c1a8794fd83e09f8d9e8",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-45",
+   "suite": "w4",
+   "task_id": "w4s-files-45",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "9632ad842ee1dc8bd09179c935622827060113b6f9ee27161b3289c7ff7b155f",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-46",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "9632ad842ee1dc8bd09179c935622827060113b6f9ee27161b3289c7ff7b155f",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-46",
+   "suite": "w4",
+   "task_id": "w4s-files-46",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "eafa99d7e6233328588f4139e4c62ae4f2bd697eec2e6b2e4497e4e8c5463002",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-47",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "eafa99d7e6233328588f4139e4c62ae4f2bd697eec2e6b2e4497e4e8c5463002",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-47",
+   "suite": "w4",
+   "task_id": "w4s-files-47",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a4b3f13c1c066d5c7707beccdff5ccd9c857bedd6fc97e55852817f11b11fa95",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-48",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a4b3f13c1c066d5c7707beccdff5ccd9c857bedd6fc97e55852817f11b11fa95",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-48",
+   "suite": "w4",
+   "task_id": "w4s-files-48",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "bf623b9bb8a8cda049ff5f2d9b2926eaa5cb41f2805b903d35aa7373db8c2b50",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-files-49",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "bf623b9bb8a8cda049ff5f2d9b2926eaa5cb41f2805b903d35aa7373db8c2b50",
+   "restores": [],
+   "source_task_path": "tasks/w4s-files-49",
+   "suite": "w4",
+   "task_id": "w4s-files-49",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "b3180a034d4a13093cb1e197f6dcdace2a76ea0dbd2012f6c69a0715b51e94f9",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-00",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b3180a034d4a13093cb1e197f6dcdace2a76ea0dbd2012f6c69a0715b51e94f9",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-00",
+   "suite": "w4",
+   "task_id": "w4s-ft-00",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "1aec721589058f01962a98d2581438fa6713d58fef8af65fc2fcabe5fad39700",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-01",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "1aec721589058f01962a98d2581438fa6713d58fef8af65fc2fcabe5fad39700",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-01",
+   "suite": "w4",
+   "task_id": "w4s-ft-01",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3f3b7e9114fbad481e31b26ac803233d2d59b4766de7936c543f85acb3707b82",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-02",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3f3b7e9114fbad481e31b26ac803233d2d59b4766de7936c543f85acb3707b82",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-02",
+   "suite": "w4",
+   "task_id": "w4s-ft-02",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "76a50107819db199ec50e00bdf4e09c95499f1e08166b996ba253eb7a92c78ac",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-03",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "76a50107819db199ec50e00bdf4e09c95499f1e08166b996ba253eb7a92c78ac",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-03",
+   "suite": "w4",
+   "task_id": "w4s-ft-03",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "16734dcd540c40d035a5b940a24ec85400dd213544f6cb77fcda09ecc994f44b",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-04",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "16734dcd540c40d035a5b940a24ec85400dd213544f6cb77fcda09ecc994f44b",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-04",
+   "suite": "w4",
+   "task_id": "w4s-ft-04",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3e2578a20ffd930565c8b649d90dd40f7495380f4e65c61e54a3a7fa686fe767",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-05",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3e2578a20ffd930565c8b649d90dd40f7495380f4e65c61e54a3a7fa686fe767",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-05",
+   "suite": "w4",
+   "task_id": "w4s-ft-05",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4947fa08d10e4fd6ab2d8a002daf174822a63a0e5f7649430ed993f9ab776e1c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-06",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4947fa08d10e4fd6ab2d8a002daf174822a63a0e5f7649430ed993f9ab776e1c",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-06",
+   "suite": "w4",
+   "task_id": "w4s-ft-06",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4d442d1caa423ba40b59e18679c856137f20f3e0b9d71e5b5c345f726fa14abf",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ft-07",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4d442d1caa423ba40b59e18679c856137f20f3e0b9d71e5b5c345f726fa14abf",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ft-07",
+   "suite": "w4",
+   "task_id": "w4s-ft-07",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "1194a9c468e326a0ff68b0873abf85d38440144a0f35701e79d61cb3baea0936",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-00",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "1194a9c468e326a0ff68b0873abf85d38440144a0f35701e79d61cb3baea0936",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-00",
+   "suite": "w4",
+   "task_id": "w4s-ip-00",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "88bab5d305266e9ca3125d4ef049b4ac5bc12059413f1481d70b9fae1c64d428",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-01",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "88bab5d305266e9ca3125d4ef049b4ac5bc12059413f1481d70b9fae1c64d428",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-01",
+   "suite": "w4",
+   "task_id": "w4s-ip-01",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "7c65a7f0b96e20e3b0948d6e48fd925368d03e3a6202dca29fc8e6ede7949a16",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-02",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "7c65a7f0b96e20e3b0948d6e48fd925368d03e3a6202dca29fc8e6ede7949a16",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-02",
+   "suite": "w4",
+   "task_id": "w4s-ip-02",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "dab6802fe47e66d546a1a18efffad6241a44e7d005ffa141c983a4dc1679117a",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-03",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "dab6802fe47e66d546a1a18efffad6241a44e7d005ffa141c983a4dc1679117a",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-03",
+   "suite": "w4",
+   "task_id": "w4s-ip-03",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "582e2bc292f356a6a8c15ba79f55e208fe8764e1a682b82d473bd643367e0241",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-04",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "582e2bc292f356a6a8c15ba79f55e208fe8764e1a682b82d473bd643367e0241",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-04",
+   "suite": "w4",
+   "task_id": "w4s-ip-04",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "e1d2e0a9cbf50977b8eb16542ee8238e67ddbda3848dae27734c5e33f9754917",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-05",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "e1d2e0a9cbf50977b8eb16542ee8238e67ddbda3848dae27734c5e33f9754917",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-05",
+   "suite": "w4",
+   "task_id": "w4s-ip-05",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3f74c3cf33d672de76231900d101a2ba3c2ef4926213695a0a46aa2a6f3d436a",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-06",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3f74c3cf33d672de76231900d101a2ba3c2ef4926213695a0a46aa2a6f3d436a",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-06",
+   "suite": "w4",
+   "task_id": "w4s-ip-06",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "2bdc68f020a6377f7333a1fa3c58896e131d2968a287e617a858ba5cf6315b02",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-07",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "2bdc68f020a6377f7333a1fa3c58896e131d2968a287e617a858ba5cf6315b02",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-07",
+   "suite": "w4",
+   "task_id": "w4s-ip-07",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a203785b865cfc5e8160c7b2bd1864321d5118662f397019a0df118bccb18730",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-08",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a203785b865cfc5e8160c7b2bd1864321d5118662f397019a0df118bccb18730",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-08",
+   "suite": "w4",
+   "task_id": "w4s-ip-08",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "ba360661aebd21ee4ba780559312a2bd0f13c91469d0dc0adfaa74669034a471",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-ip-09",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "ba360661aebd21ee4ba780559312a2bd0f13c91469d0dc0adfaa74669034a471",
+   "restores": [],
+   "source_task_path": "tasks/w4s-ip-09",
+   "suite": "w4",
+   "task_id": "w4s-ip-09",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "1c9e63e496ba5fc9080db9ddd12a9c2e2308a3aa1e279387beb8612af924a7a3",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d001",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "1c9e63e496ba5fc9080db9ddd12a9c2e2308a3aa1e279387beb8612af924a7a3",
+   "restores": [
+    [
+     202,
+     201
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d001",
+   "suite": "w4",
+   "task_id": "w4s-rb-d001",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "0b279c5f1db5adde6a6cf9ea9aff0d8acdf96896c4c0954bcfd263cb31edb0c9",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d002",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "0b279c5f1db5adde6a6cf9ea9aff0d8acdf96896c4c0954bcfd263cb31edb0c9",
+   "restores": [
+    [
+     202,
+     200
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d002",
+   "suite": "w4",
+   "task_id": "w4s-rb-d002",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "5f91da4fad7443b9e582e36e059973136107c34eb5762f93f5a9fc8dfae3a9bb",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d003",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "5f91da4fad7443b9e582e36e059973136107c34eb5762f93f5a9fc8dfae3a9bb",
+   "restores": [
+    [
+     202,
+     199
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d003",
+   "suite": "w4",
+   "task_id": "w4s-rb-d003",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "8a7e5d0b0a0c42b4dbcb4c1481b18f3cf05f00bd525f5d2ad0837e5e949cb986",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d004",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "8a7e5d0b0a0c42b4dbcb4c1481b18f3cf05f00bd525f5d2ad0837e5e949cb986",
+   "restores": [
+    [
+     202,
+     198
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d004",
+   "suite": "w4",
+   "task_id": "w4s-rb-d004",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "18969f800856204e0c267823e69fc4a6e9860c9420b7b0b553f60e4292b681a3",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d006",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "18969f800856204e0c267823e69fc4a6e9860c9420b7b0b553f60e4292b681a3",
+   "restores": [
+    [
+     202,
+     196
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d006",
+   "suite": "w4",
+   "task_id": "w4s-rb-d006",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "1f3e0322c02452b19cd8440621c12dbfff1277b716b31f2108ac752f46588f16",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d008",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "1f3e0322c02452b19cd8440621c12dbfff1277b716b31f2108ac752f46588f16",
+   "restores": [
+    [
+     202,
+     194
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d008",
+   "suite": "w4",
+   "task_id": "w4s-rb-d008",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "1f3a01bbdeb3d2802f900a892bc3bf2ba8422d16746b4d49df19e9fe1efad47c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d012",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "1f3a01bbdeb3d2802f900a892bc3bf2ba8422d16746b4d49df19e9fe1efad47c",
+   "restores": [
+    [
+     202,
+     190
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d012",
+   "suite": "w4",
+   "task_id": "w4s-rb-d012",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "f2a356defd10a9efc9a2db73979f8b4ad48c64429d540b6692dfaa217109e6fd",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d016",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "f2a356defd10a9efc9a2db73979f8b4ad48c64429d540b6692dfaa217109e6fd",
+   "restores": [
+    [
+     202,
+     186
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d016",
+   "suite": "w4",
+   "task_id": "w4s-rb-d016",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "b381421f1544bf2296e13ad94ff5d3b3b8752b2574b0034b335d8cf248a8c031",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d024",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b381421f1544bf2296e13ad94ff5d3b3b8752b2574b0034b335d8cf248a8c031",
+   "restores": [
+    [
+     202,
+     178
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d024",
+   "suite": "w4",
+   "task_id": "w4s-rb-d024",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "9b34b18d8389405001ce13a6a711717254453433f2ed54873f5801797f7f3e84",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d032",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "9b34b18d8389405001ce13a6a711717254453433f2ed54873f5801797f7f3e84",
+   "restores": [
+    [
+     202,
+     170
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d032",
+   "suite": "w4",
+   "task_id": "w4s-rb-d032",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "6175392a7d65f565b93e7bd24a9f3f7a2101b87ab7d6558b995c6e6c08aeaf1c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d048",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "6175392a7d65f565b93e7bd24a9f3f7a2101b87ab7d6558b995c6e6c08aeaf1c",
+   "restores": [
+    [
+     202,
+     154
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d048",
+   "suite": "w4",
+   "task_id": "w4s-rb-d048",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "db64b7b87258f4b6977fe8ab584b5bc2ebb9b19a5bd60abd14878e9286ff9cce",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d064",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "db64b7b87258f4b6977fe8ab584b5bc2ebb9b19a5bd60abd14878e9286ff9cce",
+   "restores": [
+    [
+     202,
+     138
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d064",
+   "suite": "w4",
+   "task_id": "w4s-rb-d064",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "99d3ba72acf4504e55540ab62429b17abecc7025b7b531bd7365df8e9c1fbd06",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d096",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "99d3ba72acf4504e55540ab62429b17abecc7025b7b531bd7365df8e9c1fbd06",
+   "restores": [
+    [
+     202,
+     106
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d096",
+   "suite": "w4",
+   "task_id": "w4s-rb-d096",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "16037822099458b6b412954c77e53b4f369302a2f08dd99f2914ab35821d1f69",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d128",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "16037822099458b6b412954c77e53b4f369302a2f08dd99f2914ab35821d1f69",
+   "restores": [
+    [
+     202,
+     74
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d128",
+   "suite": "w4",
+   "task_id": "w4s-rb-d128",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "aedca3754eb27a4a25360acddea9099baad0848632b7c75bb26b54bfb72a397b",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d160",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "aedca3754eb27a4a25360acddea9099baad0848632b7c75bb26b54bfb72a397b",
+   "restores": [
+    [
+     202,
+     42
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d160",
+   "suite": "w4",
+   "task_id": "w4s-rb-d160",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "35cc138e093835a800e3beb19ecbfaaa5a452c7aaa396ef5cd103a8cecf77a93",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rb-d199",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "35cc138e093835a800e3beb19ecbfaaa5a452c7aaa396ef5cd103a8cecf77a93",
+   "restores": [
+    [
+     202,
+     3
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rb-d199",
+   "suite": "w4",
+   "task_id": "w4s-rb-d199",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "bf71845448492cd58e8f20380f57771fd1863355c4d329ee434c460e72bca9dc",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-00",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "bf71845448492cd58e8f20380f57771fd1863355c4d329ee434c460e72bca9dc",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-00",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-00",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "25bf930bafae668f03d38040a6a6e3c71a886c822830029b8ebb5a0a1c102926",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-01",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "25bf930bafae668f03d38040a6a6e3c71a886c822830029b8ebb5a0a1c102926",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-01",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-01",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "77ffbb41e4932ace20df29fd990133b659b6bfef0e995acbdf39eb3e3403ab06",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-02",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "77ffbb41e4932ace20df29fd990133b659b6bfef0e995acbdf39eb3e3403ab06",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-02",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-02",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "1afad6896a3176a51793e25e582fcf96ee7c84ce6e2d78db4201419dcc6f1edd",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-03",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "1afad6896a3176a51793e25e582fcf96ee7c84ce6e2d78db4201419dcc6f1edd",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-03",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-03",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "591b75a4428b3d43fe6b4fd4f96206905bb5b25cf3c1564206911bb68fb10195",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-04",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "591b75a4428b3d43fe6b4fd4f96206905bb5b25cf3c1564206911bb68fb10195",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-04",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-04",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3caba3cca0eb60066f5b4e884e7016fd229296ade93cd3bd37d279632a521edd",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-05",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3caba3cca0eb60066f5b4e884e7016fd229296ade93cd3bd37d279632a521edd",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-05",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-05",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "b43cedd713fa60404aa9271ebee6d3518d2f30b5e366c279e7ac9506e0026bf9",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-06",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b43cedd713fa60404aa9271ebee6d3518d2f30b5e366c279e7ac9506e0026bf9",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-06",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-06",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "124e85459395d74c0ff1f549a38dd205eedf7a265be64e5484317f03a91f43af",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-07",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "124e85459395d74c0ff1f549a38dd205eedf7a265be64e5484317f03a91f43af",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-07",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-07",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "8bf01b0ffaf1ff24dca6a74ee2f14b449904eca5ed21dd3836a42ade1002e83c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rfiles-08",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "8bf01b0ffaf1ff24dca6a74ee2f14b449904eca5ed21dd3836a42ade1002e83c",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rfiles-08",
+   "suite": "w4",
+   "task_id": "w4s-rfiles-08",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "fd472b0c661784612f5fe53fc621ca7f8e93335f46010f64dc1f34c9574801c8",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-00",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "fd472b0c661784612f5fe53fc621ca7f8e93335f46010f64dc1f34c9574801c8",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-00",
+   "suite": "w4",
+   "task_id": "w4s-rsize-00",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "cf064850550280141019bdc8a37401fa575316115c086d95cc71e265d5cfa160",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-01",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "cf064850550280141019bdc8a37401fa575316115c086d95cc71e265d5cfa160",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-01",
+   "suite": "w4",
+   "task_id": "w4s-rsize-01",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a4ee32f90a5b3ec16bd3cce4c08fa0aad4d5acbfa5ab071006c5ad9ab2798237",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-02",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a4ee32f90a5b3ec16bd3cce4c08fa0aad4d5acbfa5ab071006c5ad9ab2798237",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-02",
+   "suite": "w4",
+   "task_id": "w4s-rsize-02",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "aa6276625cff211c4c622c3acdf8b97b7a9532b9213a0e2641b80b88f5fb11f8",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-03",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "aa6276625cff211c4c622c3acdf8b97b7a9532b9213a0e2641b80b88f5fb11f8",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-03",
+   "suite": "w4",
+   "task_id": "w4s-rsize-03",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a8028b52567c42b8d2d292428dfbb90e044b0edfaf147201e0717c05f2138602",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-04",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a8028b52567c42b8d2d292428dfbb90e044b0edfaf147201e0717c05f2138602",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-04",
+   "suite": "w4",
+   "task_id": "w4s-rsize-04",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "222a184a6a8c4a1e6c939b9a52f793fc4edf5c72691aac2f64420219e033d623",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-05",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "222a184a6a8c4a1e6c939b9a52f793fc4edf5c72691aac2f64420219e033d623",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-05",
+   "suite": "w4",
+   "task_id": "w4s-rsize-05",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "10e1865b2695f90826313f3dbd19d5a9f90c67d4af4c8a668183003d64aae111",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-06",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "10e1865b2695f90826313f3dbd19d5a9f90c67d4af4c8a668183003d64aae111",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-06",
+   "suite": "w4",
+   "task_id": "w4s-rsize-06",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "f6278b01326ed07750d1d22d59960e6b8e98a946a20c61f432d04fa3243b4da5",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-07",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "f6278b01326ed07750d1d22d59960e6b8e98a946a20c61f432d04fa3243b4da5",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-07",
+   "suite": "w4",
+   "task_id": "w4s-rsize-07",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "83566caef1830a14f24482c216cb93b73972ef9e09548e28097c222d8e566403",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-08",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "83566caef1830a14f24482c216cb93b73972ef9e09548e28097c222d8e566403",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-08",
+   "suite": "w4",
+   "task_id": "w4s-rsize-08",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "e13d9dad229a5db5bc3533f0f73e91d0e636c3cd6fa354330ef3e557d892fefa",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-rsize-09",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "e13d9dad229a5db5bc3533f0f73e91d0e636c3cd6fa354330ef3e557d892fefa",
+   "restores": [
+    [
+     4,
+     2
+    ]
+   ],
+   "source_task_path": "tasks/w4s-rsize-09",
+   "suite": "w4",
+   "task_id": "w4s-rsize-09",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "f50d84d8ece0321a96b0152e4fbe586219b32d194f77a25b6f2fd4623387ddeb",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-00",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "f50d84d8ece0321a96b0152e4fbe586219b32d194f77a25b6f2fd4623387ddeb",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-00",
+   "suite": "w4",
+   "task_id": "w4s-size-00",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4114d718ae9474cad73cd20af0dd2ea5c4a77091f206d553a3237c1dd09487ab",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-01",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4114d718ae9474cad73cd20af0dd2ea5c4a77091f206d553a3237c1dd09487ab",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-01",
+   "suite": "w4",
+   "task_id": "w4s-size-01",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "94242e7f0a5702bf40a74d2732154679c6e09eb11cfe1ce8692d1fcc82a53485",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-02",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "94242e7f0a5702bf40a74d2732154679c6e09eb11cfe1ce8692d1fcc82a53485",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-02",
+   "suite": "w4",
+   "task_id": "w4s-size-02",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "cfbe21376f183ac53ad4fc18b311d1195a47cb073775f99027a0715cd5a5c6a2",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-03",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "cfbe21376f183ac53ad4fc18b311d1195a47cb073775f99027a0715cd5a5c6a2",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-03",
+   "suite": "w4",
+   "task_id": "w4s-size-03",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "499edca0290a831d53d4286d07da2f6bf2a6f5b971e36b669b0a4b3a28af4a37",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-04",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "499edca0290a831d53d4286d07da2f6bf2a6f5b971e36b669b0a4b3a28af4a37",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-04",
+   "suite": "w4",
+   "task_id": "w4s-size-04",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "ffeb90368f9f161ba117b679389d362f2c944c05793f37ed228ffc9f917f4ec5",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-05",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "ffeb90368f9f161ba117b679389d362f2c944c05793f37ed228ffc9f917f4ec5",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-05",
+   "suite": "w4",
+   "task_id": "w4s-size-05",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "e3a1d519282d613aa59a8e360b1bb70d87755bb44bc1b9bc79b5ce6efdd018bf",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-06",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "e3a1d519282d613aa59a8e360b1bb70d87755bb44bc1b9bc79b5ce6efdd018bf",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-06",
+   "suite": "w4",
+   "task_id": "w4s-size-06",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "60a12f32b0106c7a8d26187cd6b6574c6536c769b2a5b21a40aa9800df796742",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-07",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "60a12f32b0106c7a8d26187cd6b6574c6536c769b2a5b21a40aa9800df796742",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-07",
+   "suite": "w4",
+   "task_id": "w4s-size-07",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "571d93a1d7cd7b5cf0265fd2a74a60f1c4b4e20235f95810860e2f0bde7b7591",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-08",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "571d93a1d7cd7b5cf0265fd2a74a60f1c4b4e20235f95810860e2f0bde7b7591",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-08",
+   "suite": "w4",
+   "task_id": "w4s-size-08",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3802df06f8bc39f6d9983f4ffc99ee91ef0ce5918d0a7043933db6c28ad30997",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-09",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3802df06f8bc39f6d9983f4ffc99ee91ef0ce5918d0a7043933db6c28ad30997",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-09",
+   "suite": "w4",
+   "task_id": "w4s-size-09",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "0298cd4b5e1790d68550f45a4dedc5ad5cf15417c0b0f328934ac7009f4e6cb1",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-10",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "0298cd4b5e1790d68550f45a4dedc5ad5cf15417c0b0f328934ac7009f4e6cb1",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-10",
+   "suite": "w4",
+   "task_id": "w4s-size-10",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "ec2b4ffb42c5fc65f18915a608f106fab3d245563ffbe7b96106b61f17812dd3",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-11",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "ec2b4ffb42c5fc65f18915a608f106fab3d245563ffbe7b96106b61f17812dd3",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-11",
+   "suite": "w4",
+   "task_id": "w4s-size-11",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "0356ed398b6e38efee9940b843337307b5087ce4ab6a696e4a52255dac8cfcf5",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-12",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "0356ed398b6e38efee9940b843337307b5087ce4ab6a696e4a52255dac8cfcf5",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-12",
+   "suite": "w4",
+   "task_id": "w4s-size-12",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "ab23948b703d537f90f9edb93fd9ab5838d2fe904a1310cad5969bef776f2f1e",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-13",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "ab23948b703d537f90f9edb93fd9ab5838d2fe904a1310cad5969bef776f2f1e",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-13",
+   "suite": "w4",
+   "task_id": "w4s-size-13",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4921afa05527dab17ce614154e415225b2644265a4f43007cc9f7af3ca17ccb2",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-14",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4921afa05527dab17ce614154e415225b2644265a4f43007cc9f7af3ca17ccb2",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-14",
+   "suite": "w4",
+   "task_id": "w4s-size-14",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "90add38b1588bd80fe5b5e8a3fba960802f3c9d195590dc3bc5421f39c338f5c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-15",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "90add38b1588bd80fe5b5e8a3fba960802f3c9d195590dc3bc5421f39c338f5c",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-15",
+   "suite": "w4",
+   "task_id": "w4s-size-15",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a9fc25393e0246bd3f59d624e6bc351b800a34176856cd31c24d7af7990cdaa5",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-16",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a9fc25393e0246bd3f59d624e6bc351b800a34176856cd31c24d7af7990cdaa5",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-16",
+   "suite": "w4",
+   "task_id": "w4s-size-16",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "674f6a0d85a12dcb62c1f42095618f97e48af7936b4803f3dbce6bcd350b2cfc",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-17",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "674f6a0d85a12dcb62c1f42095618f97e48af7936b4803f3dbce6bcd350b2cfc",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-17",
+   "suite": "w4",
+   "task_id": "w4s-size-17",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "c8a16952b3b061eb8cc29eea829f7a4c613f7f7a035599cfaa3c038d165eafd5",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-18",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "c8a16952b3b061eb8cc29eea829f7a4c613f7f7a035599cfaa3c038d165eafd5",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-18",
+   "suite": "w4",
+   "task_id": "w4s-size-18",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "02d22733ff14e0c57e8daaa00db03e15abb8310931cc953f0cf26faa1e6e3f5c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-19",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "02d22733ff14e0c57e8daaa00db03e15abb8310931cc953f0cf26faa1e6e3f5c",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-19",
+   "suite": "w4",
+   "task_id": "w4s-size-19",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3ae9421d9ba06edeb920bb88e55cf665173ed4eaa264507a5a5a58ba28b07b08",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-20",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3ae9421d9ba06edeb920bb88e55cf665173ed4eaa264507a5a5a58ba28b07b08",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-20",
+   "suite": "w4",
+   "task_id": "w4s-size-20",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "24bcce7ffabff4bf2296ffd68d45d2b2ac48b6261bb66861d70bb7abb050e624",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-21",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "24bcce7ffabff4bf2296ffd68d45d2b2ac48b6261bb66861d70bb7abb050e624",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-21",
+   "suite": "w4",
+   "task_id": "w4s-size-21",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "93557f3097452cab8cfcc5e5d224367f200864e3cfae70945b7441a00ab9511b",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-22",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "93557f3097452cab8cfcc5e5d224367f200864e3cfae70945b7441a00ab9511b",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-22",
+   "suite": "w4",
+   "task_id": "w4s-size-22",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "085bf9f7f25238f1ee49741ddcf79bedefe4a66d5d3e6ef631856b039248ceda",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-23",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "085bf9f7f25238f1ee49741ddcf79bedefe4a66d5d3e6ef631856b039248ceda",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-23",
+   "suite": "w4",
+   "task_id": "w4s-size-23",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "0d798bd71279615dc5e735938917c018bb1736e98418f6beee94ffb0f036d727",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-24",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "0d798bd71279615dc5e735938917c018bb1736e98418f6beee94ffb0f036d727",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-24",
+   "suite": "w4",
+   "task_id": "w4s-size-24",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "4a2dd2903ca1118d77f1d5715f4ef914b26198f70d318357be8f666e43017c2d",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-25",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "4a2dd2903ca1118d77f1d5715f4ef914b26198f70d318357be8f666e43017c2d",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-25",
+   "suite": "w4",
+   "task_id": "w4s-size-25",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "baf560eab6ef51f945ec9e583690a80ee087c42d2b5bfbd5d52d9cb597bc6cbd",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-26",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "baf560eab6ef51f945ec9e583690a80ee087c42d2b5bfbd5d52d9cb597bc6cbd",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-26",
+   "suite": "w4",
+   "task_id": "w4s-size-26",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "727e2ae9fe520e761d30baf9deeb6956cbc614c34deed918d6743d381737c07e",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-27",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "727e2ae9fe520e761d30baf9deeb6956cbc614c34deed918d6743d381737c07e",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-27",
+   "suite": "w4",
+   "task_id": "w4s-size-27",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "997df9c415c7e049f97d9efa682ac31bdfb64d6086df2aa9213b39f4e7c822d4",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-28",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "997df9c415c7e049f97d9efa682ac31bdfb64d6086df2aa9213b39f4e7c822d4",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-28",
+   "suite": "w4",
+   "task_id": "w4s-size-28",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "ea8665607c7d4de4217970c26e70915598e781782bb0d274226ad30a06581bc1",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-29",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "ea8665607c7d4de4217970c26e70915598e781782bb0d274226ad30a06581bc1",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-29",
+   "suite": "w4",
+   "task_id": "w4s-size-29",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "bcde5d2fde684d4e4479b9693eba692a673f97cd9ac103919ab075744eb642c7",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-30",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "bcde5d2fde684d4e4479b9693eba692a673f97cd9ac103919ab075744eb642c7",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-30",
+   "suite": "w4",
+   "task_id": "w4s-size-30",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "e57349797c8a6ff50cdfd06e20e482f7360a5e1f6f05379579144aa579b73156",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-31",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "e57349797c8a6ff50cdfd06e20e482f7360a5e1f6f05379579144aa579b73156",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-31",
+   "suite": "w4",
+   "task_id": "w4s-size-31",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "6b418f3eded29ecdbfd2a663b9a2ab1613dbf47939afa47e11714e27bbc5f672",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-32",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "6b418f3eded29ecdbfd2a663b9a2ab1613dbf47939afa47e11714e27bbc5f672",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-32",
+   "suite": "w4",
+   "task_id": "w4s-size-32",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "99090953466a822c7dc28032ef4fe7fbf85169b71c81b89f0cb21a86a70a0424",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-33",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "99090953466a822c7dc28032ef4fe7fbf85169b71c81b89f0cb21a86a70a0424",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-33",
+   "suite": "w4",
+   "task_id": "w4s-size-33",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "28a41675297eb14838d77e6be45e6a39d123bdd30c377608605f0b2c2537a1f9",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-34",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "28a41675297eb14838d77e6be45e6a39d123bdd30c377608605f0b2c2537a1f9",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-34",
+   "suite": "w4",
+   "task_id": "w4s-size-34",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "b48ff5884e1758068de611dafd9d8de718af7c2ff4cef946c8f79dc1abcc378e",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-35",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "b48ff5884e1758068de611dafd9d8de718af7c2ff4cef946c8f79dc1abcc378e",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-35",
+   "suite": "w4",
+   "task_id": "w4s-size-35",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "9eb483b8865bc35243a015c3fe30179e44e00f73e21d6d6cb53999d13425ce06",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-36",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "9eb483b8865bc35243a015c3fe30179e44e00f73e21d6d6cb53999d13425ce06",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-36",
+   "suite": "w4",
+   "task_id": "w4s-size-36",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "d353c2af074dbb59b12661091eca493d289773fc4da513dd03f88e0eaec3502f",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-37",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "d353c2af074dbb59b12661091eca493d289773fc4da513dd03f88e0eaec3502f",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-37",
+   "suite": "w4",
+   "task_id": "w4s-size-37",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "a55ac987cc2a115c5201a69d7dccc1d23cc74926ed5389ca221201cfaae892c7",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-38",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "a55ac987cc2a115c5201a69d7dccc1d23cc74926ed5389ca221201cfaae892c7",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-38",
+   "suite": "w4",
+   "task_id": "w4s-size-38",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "28dc2ed3902f487410b138245f9cd14195c2621d9a40300be2555777cc2ff32c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-39",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "28dc2ed3902f487410b138245f9cd14195c2621d9a40300be2555777cc2ff32c",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-39",
+   "suite": "w4",
+   "task_id": "w4s-size-39",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "d2a0dd68fce9208f37f34346011233aa17e46ce88ee975934c103f55af20c049",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-40",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "d2a0dd68fce9208f37f34346011233aa17e46ce88ee975934c103f55af20c049",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-40",
+   "suite": "w4",
+   "task_id": "w4s-size-40",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "52a6b9a08682c2675668693a4faab10912d0f696e8987bbff24fe10f69eb9880",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-41",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "52a6b9a08682c2675668693a4faab10912d0f696e8987bbff24fe10f69eb9880",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-41",
+   "suite": "w4",
+   "task_id": "w4s-size-41",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "9801913cd373c0f9e1537aa8f97aad9cd9b69d3f015abc4ba81e56d506ad4557",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-42",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "9801913cd373c0f9e1537aa8f97aad9cd9b69d3f015abc4ba81e56d506ad4557",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-42",
+   "suite": "w4",
+   "task_id": "w4s-size-42",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "d0feafca797c53cc930c29701f4a734f6835556298e5c0d7611502030048740f",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-43",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "d0feafca797c53cc930c29701f4a734f6835556298e5c0d7611502030048740f",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-43",
+   "suite": "w4",
+   "task_id": "w4s-size-43",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "589a165067e25418a7bbd4ffcca49af56e6508460db44886dacefe38fd5e56e3",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-44",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "589a165067e25418a7bbd4ffcca49af56e6508460db44886dacefe38fd5e56e3",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-44",
+   "suite": "w4",
+   "task_id": "w4s-size-44",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "feb9d9cea52b5c3a7dec2c08278d3c8866ef74887c9bf431a16639254569b9f5",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-45",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "feb9d9cea52b5c3a7dec2c08278d3c8866ef74887c9bf431a16639254569b9f5",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-45",
+   "suite": "w4",
+   "task_id": "w4s-size-45",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "47ea5d69391bb44c3529de0ae0f5f34084dc2d46cda90a72e6978b0d5358e8ae",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-46",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "47ea5d69391bb44c3529de0ae0f5f34084dc2d46cda90a72e6978b0d5358e8ae",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-46",
+   "suite": "w4",
+   "task_id": "w4s-size-46",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "d3906dd80dc371c2b3835bf344f12d599b4b3376c1bda752ce13452f427cb76c",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-47",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "d3906dd80dc371c2b3835bf344f12d599b4b3376c1bda752ce13452f427cb76c",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-47",
+   "suite": "w4",
+   "task_id": "w4s-size-47",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "02e6ded7f96676f9bbd42cd7aeb7aae1745d442bfd5f44b2b53c631a6e2d331b",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-48",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "02e6ded7f96676f9bbd42cd7aeb7aae1745d442bfd5f44b2b53c631a6e2d331b",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-48",
+   "suite": "w4",
+   "task_id": "w4s-size-48",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  },
+  {
+   "agent_timeout_sec": 3600.0,
+   "build_timeout_sec": 1800.0,
+   "declared_resources": {
+    "allow_internet": false,
+    "cpus": 2,
+    "gpus": 0,
+    "memory_mb": 4096,
+    "storage_mb": 20480
+   },
+   "definition_checksums": {
+    "environment/Dockerfile": "5ac022661e7e5ef61c130b7fe2181de517854224cdc8ca785f8f31ff7afe5f1a",
+    "instruction.md": "3edad816f4faaa62087fd2eebc805e3951860590cef56bede47640dd5e2dc1a2",
+    "task.toml": "2f347624de616a85c7f0a03641f3e1f851c45c8d32880cb7acc712d397a2c481"
+   },
+   "execution_gates": [],
+   "family": "w4s",
+   "identity": "w4:w4s-size-49",
+   "image_digest": null,
+   "image_reference": null,
+   "instruction_sha256": "3edad816f4faaa62087fd2eebc805e3951860590cef56bede47640dd5e2dc1a2",
+   "restores": [],
+   "source_task_path": "tasks/w4s-size-49",
+   "suite": "w4",
+   "task_id": "w4s-size-49",
+   "verifier_entry_sha256": "c704bf8881648d728e0ebbf0d74fa91f0d1bc40d1503869b5296067637d84f9a",
+   "verifier_timeout_sec": 1800.0
+  }
+ ]
+}

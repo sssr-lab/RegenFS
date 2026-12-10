@@ -1,0 +1,42 @@
+{
+ "agent": 1200,
+ "family": "e3a",
+ "resources": {
+  "cpus": 2,
+  "memory": 4096,
+  "storage": 20480
+ },
+ "restores": [
+  [
+   7,
+   6
+  ],
+  [
+   8,
+   5
+  ]
+ ],
+ "rollback": {
+  "note": "save 5 admits build/x.o (clang renamed over the foreign version of save 4); make deletes it in tool 6, so save 6 reclaims a dead route whose older version is persistent: REMOVE_CHECKED writes a whiteout in the upper (result 7, ACCEPTED_MASKED)",
+  "restores": [
+   {
+    "absent": "build/x.o (whiteout; the foreign version must not return, else differs), build/main.o and build/prog (routes)",
+    "after": 7,
+    "base": "exact_except_sidecar",
+    "observe": "exact",
+    "opt": "exact_except_sidecar",
+    "persistent": "exact",
+    "to": 6
+   },
+   {
+    "absent": "build/x.o, build/main.o and build/prog (routes); never the foreign version",
+    "after": 8,
+    "base": "exact_except_sidecar",
+    "observe": "exact",
+    "opt": "exact_except_sidecar",
+    "persistent": "exact",
+    "to": 5
+   }
+  ]
+ }
+}

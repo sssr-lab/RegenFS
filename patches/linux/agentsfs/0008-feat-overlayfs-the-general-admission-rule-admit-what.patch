@@ -1,0 +1,2626 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] feat(overlayfs): the general admission rule: admit what a scope's producers make, by range, alias group, object provenance and exact record, and let a route decide where a renamed object is kept
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index f88a831f1..98da65af0 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -18,6 +18,11 @@
+ #define EVIDENCE_BAD (OVL_AGENTFS_FOREIGN | OVL_AGENTFS_TAINTED | \
+ 	OVL_AGENTFS_UNKNOWN | OVL_AGENTFS_UNSUPPORTED | \
+ 	OVL_AGENTFS_AMBIGUOUS | OVL_AGENTFS_GAP)
++/* Negative evidence that a producer rebirth may replace: the unknown history
++ * of the incarnation that existed before the interval, and its deletion by a
++ * foreign process. Nothing of a deleted incarnation survives in the name. */
++#define EVIDENCE_DELETION_BAD (OVL_AGENTFS_UNKNOWN | OVL_AGENTFS_FOREIGN | \
++	OVL_AGENTFS_TAINTED)
+ 
+ static bool evidence_below(const char *path, const char *root)
+ {
+@@ -137,6 +142,7 @@ static void evidence_taint_match(struct agentfs_evidence_record *r, void *opaque
+ 	if (!(flags & OVL_AGENTFS_PROTECTED))
+ 		return;
+ 	r->data.flags |= OVL_AGENTFS_TAINTED | OVL_AGENTFS_UNKNOWN;
++	r->kflags |= AGENTFS_KF_REBIRTH_POISONED;
+ 	*changed |= r->data.flags != flags;
+ }
+ 
+@@ -202,6 +208,8 @@ void agentfs_evidence_baseline(struct ovl_agentfs_record *r, u64 health)
+ 	r->presence = 0;
+ 	r->flags = OVL_AGENTFS_PROTECTED | OVL_AGENTFS_COMPLETE;
+ 	r->health_seq = health;
++	container_of(r, struct agentfs_evidence_record, data)->kflags = 0;
++	container_of(r, struct agentfs_evidence_record, data)->solo_tgid = 0;
+ }
+ 
+ /* Publication is the observation cut; ACK is the reclamation boundary.
+@@ -216,6 +224,8 @@ bool agentfs_evidence_publish(struct ovl_fs *ofs, u64 generation)
+ 	bool clean;
+ 
+ 	agentfs_evidence_lock(p);
++	/* Objects of the closed interval are no longer pure upper. */
++	p->prov_interval++;
+ 	clean = !p->recovery_required && list_empty(&p->exceptions);
+ 	if (clean) {
+ 		list_for_each_entry(r, &p->records, list)
+@@ -289,6 +299,7 @@ void agentfs_evidence_expire(struct ovl_fs *ofs)
+ 	struct agentfs_evidence_record *r;
+ 
+ 	evidence_gap(ofs, false, NULL);
++	p->prov_interval++;
+ 	list_for_each_entry(r, &p->records, list) {
+ 		r->data.flags &= ~OVL_AGENTFS_BORN;
+ 		r->data.birth_scope = r->data.last_producer_seq = 0;
+@@ -763,11 +774,17 @@ struct evidence_inode_facts {
+ 	struct inode *inode;
+ 	u32 type;
+ 	u32 owner;
++	/* A genuine creation of @inode (ovl_instantiate), not a rename. */
++	bool created;
++	/* @inode is a clean object of the scope's producers with more than one
++	 * name, bound by a producer: the other names do not make this one
++	 * unsupported; the name is sealed when the scope ends. */
++	bool alias;
+ };
+ 
+ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		const char *path, struct dentry *dentry, u32 events, bool producer,
+-		const struct ovl_agentfs_writer_identity *writer,
++		bool clean_alias, const struct ovl_agentfs_writer_identity *writer,
+ 		const struct evidence_inode_facts *facts)
+ {
+ 	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
+@@ -775,18 +792,34 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		container_of(r, struct agentfs_evidence_record, data);
+ 	const struct ovl_agentfs_record before = *r;
+ 	const u64 health = evidence_health(p, record);
++	const u32 solo_before = record->solo_tgid;
++	const u32 tgid = task_tgid_nr(current);
+ 	bool exact = !strcmp(r->path, path);
++	bool solo = false;
+ 	bool birth = exact && (events & AGENTFS_EVENT_BIRTH);
+-	/* Native tools (BFD as/ld) unlink an existing output before writing it.
+-	 * An admitted sidecar file deleted only by producers in this interval
+-	 * never had an incarnation in a persistent layer, so its producer rebirth
+-	 * is a fresh birth rather than a second, ambiguous one.
++	/* A pure deletion of this exact path, not a rename or an alias. */
++	bool deletion = exact && (events & ~OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY) ==
++		AGENTFS_EVENT_DELETE;
++	/* Native tools unlink an existing output before writing it (BFD as/ld),
++	 * and makefiles remove an archive before ar writes it again ("rm -f").
++	 * When the only negative evidence of this interval is the unknown history
++	 * of the incarnation that existed before it and that incarnation's
++	 * deletion, a producer birth at the deleted name is a fresh birth: every
++	 * byte of the new incarnation comes from this scope's producer, and the
++	 * old one is gone from the live namespace. Restore keeps an older
++	 * generation's version where the route is absent and hides it under the
++	 * route. Foreign writes or creation, renames, links, aliased or
++	 * non-regular old objects and evidence gaps still poison the interval.
++	 * Of the protected records only an admitted sidecar file qualifies;
++	 * PIN routes stay persistent.
+ 	 */
+ 	bool reborn = birth && r->type == OVL_AGENTFS_POLICY_EXACT_FILE &&
+-		(r->flags & OVL_AGENTFS_PROTECTED) &&
+-		r->routing_state == OVL_AGENTFS_POLICY_ADMITTED &&
+-		r->physical_owner == AGENTFS_OWNER_SIDECAR &&
+-		r->presence == OVL_AGENTFS_ABSENT && !(r->flags & EVIDENCE_BAD);
++		r->presence == OVL_AGENTFS_ABSENT &&
++		!(record->kflags & AGENTFS_KF_REBIRTH_POISONED) &&
++		!(r->flags & EVIDENCE_BAD & ~EVIDENCE_DELETION_BAD) &&
++		(!(r->flags & OVL_AGENTFS_PROTECTED) ||
++		 (r->routing_state == OVL_AGENTFS_POLICY_ADMITTED &&
++		  r->physical_owner == AGENTFS_OWNER_SIDECAR));
+ 	u32 flags = 0;
+ 
+ 	if (events & OVL_AGENTFS_SUMMARY_UNSUPPORTED)
+@@ -805,10 +838,17 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 				    evidence_below(child->data.path, path))
+ 					flags |= child->data.flags & EVIDENCE_BAD;
+ 		}
+-		/* Only a real successful first birth can replace initial UNKNOWN. */
+-		if ((!r->last_mutation_seq || reborn) && producer && !flags) {
++		/* Only a real successful first birth can replace initial UNKNOWN;
++		 * a rebirth over deletions alone also replaces a foreign deletion.
++		 */
++		if (reborn && producer && !flags) {
++			r->flags &= ~EVIDENCE_DELETION_BAD;
++			r->flags |= OVL_AGENTFS_BORN | OVL_AGENTFS_COMPLETE;
++			solo = true;
++		} else if (!r->last_mutation_seq && producer && !flags) {
+ 			r->flags &= ~OVL_AGENTFS_UNKNOWN;
+ 			r->flags |= OVL_AGENTFS_BORN | OVL_AGENTFS_COMPLETE;
++			solo = true;
+ 		} else if (r->last_mutation_seq) {
+ 			flags |= OVL_AGENTFS_AMBIGUOUS | OVL_AGENTFS_TAINTED;
+ 		}
+@@ -826,11 +866,20 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 				OVL_I(d_inode(dentry))->agentfs_owner;
+ 		}
+ 	}
+-	/* Namespace imports and aliases cannot establish complete byte history. */
++	/* Namespace imports and aliases cannot establish complete byte history,
++	 * except a producer's change of a clean object of the scope's producers
++	 * through a sealed name (its other names are sealed names too), and a
++	 * producer's change through a name inside a clean subtree range: while
++	 * the range is clean, every link of its objects stayed inside it. */
+ 	if (facts ? facts->type != OVL_AGENTFS_POLICY_SUBTREE &&
+-		    (!S_ISREG(facts->inode->i_mode) || facts->inode->i_nlink > 1) :
++		    (!S_ISREG(facts->inode->i_mode) ||
++		     (facts->inode->i_nlink > 1 && !facts->alias)) :
+ 	    d_is_positive(dentry) && !d_is_dir(dentry) &&
+-		    (!d_is_reg(dentry) || d_inode(dentry)->i_nlink > 1))
++		    (!d_is_reg(dentry) || (d_inode(dentry)->i_nlink > 1 &&
++		     !(clean_alias && exact && record->kflags & AGENTFS_KF_SEAL) &&
++		     !(producer && !exact &&
++		       r->type == OVL_AGENTFS_POLICY_SUBTREE &&
++		       !(r->flags & EVIDENCE_BAD)))))
+ 		flags |= OVL_AGENTFS_UNSUPPORTED | OVL_AGENTFS_TAINTED;
+ 	r->last_mutation_seq = ++p->mutation_seq;
+ 	if (producer) {
+@@ -848,8 +897,23 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		}
+ 	}
+ 	r->flags |= flags;
++	/* A foreign deletion is the one negative event a rebirth may follow. */
++	if (flags & EVIDENCE_BAD &
++	    ~(deletion ? OVL_AGENTFS_FOREIGN | OVL_AGENTFS_TAINTED : 0))
++		record->kflags |= AGENTFS_KF_REBIRTH_POISONED;
+ 	if (r->flags & EVIDENCE_BAD)
+ 		r->flags &= ~OVL_AGENTFS_COMPLETE;
++	/* A clean producer birth of an exact file starts its process's sole
++	 * history; an event of any other process, an event that reaches the
++	 * record through another path, and negative evidence end it.
++	 */
++	if (!exact || r->type != OVL_AGENTFS_POLICY_EXACT_FILE ||
++	    r->flags & EVIDENCE_BAD)
++		record->solo_tgid = 0;
++	else if (solo)
++		record->solo_tgid = tgid;
++	else if (record->solo_tgid != tgid)
++		record->solo_tgid = 0;
+ 	r->writer_policy_version = evidence_writer_version(p);
+ 	r->health_seq = p->health_seq;
+ 	agentfs_evidence_index_refresh_mutation(&p->active_index, record);
+@@ -860,6 +924,7 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		r->last_producer_scope != before.last_producer_scope ||
+ 		r->writer_policy_version != before.writer_policy_version ||
+ 		r->first_foreign_seq != before.first_foreign_seq ||
++		record->solo_tgid != solo_before ||
+ 		r->health_seq != health;
+ }
+ 
+@@ -977,6 +1042,9 @@ struct evidence_match_context {
+ 	struct dentry *dentry;
+ 	u32 events;
+ 	bool producer;
++	bool clean_alias;
++	/* A foreign event reached a sealed name. */
++	bool sealed_foreign;
+ 	bool matched;
+ 	bool retired;
+ 	const struct ovl_agentfs_writer_identity *writer;
+@@ -1009,9 +1077,11 @@ static void evidence_update_match(struct agentfs_evidence_record *record, void *
+ 	struct evidence_match_context *context = opaque;
+ 	struct evidence_note_trace *trace = context->trace;
+ 
++	if (!context->producer && record->kflags & AGENTFS_KF_SEAL)
++		context->sealed_foreign = true;
+ 	if (evidence_update(context->ofs, &record->data, context->path,
+ 			    context->dentry, context->events, context->producer,
+-			    context->writer, context->facts))
++			    context->clean_alias, context->writer, context->facts))
+ 		trace->impure = true;
+ 	if (trace->nr < AGENTFS_NOTE_CACHE_RECORDS)
+ 		trace->records[trace->nr++] = record;
+@@ -1069,7 +1139,7 @@ static bool evidence_pinned_mmap(struct ovl_fs *ofs, struct dentry *dentry,
+  */
+ static bool evidence_note_fast(struct ovl_fs *ofs, struct dentry *dentry,
+ 			       const struct ovl_agentfs_writer_identity *writer,
+-			       u64 cgroup)
++			       u64 cgroup, u32 tgid)
+ {
+ 	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
+ 	struct inode *inode = d_inode(dentry);
+@@ -1084,7 +1154,8 @@ static bool evidence_note_fast(struct ovl_fs *ofs, struct dentry *dentry,
+ 		return false;
+ 	down_read(&p->lock);
+ 	if (c->epoch != p->note_epoch || c->dentry != dentry ||
+-	    c->cgroup != cgroup || c->owner != OVL_I(inode)->agentfs_owner ||
++	    c->cgroup != cgroup || c->tgid != tgid ||
++	    c->owner != OVL_I(inode)->agentfs_owner ||
+ 	    memcmp(&c->writer, writer, sizeof(*writer)) ||
+ 	    c->rename_seq != read_seqbegin(&rename_lock)) {
+ 		up_read(&p->lock);
+@@ -1116,7 +1187,7 @@ static bool evidence_note_fast(struct ovl_fs *ofs, struct dentry *dentry,
+ static void evidence_note_remember(struct agentfs_dynamic_policy *p,
+ 		struct dentry *dentry,
+ 		const struct ovl_agentfs_writer_identity *writer, u64 cgroup,
+-		unsigned int rename_seq, bool producer,
++		u32 tgid, unsigned int rename_seq, bool producer,
+ 		const struct evidence_note_trace *trace)
+ {
+ 	struct inode *inode = d_inode(dentry);
+@@ -1130,6 +1201,7 @@ static void evidence_note_remember(struct agentfs_dynamic_policy *p,
+ 	    inode->i_nlink != 1)
+ 		return;
+ 	c->cgroup = cgroup;
++	c->tgid = tgid;
+ 	c->writer = *writer;
+ 	c->dentry = dentry;
+ 	c->counts = trace->counts;
+@@ -1143,38 +1215,116 @@ static void evidence_note_remember(struct agentfs_dynamic_policy *p,
+ 	c->epoch = p->note_epoch;
+ }
+ 
+-static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+-			 const struct evidence_inode_facts *facts,
+-			 bool readonly_mmap)
++/* Whether a producer of the current scope created @inode and only producers
++ * of the scope changed it since. Caller holds p->lock, shared or exclusive.
++ */
++static bool evidence_prov_clean(struct agentfs_dynamic_policy *p,
++				struct inode *inode)
+ {
+-	struct ovl_fs *ofs;
+-	struct agentfs_dynamic_policy *p;
++	const struct ovl_inode *oi = OVL_I(inode);
++
++	return READ_ONCE(oi->agentfs_prov_interval) == p->prov_interval &&
++		READ_ONCE(oi->agentfs_prov) & AGENTFS_PROV_CLEAN;
++}
++
++/* Object provenance of one note, before any path evidence: it needs neither
++ * a record nor a resolvable pathname, so a change through a name that no
++ * record covers (another link, a name inside a fresh subtree) still ends the
++ * object's clean history. A producer's creation starts it; a producer's
++ * write, truncation, attribute change, hard link or binding rename keeps it;
++ * any other change, a change by any other process, an unobservable writer
++ * (asynchronous or mapped) and a change during a transition end it for the
++ * rest of the interval. Deleting one name changes no byte of the object.
++ * Caller holds the exclusive policy lock.
++ */
++static bool evidence_provenance(struct agentfs_dynamic_policy *p,
++		struct inode *inode, u32 events, bool created, bool in_scope,
++		const struct ovl_agentfs_writer_identity *writer)
++{
++	struct ovl_inode *oi;
++	u32 bad = OVL_AGENTFS_SUMMARY_AMBIGUOUS | AGENTFS_EVENT_LOST;
++	bool producer;
++
++	if (!inode)
++		return false;
++	oi = OVL_I(inode);
++	producer = p->enabled && in_scope && !p->transitioning;
++	if (created) {
++		WRITE_ONCE(oi->agentfs_prov, producer &&
++			   evidence_writer(p, writer) ? AGENTFS_PROV_CLEAN : 0);
++		WRITE_ONCE(oi->agentfs_prov_interval, p->prov_interval);
++		return false;
++	}
++	if (!evidence_prov_clean(p, inode) ||
++	    (events & ~OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY) ==
++		    AGENTFS_EVENT_DELETE)
++		return false;
++	if (!(events & AGENTFS_EVENT_LINK))
++		bad |= OVL_AGENTFS_SUMMARY_UNSUPPORTED;
++	if (producer && !(events & bad) && evidence_writer(p, writer)) {
++		if (events & AGENTFS_EVENT_LINK)
++			WRITE_ONCE(oi->agentfs_prov,
++				   oi->agentfs_prov | AGENTFS_PROV_ALIASED);
++		return false;
++	}
++	WRITE_ONCE(oi->agentfs_prov, (oi->agentfs_prov & ~AGENTFS_PROV_CLEAN) |
++		   AGENTFS_PROV_FOREIGN_TOUCHED);
++	return oi->agentfs_prov & AGENTFS_PROV_ALIASED;
++}
++
++/* After a scope's end, a foreign change of a linked object (through a sealed
++ * name, or one that ended an aliased object's clean history) may come through
++ * a name whose record does not see it, and the object's other names cannot be
++ * found from it: every sealed name still complete loses its completeness, as
++ * an evidence gap does. Before the end, the seal checks each name's object.
++ * Caller holds the exclusive policy lock.
++ */
++static void evidence_unseal_all(struct agentfs_dynamic_policy *p)
++{
++	struct agentfs_evidence_record *r;
++	bool changed = false;
++
++	list_for_each_entry(r, &p->records, list) {
++		if (!(r->kflags & AGENTFS_KF_SEAL) ||
++		    !(r->data.flags & OVL_AGENTFS_COMPLETE))
++			continue;
++		if (!changed)
++			p->health_seq++;
++		changed = true;
++		r->data.flags &= ~OVL_AGENTFS_COMPLETE;
++		r->data.flags |= OVL_AGENTFS_UNSUPPORTED | OVL_AGENTFS_TAINTED;
++		r->kflags |= AGENTFS_KF_REBIRTH_POISONED;
++		r->data.health_seq = p->health_seq;
++	}
++}
++
++/* One exclusive note. Caller holds the exclusive policy lock. */
++static void evidence_note_locked(struct ovl_fs *ofs, struct dentry *dentry,
++		u32 events, const struct evidence_inode_facts *facts,
++		bool readonly_mmap, const struct ovl_agentfs_writer_identity *writer,
++		u64 cgroup, u32 tgid, bool repeatable)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
+ 	struct ovl_agentfs_record *exact;
+-	struct ovl_agentfs_writer_identity writer = {};
++	struct inode *inode;
+ 	char buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1], *path;
+ 	bool in_scope, producer = false, matched = false, retired = false, pinned;
++	bool alias_ended;
+ 	struct evidence_match_context match = {};
+ 	struct evidence_note_trace trace = {};
+-	bool repeatable = events == OVL_AGENTFS_SUMMARY_CONTENT_DIRTY &&
+-		!facts && !readonly_mmap;
+ 	unsigned int seq, attempt;
+-	u64 cgroup;
+ 
+-	if (!dentry || !dentry->d_sb)
+-		return;
+-	ofs = OVL_FS(dentry->d_sb);
+-	p = &ofs->dynamic_policy;
+-	if (!READ_ONCE(p->enabled) && !READ_ONCE(p->nr_protected))
+-		return;
+-	evidence_writer_identity(&writer);
+-	rcu_read_lock();
+-	cgroup = cgroup_id(task_dfl_cgroup(current));
+-	rcu_read_unlock();
+-	if (repeatable && evidence_note_fast(ofs, dentry, &writer, cgroup))
+-		return;
+ 	match.trace = &trace;
+-	agentfs_evidence_lock(p);
+ 	in_scope = evidence_in_scope(p);
++	inode = facts ? facts->inode : d_inode(dentry);
++	alias_ended = evidence_provenance(p, inode, events,
++					  facts && facts->created, in_scope,
++					  writer);
++	events &= ~AGENTFS_EVENT_LINK;
++	if (alias_ended && !p->scope_id) {
++		trace.impure = true;
++		evidence_unseal_all(p);
++	}
+ 	seq = read_seqbegin(&rename_lock);
+ 	if (!in_scope && list_empty(&p->records) &&
+ 	    list_empty(&p->retired_records) && !(events & AGENTFS_EVENT_LOST))
+@@ -1232,7 +1382,7 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 	}
+ 	if (!in_scope && !matched && !retired)
+ 		goto out;
+-	producer = evidence_writer(p, &writer) && in_scope;
++	producer = evidence_writer(p, writer) && in_scope;
+ 	if (p->transitioning) {
+ 		trace.impure = true;
+ 		evidence_gap(ofs, true, path);
+@@ -1252,7 +1402,7 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 
+ 		if (aggregate && strcmp(aggregate->path, path) &&
+ 		    evidence_aggregate_admitted(p, aggregate) &&
+-		    evidence_exception_add(ofs, aggregate, path, &writer, events)) {
++		    evidence_exception_add(ofs, aggregate, path, writer, events)) {
+ 			trace.impure = true;
+ 			evidence_telemetry(p, path, false, false, false, NULL);
+ 			goto out;
+@@ -1285,18 +1435,56 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 	match.dentry = dentry;
+ 	match.events = events;
+ 	match.producer = producer;
+-	match.writer = &writer;
++	/* A producer's change of a clean linked object of the scope. */
++	match.clean_alias = producer && inode && S_ISREG(inode->i_mode) &&
++		evidence_prov_clean(p, inode) &&
++		READ_ONCE(OVL_I(inode)->agentfs_prov) & AGENTFS_PROV_ALIASED;
++	match.writer = writer;
+ 	match.facts = facts;
+ 	agentfs_evidence_index_matches(&p->active_index, path,
+ 		!pinned || events & OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY,
+ 		events & OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY,
+ 		evidence_update_match, &match);
++	if (match.sealed_foreign && !p->scope_id) {
++		trace.impure = true;
++		evidence_unseal_all(p);
++	}
+ out:
+ 	if (repeatable)
+-		evidence_note_remember(p, dentry, &writer, cgroup, seq, producer,
+-				       &trace);
++		evidence_note_remember(p, dentry, writer, cgroup, tgid, seq,
++				       producer, &trace);
+ 	else if (d_inode(dentry))
+ 		OVL_I(d_inode(dentry))->agentfs_note.epoch = 0;
++}
++
++static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
++			 const struct evidence_inode_facts *facts,
++			 bool readonly_mmap)
++{
++	struct ovl_fs *ofs;
++	struct agentfs_dynamic_policy *p;
++	struct ovl_agentfs_writer_identity writer = {};
++	bool repeatable = events == OVL_AGENTFS_SUMMARY_CONTENT_DIRTY &&
++		!facts && !readonly_mmap;
++	u64 cgroup;
++	u32 tgid;
++
++	if (!dentry || !dentry->d_sb)
++		return;
++	ofs = OVL_FS(dentry->d_sb);
++	p = &ofs->dynamic_policy;
++	if (!READ_ONCE(p->enabled) && !READ_ONCE(p->nr_protected))
++		return;
++	evidence_writer_identity(&writer);
++	rcu_read_lock();
++	cgroup = cgroup_id(task_dfl_cgroup(current));
++	rcu_read_unlock();
++	tgid = task_tgid_nr(current);
++	if (repeatable && evidence_note_fast(ofs, dentry, &writer, cgroup, tgid))
++		return;
++	agentfs_evidence_lock(p);
++	evidence_note_locked(ofs, dentry, events, facts, readonly_mmap, &writer,
++			     cgroup, tgid, repeatable);
+ 	up_write(&p->lock);
+ }
+ 
+@@ -1305,6 +1493,27 @@ void agentfs_dynamic_note_mutation(struct dentry *dentry, u32 events)
+ 	agentfs_dynamic_note(dentry, events, NULL, false);
+ }
+ 
++/*
++ * A birth.
++ * Precedence of the admission rules, the same at every entry point (births,
++ * links, renames): the first rule that applies decides.
++ *   1. range: the names lie inside one clean range (a fresh subtree of the
++ *      scope, or an admitted subtree route without an exception or a PIN)
++ *      and a producer of the scope acts: a namespace or content change of
++ *      the range, with no record of the name's own;
++ *   2. alias group: a producer's hard link of a clean object of the scope
++ *      binds and seals both names, and a group migrates whole;
++ *   3. provenance: a name bound to a clean object of the scope's producers
++ *      (its overlay inode says so) is a producer birth at that name;
++ *   4. exact record: a producer rebirth over deletions alone, and the
++ *      publication by the process that wrote the file alone; a replaced
++ *      object with another name, a rename or a link poisons the name;
++ *   5. conservative: the names are ambiguous or unsupported.
++ * The precedence-* cases of agentfs-interval-test.py hold one cell each.
++ * Here: 1 is a birth under a clean range record (no record of its own,
++ * evidence_note_locked()); 3 marks the new inode clean
++ * (evidence_provenance()); 4 is the rebirth in evidence_update().
++ */
+ void agentfs_dynamic_note_birth(struct dentry *dentry, struct inode *inode,
+ 				u32 type, enum agentfs_owner owner)
+ {
+@@ -1312,6 +1521,7 @@ void agentfs_dynamic_note_birth(struct dentry *dentry, struct inode *inode,
+ 		.inode = inode,
+ 		.type = type,
+ 		.owner = owner,
++		.created = true,
+ 	};
+ 
+ 	if (WARN_ON_ONCE(!inode ||
+@@ -1323,21 +1533,801 @@ void agentfs_dynamic_note_birth(struct dentry *dentry, struct inode *inode,
+ 		&facts, false);
+ }
+ 
++/* Mount-relative path of @dentry, or NULL when it cannot be resolved. */
++static const char *evidence_dentry_path(struct dentry *dentry, char *buffer,
++					int size)
++{
++	unsigned int seq, attempt;
++	char *path = NULL;
++
++	for (attempt = 0; attempt < AGENTFS_RENAME_MAX_ATTEMPTS; attempt++) {
++		seq = read_seqbegin(&rename_lock);
++		path = dentry_path_raw(dentry, buffer, size);
++		if (!read_seqretry(&rename_lock, seq))
++			break;
++	}
++	if (attempt == AGENTFS_RENAME_MAX_ATTEMPTS || IS_ERR(path) ||
++	    !path[0] || !path[1])
++		return NULL;
++	return path + 1;
++}
++
++/* Whether @path can be a sealed name: it gets an exact record of its own (no
++ * complete range record of a fresh subtree covers it instead) and no route
++ * covers it. Caller holds p->lock, shared or exclusive.
++ */
++static bool evidence_sealable_path(struct ovl_fs *ofs, const char *path)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct ovl_agentfs_record *r = agentfs_evidence_find(ofs, path, true);
++	unsigned int i;
++
++	if (r && (strcmp(r->path, path) ? r->flags & OVL_AGENTFS_COMPLETE :
++		  r->flags & OVL_AGENTFS_PROTECTED))
++		return false;
++	for (i = 0; i < p->nr_rules; i++)
++		if (evidence_pin_covers(p->rules[i].path, p->rules[i].scope, path))
++			return false;
++	return true;
++}
++
++static void evidence_count_match(struct agentfs_evidence_record *record,
++				 void *opaque)
++{
++	(*(unsigned int *)opaque)++;
++}
++
++/* The complete, clean subtree range that covers @path, a name inside a fresh
++ * subtree or an admitted subtree route, when neither @path nor any name below
++ * it has a record, an exception or a PIN of its own; NULL otherwise. A clean
++ * range has seen every change of every object inside it, and every link of
++ * those objects stayed inside it. Caller holds p->lock.
++ */
++static struct ovl_agentfs_record *evidence_clean_cover(struct ovl_fs *ofs,
++						       const char *path)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct ovl_agentfs_record *r = agentfs_evidence_find(ofs, path, true);
++	unsigned int nr = 0;
++
++	if (!r || !strcmp(r->path, path) ||
++	    r->type != OVL_AGENTFS_POLICY_SUBTREE ||
++	    (r->flags & (OVL_AGENTFS_COMPLETE | EVIDENCE_BAD |
++			 OVL_AGENTFS_PRESERVE_RANGE)) != OVL_AGENTFS_COMPLETE ||
++	    evidence_exception_count(p, r->root_id) || evidence_pinned(p, path))
++		return NULL;
++	agentfs_evidence_index_matches(&p->active_index, path, false, true,
++				       evidence_count_match, &nr);
++	return nr ? NULL : r;
++}
++
++/* Whether @path is a fresh subtree root that this scope's producers created,
++ * clean, with nothing below it recorded on its own: a producer may move it
++ * as a whole (rustc renames "s-<id>-working" to its final session name).
++ * Caller holds p->lock.
++ */
++static bool evidence_fresh_root(struct ovl_fs *ofs, const char *path)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	const u32 born = OVL_AGENTFS_BORN | OVL_AGENTFS_COMPLETE;
++	struct ovl_agentfs_record *r = agentfs_evidence_find(ofs, path, false);
++	unsigned int nr = 0;
++
++	if (!r || r->type != OVL_AGENTFS_POLICY_SUBTREE ||
++	    (r->flags & born) != born ||
++	    r->flags & (EVIDENCE_BAD | OVL_AGENTFS_PROTECTED |
++			OVL_AGENTFS_PRESERVE_RANGE) ||
++	    r->presence != OVL_AGENTFS_PRESENT ||
++	    r->birth_scope != p->scope_id ||
++	    evidence_exception_count(p, r->root_id) || evidence_pinned(p, path))
++		return false;
++	agentfs_evidence_index_matches(&p->active_index, path, false, true,
++				       evidence_count_match, &nr);
++	return nr == 1;
++}
++
++/* A sealed name never has a sole writing process: the changes through the
++ * object's other names do not reach its record (evidence_publishable()). */
++static void evidence_seal_name(struct ovl_fs *ofs, const char *path)
++{
++	struct ovl_agentfs_record *r = agentfs_evidence_find(ofs, path, false);
++	struct agentfs_evidence_record *record;
++
++	if (!r)
++		return;
++	record = container_of(r, struct agentfs_evidence_record, data);
++	record->kflags |= AGENTFS_KF_SEAL;
++	record->solo_tgid = 0;
++}
++
++/*
++ * A producer's hard link of a clean object of the scope's producers (cargo
++ * links "deps/rg-<hash>" to "rg"), in one exclusive section: a producer
++ * namespace event at the old name and a producer birth at the new one under
++ * the ordinary rules, both names sealed. Each name needs an exact record of
++ * its own: a name inside a fresh subtree or under a route keeps the link
++ * unsupported, unless both names are inside one clean subtree range, which
++ * then only sees a producer's namespace change. Returns whether the link was
++ * recorded so.
++ */
++static bool evidence_note_bind_link(struct dentry *old, struct dentry *new)
++{
++	struct ovl_fs *ofs = OVL_FS(old->d_sb);
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct inode *inode = d_inode(new);
++	struct evidence_inode_facts facts = {
++		.inode = inode,
++		.type = OVL_AGENTFS_POLICY_EXACT_FILE,
++		.alias = true,
++	};
++	struct ovl_agentfs_writer_identity writer = {};
++	char old_buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	char new_buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	const char *old_path, *new_path;
++	struct ovl_agentfs_record *cover;
++	const u32 tgid = task_tgid_nr(current);
++	bool bound;
++	u64 cgroup;
++
++	if (!READ_ONCE(p->enabled) || !inode || inode != d_inode(old) ||
++	    !S_ISREG(inode->i_mode))
++		return false;
++	evidence_writer_identity(&writer);
++	rcu_read_lock();
++	cgroup = cgroup_id(task_dfl_cgroup(current));
++	rcu_read_unlock();
++	agentfs_evidence_lock(p);
++	old_path = evidence_dentry_path(old, old_buffer, sizeof(old_buffer));
++	new_path = evidence_dentry_path(new, new_buffer, sizeof(new_buffer));
++	bound = old_path && new_path && p->enabled && !p->transitioning &&
++		!p->admission_disabled && !p->recovery_fenced &&
++		evidence_in_scope(p) && evidence_writer(p, &writer);
++	cover = bound ? evidence_clean_cover(ofs, old_path) : NULL;
++	if (cover && evidence_clean_cover(ofs, new_path) == cover) {
++		/* Both names inside one clean range: it moves as a whole. */
++		evidence_note_locked(ofs, old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_LINK, NULL, false, &writer,
++				     cgroup, tgid, false);
++		evidence_note_locked(ofs, new, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_LINK, NULL, false, &writer,
++				     cgroup, tgid, false);
++		up_write(&p->lock);
++		return true;
++	}
++	bound = bound && evidence_prov_clean(p, inode) &&
++		evidence_sealable_path(ofs, old_path) &&
++		evidence_sealable_path(ofs, new_path);
++	if (bound) {
++		facts.owner = OVL_I(inode)->agentfs_owner;
++		evidence_note_locked(ofs, old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_LINK, &facts, false, &writer,
++				     cgroup, tgid, false);
++		evidence_seal_name(ofs, old_path);
++		evidence_note_locked(ofs, new, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_BIRTH | AGENTFS_EVENT_LINK,
++				     &facts, false, &writer, cgroup, tgid, false);
++		evidence_seal_name(ofs, new_path);
++	}
++	up_write(&p->lock);
++	return bound;
++}
++
++/*
++ * A hard link.
++ * Precedence of the admission rules, the same at every entry point (births,
++ * links, renames): the first rule that applies decides.
++ *   1. range: the names lie inside one clean range (a fresh subtree of the
++ *      scope, or an admitted subtree route without an exception or a PIN)
++ *      and a producer of the scope acts: a namespace or content change of
++ *      the range, with no record of the name's own;
++ *   2. alias group: a producer's hard link of a clean object of the scope
++ *      binds and seals both names, and a group migrates whole;
++ *   3. provenance: a name bound to a clean object of the scope's producers
++ *      (its overlay inode says so) is a producer birth at that name;
++ *   4. exact record: a producer rebirth over deletions alone, and the
++ *      publication by the process that wrote the file alone; a replaced
++ *      object with another name, a rename or a link poisons the name;
++ *   5. conservative: the names are ambiguous or unsupported.
++ * The precedence-* cases of agentfs-interval-test.py hold one cell each.
++ * Here: 1 and 2 are evidence_note_bind_link() (its cover branch, then the
++ * bind and seal); 5 below.
++ */
+ void agentfs_dynamic_note_link(struct dentry *old, struct dentry *new)
+ {
++	if (evidence_note_bind_link(old, new))
++		return;
+ 	agentfs_dynamic_note_mutation(old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
+-		OVL_AGENTFS_SUMMARY_UNSUPPORTED);
++		OVL_AGENTFS_SUMMARY_UNSUPPORTED | AGENTFS_EVENT_LINK);
+ 	agentfs_dynamic_note_mutation(new, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
+-		OVL_AGENTFS_SUMMARY_UNSUPPORTED);
++		OVL_AGENTFS_SUMMARY_UNSUPPORTED | AGENTFS_EVENT_LINK);
++}
++
++/*
++ * Whether @path names the complete file that the current producer process
++ * created in this scope and alone changed since: the source of a rename that
++ * publishes it (clang writes "x-%%%%%%%%.o.tmp" and renames it to "x.o").
++ * Every byte of the file comes from this scope's producer, and the process
++ * that renames it is the one that wrote it. A file born in another scope or
++ * interval, partly written, written by another process, aliased, routed or
++ * without an exact record of its own (inside a fresh subtree) does not
++ * qualify. Caller holds p->lock, shared or exclusive.
++ */
++static bool evidence_publishable(struct ovl_fs *ofs, const char *path,
++		struct inode *inode,
++		const struct ovl_agentfs_writer_identity *writer, u32 tgid)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	const u32 born = OVL_AGENTFS_BORN | OVL_AGENTFS_COMPLETE;
++	struct agentfs_evidence_record *record;
++	struct ovl_agentfs_record *r;
++
++	if (!p->enabled || p->transitioning || !tgid || !inode ||
++	    !S_ISREG(inode->i_mode) || inode->i_nlink != 1 ||
++	    !evidence_in_scope(p) || !evidence_writer(p, writer))
++		return false;
++	r = agentfs_evidence_find(ofs, path, false);
++	if (!r)
++		return false;
++	record = container_of(r, struct agentfs_evidence_record, data);
++	return r->type == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		r->presence == OVL_AGENTFS_PRESENT && (r->flags & born) == born &&
++		!(r->flags & (EVIDENCE_BAD | OVL_AGENTFS_PROTECTED |
++			      OVL_AGENTFS_PRESERVE_RANGE)) &&
++		!(record->kflags & AGENTFS_KF_REBIRTH_POISONED) &&
++		record->solo_tgid == tgid &&
++		r->incarnation && r->birth_scope == p->scope_id &&
++		r->last_producer_scope == p->scope_id;
++}
++
++/*
++ * Whether a producer of the scope renames, as a binding of the general rule,
++ * the object at @path: a regular file that a producer of this scope created
++ * and only producers of this scope changed or linked since, whichever
++ * producer process renames it and wherever the object was created (also in a
++ * fresh subtree, without an exact record of its own: rustc renames
++ * "rmetaXXXXXX/full.rmeta" to "lib*.rmeta"). Its bytes are the scope's
++ * producer output as much as those of a file written in place. A linked
++ * object's names must each have an exact record of their own (none inside a
++ * fresh subtree, whose range would then share an object with a name outside
++ * it), and its new name is sealed (evidence_note_publish()). A routed or
++ * pinned source and a mount whose admission is disabled do not qualify.
++ * Caller holds p->lock, shared or exclusive.
++ */
++static bool evidence_rebindable(struct ovl_fs *ofs, const char *path,
++		struct inode *inode,
++		const struct ovl_agentfs_writer_identity *writer)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct ovl_agentfs_record *r;
++
++	if (!p->enabled || p->transitioning || p->admission_disabled ||
++	    p->recovery_fenced || !inode || !S_ISREG(inode->i_mode) ||
++	    !evidence_prov_clean(p, inode) ||
++	    (inode->i_nlink != 1 &&
++	     (!(READ_ONCE(OVL_I(inode)->agentfs_prov) & AGENTFS_PROV_ALIASED) ||
++	      !evidence_sealable_path(ofs, path))) ||
++	    !evidence_in_scope(p) || !evidence_writer(p, writer) ||
++	    evidence_pinned(p, path))
++		return false;
++	r = agentfs_evidence_find(ofs, path, false);
++	return !r || !(r->flags & OVL_AGENTFS_PROTECTED);
++}
++
++/* Whether @path is an admitted exact-file sidecar route. Caller holds p->lock. */
++static bool evidence_admitted_exact_route(struct agentfs_dynamic_policy *p,
++					  const char *path)
++{
++	unsigned int i;
++
++	for (i = 0; i < p->nr_rules; i++) {
++		struct agentfs_dynamic_rule *rule = &p->rules[i];
++
++		if (!strcmp(rule->path, path))
++			return !rule->pinned &&
++				rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++				rule->state == OVL_AGENTFS_POLICY_ADMITTED &&
++				rule->owner == AGENTFS_OWNER_SIDECAR;
++	}
++	return false;
+ }
+ 
+-void agentfs_dynamic_note_rename(struct dentry *old, struct dentry *new)
++/*
++ * A directory renamed onto a name that an upper whiteout masks (restore hides
++ * an admitted name's older lower version that way) while the sidecar holds
++ * nothing there: ovl_rename() exchanges the directory with a whiteout at the
++ * destination's backing name and then removes that whiteout from the source,
++ * as over any whiteout. Give the sidecar that whiteout; it hides nothing the
++ * upper whiteout does not hide already. Caller holds no backing locks.
++ */
++static int evidence_sidecar_mask(struct ovl_fs *ofs, struct dentry *new)
++{
++	struct vfsmount *mnt = ovl_sidecar_mnt(ofs);
++	struct dentry *parent, *this;
++	const struct cred *old_cred;
++	int err;
++
++	err = mnt_want_write(mnt);
++	if (err)
++		return err;
++	old_cred = ovl_override_creds(new->d_sb);
++	parent = ovl_sidecar_parent(ofs, new->d_parent);
++	err = PTR_ERR_OR_ZERO(parent);
++	if (err)
++		goto out;
++	inode_lock_nested(d_inode(parent), I_MUTEX_PARENT);
++	this = ovl_lookup_sidecar(ofs, new->d_name.name, parent,
++				  new->d_name.len);
++	err = PTR_ERR_OR_ZERO(this);
++	if (!err) {
++		if (d_is_negative(this))
++			err = vfs_mknod(mnt_idmap(mnt), d_inode(parent), this,
++					S_IFCHR | WHITEOUT_MODE, WHITEOUT_DEV);
++		else if (!ovl_is_whiteout(this))
++			err = -EEXIST;
++		dput(this);
++	}
++	inode_unlock(d_inode(parent));
++	dput(parent);
++out:
++	revert_creds(old_cred);
++	mnt_drop_write(mnt);
++	return err;
++}
++
++/* Before a rename on a sidecar mount: whether it may publish (the renaming
++ * process's own complete file, or a clean object of the scope's producers
++ * renamed by any producer of the scope), or else whether a producer of the
++ * scope renames a regular file with one link onto an admitted exact-file
++ * sidecar route (a publication that cannot be proven, as when admission is
++ * disabled). The note after the rename checks publication again under the
++ * exclusive lock; a rename into the sidecar that does not publish leaves the
++ * route ambiguous, and the PIN that the next save requires moves the object
++ * back to the upper layer. */
++static void agentfs_evidence_rename_prepare(struct dentry *old,
++					    struct dentry *new,
++					    unsigned int flags,
++					    struct agentfs_rename_facts *facts)
++{
++	struct ovl_fs *ofs = OVL_FS(old->d_sb);
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct ovl_agentfs_writer_identity writer = {};
++	char buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	const char *path;
++
++	facts->prepared = true;
++	facts->replaced = d_is_positive(new) && !d_is_dir(new);
++	facts->replaced_unsupported = facts->replaced &&
++		(!d_is_reg(new) || d_inode(new)->i_nlink > 1);
++	if (!READ_ONCE(p->enabled) || flags & RENAME_EXCHANGE ||
++	    !d_is_reg(old) || d_is_dir(new))
++		return;
++	evidence_writer_identity(&writer);
++	down_read(&p->lock);
++	path = evidence_dentry_path(old, buffer, sizeof(buffer));
++	facts->candidate = path && (evidence_publishable(ofs, path,
++			d_inode(old), &writer, task_tgid_nr(current)) ||
++		evidence_rebindable(ofs, path, d_inode(old), &writer));
++	if (!facts->candidate && d_inode(old)->i_nlink == 1 &&
++	    !p->transitioning && evidence_in_scope(p) &&
++	    evidence_writer(p, &writer)) {
++		path = evidence_dentry_path(new, buffer, sizeof(buffer));
++		facts->producer_onto_route = path &&
++			evidence_admitted_exact_route(p, path);
++	}
++	up_read(&p->lock);
++}
++
++/*
++ * A rename between a name of the upper layer and a name of the sidecar: the
++ * object moves to the new name's layer, so a route decides where an object is
++ * kept, never whether a rename succeeds. On a dynamic mount:
++ * - into the sidecar: a regular file or symlink with one link, or a directory
++ *   that is not merged with a lower one and holds no file with more than one
++ *   name, whoever renames it. A non-directory with lower data or a copy-up
++ *   origin crosses as a complete upper copy (never a metacopy); ovl_rename()
++ *   leaves a whiteout at the old name over its lower version. The note keeps a
++ *   clean producer file or a fresh producer subtree root of the scope
++ *   admissible; anything else leaves the route ambiguous, and
++ *   agentfs_evidence_save_check() refuses the next checkpoint until a PIN or
++ *   an EVICT moves the object back to the upper layer.
++ * - out of the sidecar: a regular file or symlink with one link, copied up
++ *   with its data first when it is not in the sidecar yet; it becomes
++ *   persistent with the next checkpoint, and a route it leaves becomes dead.
++ * Refused (EXDEV): an object with more than one name (its names would span
++ * the two layers, and a sidecar name could change an inode that the next
++ * checkpoint freezes), an exchange (the other object would cross too), a
++ * directory out of the sidecar (a name inside it may share its inode with a
++ * sidecar name outside; mv copies instead), a directory with lower contents
++ * or an origin (the sidecar has no lower stack), any directory on a mount
++ * with redirect_dir or metacopy, and any crossing on a mount without dynamic
++ * evidence. A sidecar whiteout given for an exchange stays when the
++ * rename then fails: it hides only what the upper whiteout hides, a dead
++ * route's removal or a restore clears it, and a cold recovery that finds it
++ * refuses (conflict), failing closed.
++ */
++static int evidence_rename_across(struct ovl_fs *ofs, struct dentry *old,
++				  struct dentry *new, unsigned int flags,
++				  struct agentfs_rename_facts *facts)
++{
++	const bool dir = d_is_dir(old);
++	enum ovl_path_type type;
++	int err;
++
++	if (!READ_ONCE(ofs->dynamic_policy.enabled) ||
++	    flags & RENAME_EXCHANGE || (!dir && d_inode(old)->i_nlink != 1) ||
++	    (dir && facts->new_owner != AGENTFS_OWNER_SIDECAR))
++		return -EXDEV;
++	type = ovl_path_type(old);
++	/* The sidecar follows no redirect and finds no metacopy data: on a
++	 * mount that makes either, a directory's descendants could hide lower
++	 * contents, so directories stay in their layer there. */
++	if (dir && (OVL_TYPE_MERGE(type) || OVL_TYPE_ORIGIN(type) ||
++		    !OVL_TYPE_UPPER(type) || ovl_redirect_dir(ofs) ||
++		    ofs->config.metacopy))
++		return -EXDEV;
++	if (!dir && (!OVL_TYPE_UPPER(type) || ovl_is_metacopy_dentry(old) ||
++		     (OVL_TYPE_ORIGIN(type) &&
++		      facts->old_owner == AGENTFS_OWNER_UPPER))) {
++		err = ovl_copy_up_with_data(old);
++		if (err)
++			return err;
++		if (facts->new_owner == AGENTFS_OWNER_SIDECAR)
++			facts->candidate = false;
++	}
++	/* Its names must all move: no file inside with another name. Checked
++	 * before anything is written, so a refusal leaves nothing behind. */
++	if (dir) {
++		err = agentfs_subtree_links_closed(ofs, old);
++		if (err)
++			return err;
++	}
++	/* ovl_rename() exchanges over a whiteout at the new name: give the
++	 * sidecar the whiteout that the upper layer holds there. */
++	if (facts->new_owner == AGENTFS_OWNER_SIDECAR &&
++	    ovl_dentry_is_whiteout(new) && (dir || ovl_lower_positive(old))) {
++		err = evidence_sidecar_mask(ofs, new);
++		if (err)
++			return err == -EEXIST ? -EXDEV : err;
++	}
++	/* Unused cached descendants would keep the old owner. */
++	if (dir)
++		shrink_dcache_parent(old);
++	facts->moved = true;
++	return 0;
++}
++
++/*
++ * ovl_rename() on a sidecar mount: the owners of both names, the evidence
++ * facts of the rename, and whether its object may cross between the layers.
++ * Without any static or dynamic rule both names stay in the upper layer; a
++ * rename within one layer evaluates no crossing condition.
++ */
++int agentfs_rename_decide(struct ovl_fs *ofs, struct dentry *old,
++			  struct dentry *new, unsigned int flags,
++			  struct agentfs_rename_facts *facts)
+ {
+-	/* Hooks run before d_move. Conservative namespace rejection preserves both
+-	 * endpoints and ancestor tombstones; renamers do not prove source bytes.
++	enum agentfs_owner from = AGENTFS_OWNER_UPPER;
++	enum agentfs_owner to = AGENTFS_OWNER_UPPER;
++
++	if (READ_ONCE(ofs->nr_classify_rules) ||
++	    READ_ONCE(ofs->dynamic_policy.nr_rules)) {
++		from = ovl_dentry_owner(ofs, old);
++		to = ovl_dentry_owner(ofs, new);
++	}
++	facts->old_owner = from;
++	facts->new_owner = to;
++	agentfs_evidence_rename_prepare(old, new, flags, facts);
++	if (from == to)
++		return 0;
++	return evidence_rename_across(ofs, old, new, flags, facts);
++}
++
++/*
++ * A publishing rename (evidence_publishable() or evidence_rebindable(),
++ * checked again under the exclusive lock), in one exclusive section so that
++ * no export sees a step between: the source name's deletion by the producer,
++ * the deletion of an object the rename replaced (as any deletion before a
++ * rebirth: an aliased or non-regular one poisons the name), and a producer
++ * birth of the file at the new name. The birth then follows the ordinary
++ * rules: a first birth, a rebirth over deletions alone, or ambiguity at a PIN
++ * route.
++ */
++static bool evidence_note_publish(struct dentry *old, struct dentry *new,
++				  const struct agentfs_rename_facts *facts)
++{
++	struct ovl_fs *ofs = OVL_FS(old->d_sb);
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct inode *inode = d_inode(old);
++	const bool alias = inode->i_nlink > 1;
++	const struct evidence_inode_facts source = {
++		.inode = inode,
++		.type = OVL_AGENTFS_POLICY_EXACT_FILE,
++		.owner = facts->old_owner,
++		.alias = alias,
++	};
++	const struct evidence_inode_facts birth = {
++		.inode = inode,
++		.type = OVL_AGENTFS_POLICY_EXACT_FILE,
++		.owner = facts->new_owner,
++		.alias = alias,
++	};
++	char new_buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	struct ovl_agentfs_writer_identity writer = {};
++	char buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	const u32 tgid = task_tgid_nr(current);
++	const char *path;
++	bool published;
++	u64 cgroup;
++
++	evidence_writer_identity(&writer);
++	rcu_read_lock();
++	cgroup = cgroup_id(task_dfl_cgroup(current));
++	rcu_read_unlock();
++	agentfs_evidence_lock(p);
++	path = evidence_dentry_path(old, buffer, sizeof(buffer));
++	published = path && (evidence_publishable(ofs, path, inode, &writer,
++						  tgid) ||
++			     evidence_rebindable(ofs, path, inode, &writer));
++	if (published && alias) {
++		const char *new_path = evidence_dentry_path(new, new_buffer,
++							    sizeof(new_buffer));
++
++		published = new_path && evidence_sealable_path(ofs, new_path);
++	}
++	if (published) {
++		evidence_note_locked(ofs, old,
++			OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY | AGENTFS_EVENT_DELETE,
++			&source, false, &writer, cgroup, tgid, false);
++		if (facts->replaced)
++			evidence_note_locked(ofs, new,
++				OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				AGENTFS_EVENT_DELETE |
++				(facts->replaced_unsupported ?
++				 OVL_AGENTFS_SUMMARY_UNSUPPORTED : 0),
++				NULL, false, &writer, cgroup, tgid, false);
++		evidence_note_locked(ofs, new,
++			OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY | AGENTFS_EVENT_BIRTH,
++			&birth, false, &writer, cgroup, tgid, false);
++		/* Hooks run before d_move: @new still has the new name. */
++		path = alias ? evidence_dentry_path(new, new_buffer,
++						    sizeof(new_buffer)) : NULL;
++		if (path)
++			evidence_seal_name(ofs, path);
++	}
++	up_write(&p->lock);
++	return published;
++}
++
++/*
++ * A producer's rename that keeps a clean subtree range clean, in one exclusive
++ * section: both names inside one clean range (a file, a directory, also over
++ * a replaced object), recorded as producer namespace changes of the range; or
++ * a fresh subtree root of this scope moved as a whole to a new name, recorded
++ * as the root's deletion by the producer and a producer birth of the subtree
++ * at the new name (or, inside another clean range, a producer change of that
++ * range). Anything else is left to the conservative rejection.
++ */
++static bool evidence_note_subtree_rename(struct dentry *old, struct dentry *new)
++{
++	struct ovl_fs *ofs = OVL_FS(old->d_sb);
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct ovl_agentfs_writer_identity writer = {};
++	char old_buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	char new_buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1];
++	struct evidence_inode_facts facts = {
++		.inode = d_inode(old),
++		.type = OVL_AGENTFS_POLICY_SUBTREE,
++	};
++	struct ovl_agentfs_record *cover;
++	const char *old_path, *new_path;
++	const u32 tgid = task_tgid_nr(current);
++	bool done = false;
++	u64 cgroup;
++
++	if (!READ_ONCE(p->enabled) || !d_inode(old))
++		return false;
++	evidence_writer_identity(&writer);
++	rcu_read_lock();
++	cgroup = cgroup_id(task_dfl_cgroup(current));
++	rcu_read_unlock();
++	agentfs_evidence_lock(p);
++	old_path = evidence_dentry_path(old, old_buffer, sizeof(old_buffer));
++	new_path = evidence_dentry_path(new, new_buffer, sizeof(new_buffer));
++	if (!old_path || !new_path || p->transitioning ||
++	    !evidence_in_scope(p) || !evidence_writer(p, &writer))
++		goto out;
++	cover = evidence_clean_cover(ofs, old_path);
++	if (cover && evidence_clean_cover(ofs, new_path) == cover) {
++		evidence_note_locked(ofs, old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_DELETE, NULL, false, &writer,
++				     cgroup, tgid, false);
++		evidence_note_locked(ofs, new, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     (d_is_positive(new) ? AGENTFS_EVENT_DELETE : 0),
++				     NULL, false, &writer, cgroup, tgid, false);
++		done = true;
++	} else if (d_is_dir(old) && d_is_negative(new) &&
++		   !p->admission_disabled && !evidence_pinned(p, new_path) &&
++		   evidence_fresh_root(ofs, old_path)) {
++		evidence_note_locked(ofs, old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_DELETE, NULL, false, &writer,
++				     cgroup, tgid, false);
++		facts.owner = OVL_I(d_inode(old))->agentfs_owner;
++		evidence_note_locked(ofs, new, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     (evidence_clean_cover(ofs, new_path) ? 0 :
++				      AGENTFS_EVENT_BIRTH), &facts, false,
++				     &writer, cgroup, tgid, false);
++		done = true;
++	}
++out:
++	up_write(&p->lock);
++	return done;
++}
++
++/*
++ * A directory moved between the layers: shrink_dcache_parent() dropped only
++ * its unused descendants. One still in use (a process's cwd, an open file)
++ * kept the policy and owner its inode cached for the old layer: a file
++ * created in it would land in a skeleton of that layer, hidden in the merged
++ * view, and a checkpoint would count it in the wrong layer. Every cached
++ * dentry below the directory is classified again on its next use and takes
++ * the owner of the directory's new layer, where its real dentry moved too.
++ * The walk is d_walk() (static in fs/dcache.c) with this one action; it
++ * meets only what the shrink left: dentries in use and their ancestors.
++ * Known window: until the VFS d_move() gives the directory its new name, a
++ * lookup or create in such a descendant classifies it by the old path and can
++ * cache the old owner again.
++ */
++static void evidence_moved_directory(struct dentry *top, u8 owner)
++{
++	struct dentry *this_parent, *dentry;
++	unsigned int seq = 0;
++
++again:
++	read_seqbegin_or_lock(&rename_lock, &seq);
++	this_parent = top;
++	spin_lock(&this_parent->d_lock);
++repeat:
++	dentry = d_first_child(this_parent);
++resume:
++	hlist_for_each_entry_from(dentry, d_sib) {
++		struct inode *inode;
++
++		if (unlikely(dentry->d_flags & DCACHE_DENTRY_CURSOR))
++			continue;
++		spin_lock_nested(&dentry->d_lock, DENTRY_D_LOCK_NESTED);
++		inode = dentry->d_inode;
++		if (inode) {
++			WRITE_ONCE(OVL_I(inode)->agentfs_policy_valid, 0);
++			WRITE_ONCE(OVL_I(inode)->agentfs_owner, owner);
++		}
++		if (!hlist_empty(&dentry->d_children)) {
++			spin_unlock(&this_parent->d_lock);
++			spin_release(&dentry->d_lock.dep_map, _RET_IP_);
++			this_parent = dentry;
++			spin_acquire(&this_parent->d_lock.dep_map, 0, 1, _RET_IP_);
++			goto repeat;
++		}
++		spin_unlock(&dentry->d_lock);
++	}
++	rcu_read_lock();
++ascend:
++	if (this_parent != top) {
++		dentry = this_parent;
++		this_parent = dentry->d_parent;
++		spin_unlock(&dentry->d_lock);
++		spin_lock(&this_parent->d_lock);
++		/* A rename may have moved us under another parent. */
++		if (need_seqretry(&rename_lock, seq))
++			goto rename_retry;
++		hlist_for_each_entry_continue(dentry, d_sib) {
++			if (likely(!(dentry->d_flags & DCACHE_DENTRY_KILLED))) {
++				rcu_read_unlock();
++				goto resume;
++			}
++		}
++		goto ascend;
++	}
++	if (need_seqretry(&rename_lock, seq))
++		goto rename_retry;
++	rcu_read_unlock();
++	spin_unlock(&this_parent->d_lock);
++	done_seqretry(&rename_lock, seq);
++	return;
++
++rename_retry:
++	spin_unlock(&this_parent->d_lock);
++	rcu_read_unlock();
++	seq = 1;
++	goto again;
++}
++
++/*
++ * A rename.
++ * Precedence of the admission rules, the same at every entry point (births,
++ * links, renames): the first rule that applies decides.
++ *   1. range: the names lie inside one clean range (a fresh subtree of the
++ *      scope, or an admitted subtree route without an exception or a PIN)
++ *      and a producer of the scope acts: a namespace or content change of
++ *      the range, with no record of the name's own;
++ *   2. alias group: a producer's hard link of a clean object of the scope
++ *      binds and seals both names, and a group migrates whole;
++ *   3. provenance: a name bound to a clean object of the scope's producers
++ *      (its overlay inode says so) is a producer birth at that name;
++ *   4. exact record: a producer rebirth over deletions alone, and the
++ *      publication by the process that wrote the file alone; a replaced
++ *      object with another name, a rename or a link poisons the name;
++ *   5. conservative: the names are ambiguous or unsupported.
++ * The precedence-* cases of agentfs-interval-test.py hold one cell each.
++ * Here: 1 is evidence_note_subtree_rename(), tried first for a candidate
++ * that moves nothing; 3 and 4 are evidence_note_publish() (a clean object of
++ * the scope, evidence_rebindable(); the writing process's own file,
++ * evidence_publishable()); 1 again for a fresh subtree root moved whole; 5
++ * last. Whether the object may cross between the layers is decided before,
++ * in agentfs_rename_decide().
++ */
++void agentfs_dynamic_note_rename(struct dentry *old, struct dentry *new,
++				 const struct agentfs_rename_facts *facts)
++{
++	if (facts->moved && d_is_dir(old))
++		evidence_moved_directory(old, facts->new_owner);
++	/* Hooks run before d_move. A producer that publishes a complete file
++	 * gives the new name a producer birth. Any other rename is a
++	 * conservative namespace rejection that preserves both endpoints and
++	 * ancestor tombstones; renamers do not prove source bytes.
+ 	 */
+-	agentfs_dynamic_note_mutation(old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
+-		OVL_AGENTFS_SUMMARY_AMBIGUOUS | AGENTFS_EVENT_DELETE);
++	/*
++	 * A producer's rename inside one clean range is a namespace change of
++	 * that range, before it could be a publication: rustc renames its new
++	 * metadata over deps/lib<crate>.rmeta, whose previous object also has
++	 * the incremental session's name, and the publication's rule for a
++	 * replaced object with another name (it poisons an exact name's
++	 * rebirth) would make the whole range unsupported. Inside a clean range
++	 * every name of every object stays inside it: a link out of the range
++	 * or into it is unsupported at once (evidence_note_bind_link()), a link
++	 * between the layers or between routes is EXDEV, and a directory moves
++	 * into the sidecar only with all its names (agentfs_subtree_links_closed()).
++	 * So the replaced name only loses a name of an object the range keeps
++	 * whole, and gets a DELETE. Both covers are compared and recorded under
++	 * one lock (evidence_note_subtree_rename(), which also keeps the writer,
++	 * scope and transition conditions); a range with an exception or a PIN
++	 * has no clean cover and publishes as before.
++	 */
++	if (facts->candidate && !facts->moved &&
++	    evidence_note_subtree_rename(old, new))
++		return;
++	if (facts->candidate && evidence_note_publish(old, new, facts))
++		return;
++	/* A fresh subtree root of the scope keeps its range clean also when
++	 * the rename moved it into the sidecar. */
++	if ((!facts->moved || d_is_dir(old)) &&
++	    evidence_note_subtree_rename(old, new))
++		return;
++	if (facts->moved && facts->new_owner == AGENTFS_OWNER_UPPER) {
++		/* Out of the sidecar: the object left the old name (a route it
++		 * leaves becomes dead, by this renamer's deletion); the new upper
++		 * name has an object of unproven history. */
++		agentfs_dynamic_note_mutation(old,
++			OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY | AGENTFS_EVENT_DELETE);
++	} else if (facts->moved) {
++		/* Moved into the sidecar without proof (any renamer, any object
++		 * evidence_rename_across() lets cross): the source name keeps
++		 * the owner it had; the tainted new name needs a PIN, which
++		 * moves the object back before the next checkpoint. */
++		const struct evidence_inode_facts source = {
++			.inode = d_inode(old),
++			.type = d_is_dir(old) ? OVL_AGENTFS_POLICY_SUBTREE :
++				OVL_AGENTFS_POLICY_EXACT_FILE,
++			.owner = facts->old_owner,
++		};
++
++		agentfs_dynamic_note(old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++			OVL_AGENTFS_SUMMARY_AMBIGUOUS | AGENTFS_EVENT_DELETE,
++			&source, false);
++	} else {
++		agentfs_dynamic_note_mutation(old,
++			OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++			OVL_AGENTFS_SUMMARY_AMBIGUOUS | AGENTFS_EVENT_DELETE);
++	}
+ 	agentfs_dynamic_note_mutation(new, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
+ 		OVL_AGENTFS_SUMMARY_AMBIGUOUS);
+ }
+@@ -1469,6 +2459,7 @@ void agentfs_evidence_reset(struct ovl_fs *ofs)
+ 	evidence_gap(ofs, false, NULL);
+ 	agentfs_recovery_reset(ofs);
+ 	p->observation_epoch++;
++	p->prov_interval++;
+ 	p->scope_id = p->sealed_scope = p->last_scope_id = 0;
+ 	p->scope_cgroup_id = 0;
+ 	if (p->scope_cgroup)
+@@ -1552,11 +2543,157 @@ static u32 evidence_status(struct agentfs_dynamic_policy *p)
+ 		(p->sealed_scope ? OVL_AGENTFS_SCOPE_SEALED : 0);
+ }
+ 
++/* The seal of a scope's end: each sealed name that the scope's producers
++ * made complete is looked up again and its object's provenance checked.
++ */
++struct evidence_seal_entry {
++	u64 root_id;
++	u64 mutation_seq;
++	bool clean;
++	char path[OVL_AGENTFS_POLICY_PATH_MAX];
++};
++
++struct evidence_seal {
++	struct evidence_seal_entry *entries;
++	unsigned int nr;
++};
++
++/* Caller holds p->lock, shared or exclusive. */
++static bool evidence_seal_candidate(struct agentfs_dynamic_policy *p,
++				    const struct agentfs_evidence_record *r)
++{
++	const u32 born = OVL_AGENTFS_BORN | OVL_AGENTFS_COMPLETE;
++
++	return r->kflags & AGENTFS_KF_SEAL && p->scope_id &&
++		(r->data.flags & born) == born &&
++		!(r->data.flags & EVIDENCE_BAD) &&
++		r->data.presence == OVL_AGENTFS_PRESENT &&
++		r->data.type == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		READ_ONCE(r->data.last_producer_scope) == p->scope_id;
++}
++
++/* Whether @path names, through directories only, a regular file whose
++ * object a producer of this scope created and only producers of this scope
++ * changed. An object with more names is admitted only with all of them in
++ * one commit (agentfs_find_groups()). Called without the evidence lock: an
++ * overlay lookup takes it under a directory lock; switch_lock excludes every
++ * control change, including the interval.
++ */
++static bool evidence_seal_lookup(struct super_block *sb,
++				 struct mnt_idmap *idmap, const char *path)
++{
++	struct agentfs_dynamic_policy *p = &OVL_FS(sb)->dynamic_policy;
++	char buffer[OVL_AGENTFS_POLICY_PATH_MAX];
++	struct dentry *cur = dget(sb->s_root), *next;
++	char *rest = buffer, *component;
++	struct inode *inode;
++	bool clean;
++
++	strscpy(buffer, path, sizeof(buffer));
++	while ((component = strsep(&rest, "/")) != NULL) {
++		if (!*component)
++			continue;
++		if (!d_can_lookup(cur)) {
++			dput(cur);
++			return false;
++		}
++		next = lookup_one_unlocked(idmap, component, cur,
++					   strlen(component));
++		dput(cur);
++		if (IS_ERR(next))
++			return false;
++		cur = next;
++	}
++	inode = d_inode(cur);
++	clean = inode && S_ISREG(inode->i_mode) && evidence_prov_clean(p, inode);
++	dput(cur);
++	return clean;
++}
++
++/* Before the exclusive section of a scope end: collect the sealed names under
++ * the shared lock, then look each up without it. A failed allocation leaves
++ * every sealed name unverified, which only refuses.
++ */
++static void evidence_seal_collect(struct file *file, struct evidence_seal *seal)
++{
++	struct super_block *sb = file_inode(file)->i_sb;
++	struct agentfs_dynamic_policy *p = &OVL_FS(sb)->dynamic_policy;
++	struct agentfs_evidence_record *r;
++	unsigned int nr = 0, i;
++
++	down_read(&p->lock);
++	list_for_each_entry(r, &p->records, list)
++		nr += evidence_seal_candidate(p, r);
++	up_read(&p->lock);
++	if (!nr)
++		return;
++	seal->entries = kvcalloc(nr, sizeof(*seal->entries), GFP_KERNEL);
++	if (!seal->entries)
++		return;
++	down_read(&p->lock);
++	list_for_each_entry(r, &p->records, list) {
++		struct evidence_seal_entry *entry;
++
++		if (!evidence_seal_candidate(p, r))
++			continue;
++		if (seal->nr == nr)
++			break;
++		entry = &seal->entries[seal->nr++];
++		entry->root_id = r->data.root_id;
++		entry->mutation_seq = READ_ONCE(r->data.last_mutation_seq);
++		strscpy(entry->path, r->data.path, sizeof(entry->path));
++	}
++	up_read(&p->lock);
++	for (i = 0; i < seal->nr; i++)
++		seal->entries[i].clean = evidence_seal_lookup(sb,
++				mnt_idmap(file->f_path.mnt), seal->entries[i].path);
++}
++
++/* In the exclusive section of the scope end, before the scope closes: a
++ * sealed name stays complete only if its lookup found the object clean and
++ * the record saw no event since; any other one loses its completeness, as an
++ * unsupported alias did.
++ */
++static void evidence_seal_apply(struct ovl_fs *ofs, struct evidence_seal *seal)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct agentfs_evidence_record *r;
++	struct ovl_agentfs_record *data;
++	bool changed = false;
++	unsigned int i;
++
++	for (i = 0; i < seal->nr; i++) {
++		struct evidence_seal_entry *entry = &seal->entries[i];
++
++		data = agentfs_evidence_find(ofs, entry->path, false);
++		if (entry->clean && data && data->root_id == entry->root_id &&
++		    data->last_mutation_seq == entry->mutation_seq)
++			container_of(data, struct agentfs_evidence_record,
++				     data)->kflags |= AGENTFS_KF_SEAL_VERIFIED;
++	}
++	list_for_each_entry(r, &p->records, list) {
++		if (!evidence_seal_candidate(p, r))
++			continue;
++		if (r->kflags & AGENTFS_KF_SEAL_VERIFIED) {
++			r->kflags &= ~AGENTFS_KF_SEAL_VERIFIED;
++			continue;
++		}
++		if (!changed)
++			p->health_seq++;
++		changed = true;
++		r->data.flags &= ~OVL_AGENTFS_COMPLETE;
++		r->data.flags |= OVL_AGENTFS_UNSUPPORTED | OVL_AGENTFS_TAINTED;
++		r->kflags |= AGENTFS_KF_REBIRTH_POISONED;
++		r->data.health_seq = p->health_seq;
++	}
++}
++
+ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+ {
+ 	struct ovl_fs *ofs = OVL_FS(file_inode(file)->i_sb);
+ 	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
+ 	void __user *user = (void __user *)arg;
++	struct evidence_seal seal = {};
+ 	void *data;
+ 	size_t size = _IOC_SIZE(cmd);
+ 	int err;
+@@ -1568,6 +2705,8 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 		mutex_unlock(&ofs->switch_lock);
+ 		return PTR_ERR(data);
+ 	}
++	if (cmd == OVL_IOC_SCOPE_END || cmd == OVL_IOC_WRITER_SCOPE_END)
++		evidence_seal_collect(file, &seal);
+ 	agentfs_evidence_lock(p);
+ 	err = evidence_header(p, data, size, cmd == OVL_IOC_CAPS);
+ 	if (err)
+@@ -1582,7 +2721,8 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			OVL_AGENTFS_CAP_TELEMETRY | OVL_AGENTFS_CAP_RECOVERY_DESCRIPTOR |
+ 			OVL_AGENTFS_CAP_INTERVAL_BOUNDARY |
+ 			OVL_AGENTFS_CAP_EXCEPTIONS |
+-			OVL_AGENTFS_CAP_MANIFEST_REGISTRY | OVL_AGENTFS_CAP_EVICT;
++			OVL_AGENTFS_CAP_MANIFEST_REGISTRY | OVL_AGENTFS_CAP_EVICT |
++			OVL_AGENTFS_CAP_ALIAS_GROUPS;
+ 		c->path_max = OVL_AGENTFS_POLICY_PATH_MAX;
+ 		c->protected_max = OVL_AGENTFS_PROTECTED_MAX;
+ 		c->optional_max = OVL_AGENTFS_OPTIONAL_MAX;
+@@ -1716,8 +2856,11 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			p->scope_manifest_id = p->scope_manifest_version = 0;
+ 			p->baseline = p->mutation_seq;
+ 			p->recovery_locked_out = true;
++			/* No object of an earlier scope is clean in this one. */
++			p->prov_interval++;
+ 		} else if (cmd == OVL_IOC_WRITER_SCOPE_END) {
+ 			if (p->scope_id != s->scope_id) { err = -ENOENT; break; }
++			evidence_seal_apply(ofs, &seal);
+ 			p->sealed_scope = p->scope_id;
+ 			p->sealed_manifest_id = p->sealed_manifest_version = 0;
+ 			p->scope_id = 0;
+@@ -1800,6 +2943,8 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			p->scope_manifest_version = manifest->version;
+ 			p->baseline = p->mutation_seq;
+ 			p->recovery_locked_out = true;
++			/* No object of an earlier scope is clean in this one. */
++			p->prov_interval++;
+ 		} else if (cmd == OVL_IOC_SCOPE_END) {
+ 			if (p->scope_id != s->scope_id ||
+ 			    p->scope_manifest_id != s->manifest_id ||
+@@ -1807,6 +2952,7 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 				err = -ENOENT;
+ 				break;
+ 			}
++			evidence_seal_apply(ofs, &seal);
+ 			p->sealed_scope = p->scope_id;
+ 			p->sealed_manifest_id = p->scope_manifest_id;
+ 			p->sealed_manifest_version = p->scope_manifest_version;
+@@ -1931,6 +3077,7 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 	if (!err && copy_to_user(user, data, size))
+ 		err = -EFAULT;
+ 	mutex_unlock(&ofs->switch_lock);
++	kvfree(seal.entries);
+ 	kfree(data);
+ 	return err;
+ }
+diff --git a/fs/overlayfs/agentfs_policy.c b/fs/overlayfs/agentfs_policy.c
+index 166a89823..4f37a7375 100644
+--- a/fs/overlayfs/agentfs_policy.c
++++ b/fs/overlayfs/agentfs_policy.c
+@@ -32,6 +32,8 @@ enum agentfs_policy_fault_point {
+ 	AGENTFS_FAULT_AFTER_RENAME,
+ 	AGENTFS_FAULT_AFTER_DEST_SYNC,
+ 	AGENTFS_FAULT_BEFORE_BATCH_SYNC,
++	AGENTFS_FAULT_AFTER_GROUP_FIRST,
++	AGENTFS_FAULT_GROUP_UNDO,
+ };
+ 
+ /*
+@@ -44,7 +46,9 @@ module_param_named(agentfs_policy_fault_after, agentfs_policy_fault_after,
+ 		   int, 0600);
+ MODULE_PARM_DESC(agentfs_policy_fault_after,
+ 		 "One-shot migration fault: 1=source sync, 2=rename, 3=destination sync, "
+-		 "4=after a commit's renames, before its parent directory syncs");
++		 "4=after a commit's renames, before its parent directory syncs, "
++		 "5=after the first name of a multi-name object moved (undone), "
++		 "6=the same and its undo");
+ 
+ static bool agentfs_policy_should_fault(enum agentfs_policy_fault_point point)
+ {
+@@ -186,6 +190,16 @@ bool agentfs_dynamic_link_same_root(struct dentry *old, struct dentry *new)
+ 	return same && !raced;
+ }
+ 
++static int agentfs_release_dead_skeleton(struct ovl_fs *ofs,
++					 struct dentry *dentry);
++
++/*
++ * Whether a directory rename or removal must be refused because rules lie
++ * below the directory (EXDEV). A rule below an upper-owned directory whose
++ * sidecar part holds no object is dead: the directory goes in the upper
++ * layer alone once its empty sidecar skeleton is gone (rm -rf build with a
++ * routed build/obj/x.o, after x.o itself was removed).
++ */
+ bool agentfs_dynamic_contains_rules(struct dentry *dentry)
+ {
+ 	struct ovl_fs *ofs = OVL_FS(dentry->d_sb);
+@@ -216,7 +230,10 @@ bool agentfs_dynamic_contains_rules(struct dentry *dentry)
+ 	if (raced)
+ 		found = true;
+ 	up_read(&ofs->dynamic_policy.lock);
+-	return found;
++	if (!found || raced || !ovl_has_sidecar(ofs) ||
++	    ovl_dentry_owner(ofs, dentry) != AGENTFS_OWNER_UPPER)
++		return found;
++	return agentfs_release_dead_skeleton(ofs, dentry) != 0;
+ }
+ 
+ static bool agentfs_path_valid(const char *path, u32 path_len)
+@@ -859,12 +876,20 @@ static void agentfs_drop_write_pair(struct vfsmount *first,
+  */
+ #define AGENTFS_BATCH_PARENTS 32
+ 
++#define AGENTFS_NO_GROUP 0xff
++
+ struct agentfs_move_batch {
+ 	struct path sources[OVL_AGENTFS_POLICY_MAX_ENTRIES];
+ 	unsigned int nr_sources;
+ 	struct path parents[AGENTFS_BATCH_PARENTS];
+ 	unsigned int nr_parents;
+ 	bool deferred;		/* the last move left its parent syncs here */
++	/* Entries naming one object with more than one name: the group's
++	 * first entry in commit order, the overlay dentries resolved before
++	 * any move, and whether the group holds all of the object's names. */
++	u8 group_of[OVL_AGENTFS_POLICY_MAX_ENTRIES];
++	bool group_complete[OVL_AGENTFS_POLICY_MAX_ENTRIES];
++	struct dentry *group_targets[OVL_AGENTFS_POLICY_MAX_ENTRIES];
+ };
+ 
+ static bool agentfs_batch_prepared(const struct agentfs_move_batch *batch,
+@@ -899,6 +924,10 @@ static void agentfs_batch_release(struct agentfs_move_batch *batch)
+ {
+ 	unsigned int i;
+ 
++	for (i = 0; i < OVL_AGENTFS_POLICY_MAX_ENTRIES; i++)
++		if (!IS_ERR_OR_NULL(batch->group_targets[i]))
++			dput(batch->group_targets[i]);
++	memset(batch->group_targets, 0, sizeof(batch->group_targets));
+ 	for (i = 0; i < batch->nr_sources; i++)
+ 		dput(batch->sources[i].dentry);
+ 	for (i = 0; i < batch->nr_parents; i++)
+@@ -910,7 +939,7 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 			       const char *path, enum agentfs_owner from,
+ 			       enum agentfs_owner to,
+ 			       bool *outcome_indeterminate, bool *migrated,
+-			       struct agentfs_move_batch *batch)
++			       struct agentfs_move_batch *batch, unsigned int links)
+ {
+ 	struct dentry *source, *source_parent, *dest_parent, *dest;
+ 	struct dentry *replacement = NULL;
+@@ -936,7 +965,7 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 	err = 0;
+ 	if (!d_inode(source) || from == to)
+ 		goto out_source;
+-	if ((!d_is_dir(source) && d_inode(source)->i_nlink != 1) ||
++	if ((!d_is_dir(source) && d_inode(source)->i_nlink != links) ||
+ 	    (d_is_positive(target) && ovl_is_metacopy_dentry(target))) {
+ 		err = -EXDEV;
+ 		goto out_source;
+@@ -1113,6 +1142,165 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 	return err;
+ }
+ 
++/*
++ * One more name of an object that the first name already moved: a link next
++ * to it in the destination, then the removal of the source name, so that the
++ * name never lacks the object. @object is the moved first name's backing
++ * dentry in the destination.
++ */
++static int agentfs_relink_name(struct ovl_fs *ofs, struct dentry *target,
++			       const char *path, struct dentry *object,
++			       enum agentfs_owner from, enum agentfs_owner to)
++{
++	struct vfsmount *from_mnt = ovl_owner_mnt(ofs, from);
++	struct vfsmount *to_mnt = ovl_owner_mnt(ofs, to);
++	struct dentry *source, *source_parent, *dest_parent, *dest;
++	const struct cred *old_cred;
++	int err;
++
++	source = agentfs_lookup_backing(from_mnt, path);
++	if (IS_ERR(source))
++		return PTR_ERR(source);
++	if (d_inode(source) != d_inode(object)) {
++		dput(source);
++		return -ESTALE;
++	}
++	source_parent = dget_parent(source);
++	dest_parent = to == AGENTFS_OWNER_SIDECAR ?
++		ovl_sidecar_parent(ofs, target->d_parent) :
++		agentfs_persistent_parent(ofs, target->d_parent);
++	if (IS_ERR(dest_parent)) {
++		err = PTR_ERR(dest_parent);
++		goto out_source;
++	}
++	old_cred = ovl_override_creds(target->d_sb);
++	err = agentfs_want_write_pair(from_mnt, to_mnt);
++	if (err)
++		goto out_creds;
++	inode_lock_nested(d_inode(dest_parent), I_MUTEX_PARENT);
++	dest = lookup_one(mnt_idmap(to_mnt), target->d_name.name, dest_parent,
++			  target->d_name.len);
++	err = PTR_ERR_OR_ZERO(dest);
++	if (!err && d_inode(dest))
++		err = -EEXIST;
++	if (!err)
++		err = vfs_link(object, mnt_idmap(to_mnt), d_inode(dest_parent),
++			       dest, NULL);
++	if (!IS_ERR(dest))
++		dput(dest);
++	inode_unlock(d_inode(dest_parent));
++	if (!err) {
++		inode_lock_nested(d_inode(source_parent), I_MUTEX_PARENT);
++		err = source->d_parent == source_parent && d_inode(source) ?
++			vfs_unlink(mnt_idmap(from_mnt), d_inode(source_parent),
++				   source, NULL) : -ESTALE;
++		inode_unlock(d_inode(source_parent));
++	}
++	agentfs_drop_write_pair(from_mnt, to_mnt);
++	if (!err)
++		err = agentfs_sync_backing_path(target->d_sb, from_mnt,
++						source_parent);
++	if (!err)
++		err = agentfs_sync_backing_path(target->d_sb, to_mnt, dest_parent);
++	d_drop(target);
++out_creds:
++	revert_creds(old_cred);
++	dput(dest_parent);
++out_source:
++	dput(source_parent);
++	dput(source);
++	return err;
++}
++
++/*
++ * Move the @nr names of one object (all of them, nr > 1) between the upper
++ * layer and the sidecar: the first as any object, by rename, each other one
++ * by agentfs_relink_name(). Every name is checked to be the same object
++ * before anything moves. Between the steps the object has names in both
++ * layers; a failed step is undone in reverse order, so that the commit
++ * refuses the group with every name where it was. Only a failed undo leaves
++ * names in both layers (with the same content): the outcome is then
++ * indeterminate and recovery is required. *migrated counts the moved names.
++ */
++static int agentfs_move_group(struct ovl_fs *ofs, struct dentry **targets,
++			      const char **paths, unsigned int nr,
++			      enum agentfs_owner from, enum agentfs_owner to,
++			      bool *outcome_indeterminate, unsigned int *migrated)
++{
++	struct vfsmount *from_mnt = ovl_owner_mnt(ofs, from);
++	struct vfsmount *to_mnt = ovl_owner_mnt(ofs, to);
++	struct dentry *first, *object = NULL;
++	unsigned int i, moved_names;
++	bool moved, undo_fails = false;
++	int err = 0, undo;
++
++	*outcome_indeterminate = false;
++	*migrated = 0;
++	if (!from_mnt || !to_mnt)
++		return -EXDEV;
++	first = agentfs_lookup_backing(from_mnt, paths[0]);
++	if (IS_ERR(first))
++		return PTR_ERR(first);
++	if (!d_inode(first) || d_is_dir(first) ||
++	    d_inode(first)->i_nlink != nr)
++		err = -EXDEV;
++	for (i = 1; !err && i < nr; i++) {
++		struct dentry *other = agentfs_lookup_backing(from_mnt, paths[i]);
++
++		if (IS_ERR(other)) {
++			err = PTR_ERR(other);
++			break;
++		}
++		if (d_inode(other) != d_inode(first))
++			err = -EXDEV;
++		dput(other);
++	}
++	dput(first);
++	if (err)
++		return err;
++	err = agentfs_move_object(ofs, targets[0], paths[0], from, to,
++				  outcome_indeterminate, &moved, NULL, nr);
++	if (err || !moved)
++		return err ?: -EXDEV;
++	moved_names = 1;
++	object = agentfs_lookup_backing(to_mnt, paths[0]);
++	if (IS_ERR(object)) {
++		*outcome_indeterminate = true;
++		return PTR_ERR(object);
++	}
++	if (agentfs_policy_should_fault(AGENTFS_FAULT_AFTER_GROUP_FIRST)) {
++		err = -EIO;
++	} else if (agentfs_policy_should_fault(AGENTFS_FAULT_GROUP_UNDO)) {
++		err = -EIO;
++		undo_fails = true;
++	}
++	for (i = 1; !err && i < nr; i++) {
++		err = agentfs_relink_name(ofs, targets[i], paths[i], object,
++					  from, to);
++		if (!err)
++			moved_names++;
++	}
++	if (!err) {
++		dput(object);
++		*migrated = moved_names;
++		return 0;
++	}
++	/* Undo: the moved names back next to the ones that stayed, then the
++	 * first one by rename. */
++	undo = undo_fails ? -EIO : 0;
++	for (i = moved_names - 1; !undo && i >= 1; i--)
++		undo = agentfs_relink_name(ofs, targets[i], paths[i], object,
++					   to, from);
++	dput(object);
++	if (!undo)
++		undo = agentfs_move_object(ofs, targets[0], paths[0], to, from,
++					   outcome_indeterminate, &moved, NULL,
++					   nr);
++	if (undo || !moved)
++		*outcome_indeterminate = true;
++	return err;
++}
++
+ static int agentfs_policy_check_request_ids(
+ 		const struct ovl_ioc_policy_entry *entries,
+ 		unsigned int nr_entries)
+@@ -1494,14 +1682,14 @@ static int agentfs_move_admission(struct ovl_fs *ofs, struct dentry *target,
+ 	}
+ 	err = agentfs_move_object(ofs, target, path, AGENTFS_OWNER_UPPER,
+ 				  AGENTFS_OWNER_SIDECAR, indeterminate,
+-				  migrated, nr ? NULL : batch);
++				  migrated, nr ? NULL : batch, 1);
+ 	if (err)
+ 		goto out;
+ 	for (i = 0; i < nr; i++) {
+ 		err = agentfs_move_object(ofs, pins[i].dentry, pins[i].path,
+ 					  AGENTFS_OWNER_SIDECAR,
+ 					  AGENTFS_OWNER_UPPER, &moved,
+-					  &pin_moved, NULL);
++					  &pin_moved, NULL, 1);
+ 		if (err) {
+ 			*indeterminate = true;
+ 			break;
+@@ -1881,7 +2069,7 @@ static int agentfs_commit_checked_delete(struct super_block *sb,
+ 						AGENTFS_OWNER_SIDECAR,
+ 						AGENTFS_OWNER_UPPER,
+ 						outcome_indeterminate, moved,
+-						batch);
++						batch, 1);
+ 				if (!err) {
+ 					*live = true;
+ 					*code = OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
+@@ -1906,6 +2094,73 @@ static int agentfs_commit_checked_delete(struct super_block *sb,
+ 	return 0;
+ }
+ 
++/* Whether @op moves an exact file's object (ADD, PIN, EVICT). */
++static bool agentfs_group_op(const struct ovl_ioc_policy_entry *entry)
++{
++	return entry->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		(entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR ||
++		 entry->op == OVL_AGENTFS_POLICY_PIN_PERSISTENT ||
++		 entry->op == OVL_AGENTFS_POLICY_EVICT);
++}
++
++/*
++ * Find the entries that name one object with more than one name (a pure
++ * upper or sidecar file linked by a producer, as cargo links
++ * "deps/rg-<hash>" to "rg"). Such an object moves only as a whole: its
++ * names never span the upper layer and the sidecar. A group is complete when
++ * entries of one operation name every one of the object's names; the
++ * overlay dentries are resolved against the pre-transaction namespace.
++ */
++static void agentfs_find_groups(struct super_block *sb, struct mnt_idmap *idmap,
++				struct agentfs_dynamic_txn *txn,
++				const bool *replayed, const unsigned int *order,
++				struct agentfs_move_batch *batch)
++{
++	unsigned int links[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	unsigned int size[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	unsigned int i, j, k, m;
++
++	memset(batch->group_of, AGENTFS_NO_GROUP, sizeof(batch->group_of));
++	for (k = 0; k < txn->nr_entries; k++) {
++		struct ovl_ioc_policy_entry *entry;
++		struct dentry *target, *real;
++
++		i = order[k];
++		entry = &txn->entries[i];
++		if (replayed[i] || !agentfs_group_op(entry))
++			continue;
++		target = agentfs_lookup_overlay(sb, idmap, entry->path);
++		batch->group_targets[i] = target;
++		if (IS_ERR(target) || !d_is_reg(target))
++			continue;
++		real = ovl_dentry_upper(target);
++		if (!real || !d_inode(real) || d_inode(real)->i_nlink < 2)
++			continue;
++		for (m = 0; m < k; m++) {
++			j = order[m];
++			if (batch->group_of[j] != AGENTFS_NO_GROUP &&
++			    !IS_ERR(batch->group_targets[j]) &&
++			    d_inode(batch->group_targets[j]) == d_inode(target))
++				break;
++		}
++		if (m == k) {
++			batch->group_of[i] = i;
++			batch->group_complete[i] = true;
++			links[i] = d_inode(real)->i_nlink;
++			size[i] = 1;
++			continue;
++		}
++		j = batch->group_of[order[m]];
++		batch->group_of[i] = j;
++		size[j]++;
++		if (txn->entries[j].op != entry->op)
++			batch->group_complete[j] = false;
++	}
++	for (i = 0; i < txn->nr_entries; i++)
++		if (batch->group_of[i] == i)
++			batch->group_complete[i] &= size[i] == links[i];
++}
++
+ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 						  struct agentfs_dynamic_txn *txn,
+ 						  struct mnt_idmap *idmap,
+@@ -2021,6 +2276,7 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	for (i = 0; i < txn->nr_entries; i++)
+ 		if (!agentfs_checked_delete(txn->entries[i].op))
+ 			order[k++] = i;
++	agentfs_find_groups(sb, idmap, txn, replayed, order, batch);
+ 	/* The rule table never overflows: an addition takes a free slot before
+ 	 * its object moves, and a refused deletion frees none. */
+ 	down_read(&ofs->dynamic_policy.lock);
+@@ -2046,6 +2302,88 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			succeeded++;
+ 			continue;
+ 		}
++		if (batch->group_of[i] != AGENTFS_NO_GROUP) {
++			struct dentry *members[OVL_AGENTFS_POLICY_MAX_ENTRIES];
++			const char *names[OVL_AGENTFS_POLICY_MAX_ENTRIES];
++			unsigned int group[OVL_AGENTFS_POLICY_MAX_ENTRIES];
++			unsigned int n = 0, need = 0, moved_names = 0;
++			const u32 refusal = entry->op == OVL_AGENTFS_POLICY_EVICT ?
++				OVL_AGENTFS_POLICY_RESULT_REJECTED_ALIASED :
++				OVL_AGENTFS_POLICY_RESULT_REJECTED;
++			bool complete = batch->group_complete[i];
++
++			/* The group's first entry settles every one of them. */
++			if (batch->group_of[i] != i)
++				continue;
++			from = entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR ?
++				AGENTFS_OWNER_UPPER : AGENTFS_OWNER_SIDECAR;
++			to = from == AGENTFS_OWNER_UPPER ? AGENTFS_OWNER_SIDECAR :
++				AGENTFS_OWNER_UPPER;
++			for (m = k; m < txn->nr_entries; m++) {
++				j = order[m];
++				if (batch->group_of[j] != i)
++					continue;
++				group[n] = j;
++				members[n] = batch->group_targets[j];
++				names[n++] = txn->entries[j].path;
++				if (OVL_I(d_inode(members[n - 1]))->agentfs_owner != from ||
++				    (entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR &&
++				     agentfs_entry_is_pinned(ofs, txn, txn->entries[j].path)))
++					complete = false;
++				if (entry->op != OVL_AGENTFS_POLICY_EVICT &&
++				    agentfs_entry_needs_slot(ofs, txn, order, k, accepted, j))
++					need++;
++			}
++			if (complete && need <= free_slots)
++				err = agentfs_move_group(ofs, members, names, n, from,
++							 to, &outcome_indeterminate,
++							 &moved_names);
++			else
++				err = -EXDEV;
++			if (outcome_indeterminate) {
++				agentfs_evidence_lock(&ofs->dynamic_policy);
++				ofs->dynamic_policy.recovery_required = true;
++				up_write(&ofs->dynamic_policy.lock);
++				for (m = 0; m < n; m++)
++					results[group[m]] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
++				*rejected += n;
++				for (m = 0; m < k; m++) {
++					j = order[m];
++					if (!deferred[j])
++						continue;
++					accepted[j] = false;
++					results[j] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
++					(*rejected)++;
++				}
++				first_err = err ?: -EIO;
++				goto out_free_requests;
++			}
++			for (m = 0; m < n; m++) {
++				j = group[m];
++				if (err) {
++					/* An incomplete group, or a move undone. */
++					results[j] = err == -EXDEV ? refusal :
++						OVL_AGENTFS_POLICY_RESULT_REJECTED;
++					(*rejected)++;
++					continue;
++				}
++				accepted[j] = true;
++				results[j] = OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
++				succeeded++;
++				if (entry->op == OVL_AGENTFS_POLICY_EVICT) {
++					evicted_live[j] = true;
++					free_slots++;
++				} else if (agentfs_entry_needs_slot(ofs, txn, order, k,
++								    accepted, j)) {
++					free_slots--;
++				}
++			}
++			if (!err)
++				*migrated += moved_names;
++			else if (err != -EXDEV && !first_err)
++				first_err = err;
++			continue;
++		}
+ 		if (agentfs_checked_delete(entry->op)) {
+ 			err = agentfs_commit_checked_delete(sb, idmap, entry, batch,
+ 					&code, &moved_now, &evicted_live[i],
+@@ -2106,7 +2444,8 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			else
+ 				err = agentfs_move_object(
+ 					ofs, target, entry->path, from, to,
+-					&outcome_indeterminate, &moved_now, batch);
++					&outcome_indeterminate, &moved_now, batch,
++					1);
+ 			deferred[i] = batch->deferred;
+ 		}
+ outcome:
+@@ -2981,6 +3320,297 @@ static struct dentry *agentfs_lookup_backing(struct vfsmount *mnt,
+ 	return agentfs_lookup_backing_path(mnt, path, false);
+ }
+ 
++struct agentfs_skeleton_frame {
++	struct dentry *dir;
++	struct file *file;
++	struct list_head names;
++};
++
++/* The next name of @frame's directory, or NULL at its end. */
++static struct agentfs_delta_name *
++agentfs_skeleton_next(struct vfsmount *mnt, struct agentfs_skeleton_frame *frame,
++		      int *err)
++{
++	struct agentfs_delta_scan scan = { .ctx.actor = agentfs_collect_delta_name };
++	struct agentfs_delta_name *name;
++
++	if (list_empty(&frame->names) && frame->file) {
++		INIT_LIST_HEAD(&scan.names);
++		*err = iterate_dir(frame->file, &scan.ctx) ?: scan.error;
++		list_splice_tail_init(&scan.names, &frame->names);
++		if (*err || !scan.count) {
++			fput(frame->file);
++			frame->file = NULL;
++		}
++	}
++	if (list_empty(&frame->names))
++		return NULL;
++	name = list_first_entry(&frame->names, struct agentfs_delta_name, list);
++	list_del(&name->list);
++	return name;
++}
++
++static void agentfs_skeleton_frame_free(struct agentfs_skeleton_frame *frame)
++{
++	struct agentfs_delta_name *name, *next;
++
++	list_for_each_entry_safe(name, next, &frame->names, list) {
++		list_del(&name->list);
++		kfree(name);
++	}
++	if (frame->file)
++		fput(frame->file);
++	dput(frame->dir);
++}
++
++/*
++ * A walk over the backing directory @top and everything below it, at most
++ * AGENTFS_DYNAMIC_MAX_COMPONENTS deep. @actor sees each positive entry,
++ * whiteouts too: a negative return ends the walk with that error, 1
++ * descends into a directory. With @rmdir, each directory left empty is
++ * removed on the way back up (not @top).
++ */
++typedef int (*agentfs_walk_actor)(struct dentry *child, bool too_deep,
++				  void *ctx);
++
++static int agentfs_backing_walk(struct vfsmount *mnt, struct dentry *top,
++				bool rmdir, agentfs_walk_actor actor, void *ctx)
++{
++	struct agentfs_skeleton_frame *frames;
++	struct dentry *push = dget(top);
++	int level = -1, err = 0;
++	unsigned int i;
++
++	frames = kcalloc(AGENTFS_DYNAMIC_MAX_COMPONENTS, sizeof(*frames),
++			 GFP_KERNEL);
++	if (!frames) {
++		dput(push);
++		return -ENOMEM;
++	}
++	for (i = 0; i < AGENTFS_DYNAMIC_MAX_COMPONENTS; i++)
++		INIT_LIST_HEAD(&frames[i].names);
++	while (!err) {
++		struct agentfs_skeleton_frame *frame;
++		struct agentfs_delta_name *name;
++		struct dentry *child;
++		int ret;
++
++		if (push) {
++			struct path path = { .mnt = mnt, .dentry = push };
++
++			frame = &frames[++level];
++			frame->dir = push;
++			push = NULL;
++			frame->file = ovl_path_open(&path, O_RDONLY | O_LARGEFILE);
++			if (IS_ERR(frame->file)) {
++				err = PTR_ERR(frame->file);
++				frame->file = NULL;
++				break;
++			}
++		}
++		frame = &frames[level];
++		name = agentfs_skeleton_next(mnt, frame, &err);
++		if (err) {
++			kfree(name);
++			break;
++		}
++		if (!name) {
++			if (rmdir && level) {
++				struct dentry *parent = frames[level - 1].dir;
++
++				inode_lock_nested(d_inode(parent), I_MUTEX_PARENT);
++				if (frame->dir->d_parent == parent &&
++				    !d_unhashed(frame->dir) &&
++				    d_is_dir(frame->dir))
++					vfs_rmdir(mnt_idmap(mnt), d_inode(parent),
++						  frame->dir);
++				inode_unlock(d_inode(parent));
++			}
++			agentfs_skeleton_frame_free(frame);
++			memset(frame, 0, sizeof(*frame));
++			INIT_LIST_HEAD(&frame->names);
++			if (!level--)
++				break;
++			continue;
++		}
++		child = lookup_one_unlocked(mnt_idmap(mnt), name->name, frame->dir,
++					    strlen(name->name));
++		kfree(name);
++		if (IS_ERR(child)) {
++			err = PTR_ERR(child);
++			break;
++		}
++		if (d_is_negative(child)) {
++			dput(child);
++			continue;
++		}
++		ret = actor(child, level + 1 == AGENTFS_DYNAMIC_MAX_COMPONENTS, ctx);
++		if (ret == 1 && d_is_dir(child) &&
++		    level + 1 < AGENTFS_DYNAMIC_MAX_COMPONENTS) {
++			push = child;
++			continue;
++		}
++		dput(child);
++		if (ret < 0)
++			err = ret;
++	}
++	dput(push);
++	for (i = 0; i < AGENTFS_DYNAMIC_MAX_COMPONENTS; i++)
++		agentfs_skeleton_frame_free(&frames[i]);
++	kfree(frames);
++	return err;
++}
++
++/*
++ * A sidecar skeleton holds directories and whiteouts only. With redirect_dir
++ * on, a whiteout refuses as well: it hides the lower version of a routed name,
++ * and a merged directory renamed with a redirect would show that version again
++ * under the new name, where the sidecar whiteout no longer applies.
++ */
++static int agentfs_skeleton_actor(struct dentry *child, bool too_deep, void *ctx)
++{
++	struct ovl_fs *ofs = ctx;
++
++	if (ovl_is_whiteout(child))
++		return ovl_redirect_dir(ofs) ? -EBUSY : 0;
++	if (!d_is_dir(child) || too_deep)
++		return -EBUSY;
++	return 1;
++}
++
++static int agentfs_descend_actor(struct dentry *child, bool too_deep, void *ctx)
++{
++	return ovl_is_whiteout(child) ? 0 : 1;
++}
++
++#define AGENTFS_LINK_WALK_ENTRIES 4096
++#define AGENTFS_LINK_WALK_OBJECTS 64
++
++struct agentfs_link_walk {
++	unsigned int entries, nr;
++	struct inode *inode[AGENTFS_LINK_WALK_OBJECTS];
++	unsigned int names[AGENTFS_LINK_WALK_OBJECTS];
++};
++
++/* Counts the names inside the walk of each object with several names. */
++static int agentfs_link_actor(struct dentry *child, bool too_deep, void *ctx)
++{
++	struct agentfs_link_walk *walk = ctx;
++	struct inode *inode = d_inode(child);
++	unsigned int i;
++
++	if (ovl_is_whiteout(child))
++		return 0;
++	if (too_deep || ++walk->entries > AGENTFS_LINK_WALK_ENTRIES)
++		return -EXDEV;
++	if (d_is_dir(child))
++		return 1;
++	if (inode->i_nlink <= 1)
++		return 0;
++	for (i = 0; i < walk->nr; i++)
++		if (walk->inode[i] == inode)
++			break;
++	if (i == walk->nr) {
++		if (walk->nr == AGENTFS_LINK_WALK_OBJECTS)
++			return -EXDEV;
++		walk->inode[walk->nr++] = inode;
++		walk->names[i] = 0;
++	}
++	walk->names[i]++;
++	return 0;
++}
++
++/*
++ * Before a directory moves between the layers by rename: -EXDEV unless every
++ * name of each object inside it with several names is inside it too (they
++ * move together), and the directory holds at most AGENTFS_LINK_WALK_ENTRIES
++ * entries; a larger tree is refused rather than walked.
++ */
++int agentfs_subtree_links_closed(struct ovl_fs *ofs, struct dentry *dir)
++{
++	struct agentfs_link_walk *walk;
++	const struct cred *old_cred;
++	struct path real;
++	unsigned int i;
++	int err;
++
++	ovl_path_upper(dir, &real);
++	if (!real.dentry)
++		return -EXDEV;
++	walk = kzalloc(sizeof(*walk), GFP_KERNEL);
++	if (!walk)
++		return -ENOMEM;
++	old_cred = ovl_override_creds(dir->d_sb);
++	err = agentfs_backing_walk(real.mnt, real.dentry, false,
++				   agentfs_link_actor, walk);
++	revert_creds(old_cred);
++	for (i = 0; !err && i < walk->nr; i++)
++		if (walk->names[i] != walk->inode[i]->i_nlink)
++			err = -EXDEV;
++	kfree(walk);
++	return err;
++}
++
++/*
++ * agentfs_dynamic_contains_rules() for an upper-owned directory with rules
++ * below it: 0 when the sidecar holds no object below the directory (all
++ * those routes are dead) and its empty skeleton directories are removed;
++ * -EBUSY when it holds one; another error leaves the refusal in place. The
++ * skeleton goes before ovl_rename() or ovl_do_remove() may still refuse: it
++ * is recreated on demand. A rename does not lock the moved directory, so a
++ * routed create below it, concurrent with the mv, can land in a skeleton at
++ * the old path (the window of a directory moved between the layers too).
++ */
++static int agentfs_release_dead_skeleton(struct ovl_fs *ofs,
++					 struct dentry *dentry)
++{
++	struct vfsmount *mnt = ovl_sidecar_mnt(ofs);
++	struct dentry *top, *parent;
++	const struct cred *old_cred;
++	char *buf, *path;
++	int err;
++
++	buf = kmalloc(PATH_MAX, GFP_KERNEL);
++	if (!buf)
++		return -ENOMEM;
++	path = dentry_path_raw(dentry, buf, PATH_MAX);
++	if (IS_ERR(path)) {
++		kfree(buf);
++		return PTR_ERR(path);
++	}
++	old_cred = ovl_override_creds(dentry->d_sb);
++	top = agentfs_lookup_backing(mnt, path);
++	err = PTR_ERR_OR_ZERO(top);
++	if (err)
++		goto out;
++	if (d_is_negative(top) || ovl_is_whiteout(top))
++		goto out_put;
++	if (!d_is_dir(top)) {
++		err = -EBUSY;
++		goto out_put;
++	}
++	err = agentfs_backing_walk(mnt, top, false, agentfs_skeleton_actor, ofs);
++	if (err)
++		goto out_put;
++	err = mnt_want_write(mnt);
++	if (err)
++		goto out_put;
++	agentfs_backing_walk(mnt, top, true, agentfs_descend_actor, NULL);
++	parent = dget_parent(top);
++	inode_lock_nested(d_inode(parent), I_MUTEX_PARENT);
++	if (top->d_parent == parent && !d_unhashed(top) && d_is_dir(top))
++		vfs_rmdir(mnt_idmap(mnt), d_inode(parent), top);
++	inode_unlock(d_inode(parent));
++	dput(parent);
++	mnt_drop_write(mnt);
++out_put:
++	dput(top);
++out:
++	revert_creds(old_cred);
++	kfree(buf);
++	return err;
++}
++
+ static int agentfs_recover_validate_entry(const struct ovl_ioc_policy_recover_entry *entry)
+ {
+ 	if (entry->flags || entry->reserved || entry->reserved2[0] ||
+@@ -3338,6 +3968,60 @@ static int agentfs_recover_pin_delta(struct super_block *sb, const char *path,
+ 	return err;
+ }
+ 
++/*
++ * A sidecar object with more than one name is recovered only when the
++ * manifest names every one of its names, all in the sidecar. A multi-name
++ * move whose undo failed (agentfs_move_group()) leaves an object's names in
++ * both layers; installing their routes one by one would let a checkpoint
++ * freeze a file that shares its inode with the sidecar. Such a recovery
++ * fails, as for a conflict: the controller restores the last checkpoint.
++ * Caller holds switch_lock and stack_lock, not the evidence lock.
++ */
++static int agentfs_recover_split_aliases(struct ovl_fs *ofs,
++		const struct ovl_ioc_policy_recover_entry *entries,
++		unsigned int nr, struct ovl_ioc_policy_recover_result *results)
++{
++	struct dentry **objects;
++	unsigned int i, j, count;
++	int err = 0;
++
++	objects = kcalloc(nr, sizeof(*objects), GFP_KERNEL);
++	if (!objects)
++		return -ENOMEM;
++	for (i = 0; i < nr; i++) {
++		struct dentry *sidecar = agentfs_lookup_backing(
++				ovl_sidecar_mnt(ofs), entries[i].path);
++
++		if (IS_ERR(sidecar)) {
++			err = PTR_ERR(sidecar);
++			goto out;
++		}
++		if (d_is_reg(sidecar) && d_inode(sidecar)->i_nlink > 1)
++			objects[i] = sidecar;
++		else
++			dput(sidecar);
++	}
++	for (i = 0; i < nr; i++) {
++		if (!objects[i])
++			continue;
++		for (j = 0, count = 0; j < nr; j++)
++			count += objects[j] &&
++				d_inode(objects[j]) == d_inode(objects[i]);
++		if (count == d_inode(objects[i])->i_nlink)
++			continue;
++		results[i].request_id = entries[i].unresolved ?
++			entries[i].request_id : 0;
++		results[i].result = OVL_AGENTFS_RECOVER_RESULT_SPLIT_ALIAS;
++		results[i].physical_owner = OVL_AGENTFS_OWNER_SIDECAR;
++		err = -EUCLEAN;
++	}
++out:
++	for (i = 0; i < nr; i++)
++		dput(objects[i]);
++	kfree(objects);
++	return err;
++}
++
+ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ {
+ 	struct ovl_ioc_policy_recover recover;
+@@ -3443,6 +4127,9 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 		if (err)
+ 			break;
+ 	}
++	if (!err)
++		err = agentfs_recover_split_aliases(ofs, entries,
++						    recover.nr_entries, results);
+ 	if (err)
+ 		goto out_relock;
+ 	for (i = 0; i < recover.nr_entries; i++) {
+diff --git a/fs/overlayfs/dir.c b/fs/overlayfs/dir.c
+index c522af8a8..7c98c1616 100644
+--- a/fs/overlayfs/dir.c
++++ b/fs/overlayfs/dir.c
+@@ -1691,6 +1691,7 @@ static int ovl_rename(struct mnt_idmap *idmap, struct inode *olddir,
+ 	struct dentry *opaquedir = NULL;
+ 	const struct cred *old_cred = NULL;
+ 	struct ovl_fs *ofs = OVL_FS(old->d_sb);
++	struct agentfs_rename_facts rename_facts = {};
+ 	LIST_HEAD(list);
+ 
+ 	err = -EINVAL;
+@@ -1707,17 +1708,15 @@ static int ovl_rename(struct mnt_idmap *idmap, struct inode *olddir,
+ 	    agentfs_dynamic_contains_rules(new))
+ 		goto out;
+ 
+-	/* Block rename across classification boundaries (cross-owner) */
++	/*
++	 * On a sidecar mount the routing hook decides where each name belongs
++	 * and whether the object may cross between the two layers; it refuses
++	 * only what cannot cross safely.
++	 */
+ 	if (ovl_has_sidecar(ofs)) {
+-		enum agentfs_owner old_own, new_own;
+-
+-		old_own = ovl_dentry_owner(ofs, old);
+-		new_own = ovl_dentry_owner(ofs, new);
+-
+-		if (old_own != new_own) {
+-			err = -EXDEV;
++		err = agentfs_rename_decide(ofs, old, new, flags, &rename_facts);
++		if (err)
+ 			goto out;
+-		}
+ 	}
+ 
+ 	if (overwrite && new_is_dir && !ovl_pure_upper(new)) {
+@@ -1894,6 +1893,14 @@ static int ovl_rename(struct mnt_idmap *idmap, struct inode *olddir,
+ 	if (err)
+ 		goto out_dput;
+ 
++	if (ovl_has_sidecar(ofs) && rename_facts.moved) {
++		struct ovl_inode *oi = OVL_I(d_inode(old));
++
++		/* The real dentry moved to the other layer, as in a migration. */
++		WRITE_ONCE(oi->agentfs_owner, rename_facts.new_owner);
++		oi->agentfs_policy_valid = 0;
++	}
++
+ 	if (cleanup_whiteout)
+ 		ovl_cleanup(ofs, old_upperdir->d_inode, newdentry);
+ 
+@@ -1914,7 +1921,7 @@ static int ovl_rename(struct mnt_idmap *idmap, struct inode *olddir,
+ 	if (d_inode(new) && ovl_dentry_upper(new))
+ 		ovl_copyattr(d_inode(new));
+ 	if (!err)
+-		agentfs_dynamic_note_rename(old, new);
++		agentfs_dynamic_note_rename(old, new, &rename_facts);
+ 
+ out_dput:
+ 	dput(newdentry);
+diff --git a/fs/overlayfs/overlayfs.h b/fs/overlayfs/overlayfs.h
+index 6e6219d34..25cee120e 100644
+--- a/fs/overlayfs/overlayfs.h
++++ b/fs/overlayfs/overlayfs.h
+@@ -1091,12 +1091,61 @@ void agentfs_dynamic_note_mutation(struct dentry *dentry, u32 event_flags);
+ void agentfs_dynamic_note_birth(struct dentry *dentry, struct inode *inode,
+ 				u32 type, enum agentfs_owner owner);
+ void agentfs_dynamic_note_link(struct dentry *old, struct dentry *new);
+-void agentfs_dynamic_note_rename(struct dentry *old, struct dentry *new);
++/* What ovl_rename() establishes before a rename on a sidecar mount. */
++struct agentfs_rename_facts {
++	bool prepared;
++	/* A producer of the scope renames a complete file: one that its own
++	 * process created in this scope and alone wrote since (0007), or a
++	 * regular file with one link whose object a producer of this scope
++	 * created and only producers of this scope changed since. */
++	bool candidate;
++	/* The rename replaces a non-directory, and that one is not a regular
++	 * file with a single link. */
++	bool replaced;
++	bool replaced_unsupported;
++	/* Otherwise: the renamer is a producer in the scope, the source a
++	 * regular file with one link, and the new name an admitted exact-file
++	 * sidecar route. */
++	bool producer_onto_route;
++	/* The object moves to the other layer (agentfs_rename_decide()). */
++	bool moved;
++	u8 old_owner;	/* enum agentfs_owner of the old name */
++	u8 new_owner;	/* of the new name, and of the object once moved */
++};
++int agentfs_rename_decide(struct ovl_fs *ofs, struct dentry *old,
++			  struct dentry *new, unsigned int flags,
++			  struct agentfs_rename_facts *facts);
++void agentfs_dynamic_note_rename(struct dentry *old, struct dentry *new,
++				 const struct agentfs_rename_facts *facts);
+ bool agentfs_dynamic_link_same_root(struct dentry *old, struct dentry *new);
+ bool agentfs_dynamic_contains_rules(struct dentry *dentry);
++int agentfs_subtree_links_closed(struct ovl_fs *ofs, struct dentry *dir);
+ #define AGENTFS_EVENT_BIRTH (1U << 16)
+ #define AGENTFS_EVENT_DELETE (1U << 17)
+ #define AGENTFS_EVENT_LOST (1U << 18)
++/* A hard link: provenance only, never recorded in path evidence. */
++#define AGENTFS_EVENT_LINK (1U << 19)
++/* ovl_inode.agentfs_prov, valid in its agentfs_prov_interval only: a producer
++ * of the scope created the object (CLEAN) and every later change of the
++ * object came from a producer of that scope; FOREIGN_TOUCHED stays for the
++ * rest of the interval once any other change reached it; ALIASED once a
++ * producer gave it another name. */
++#define AGENTFS_PROV_CLEAN (1U << 0)
++#define AGENTFS_PROV_FOREIGN_TOUCHED (1U << 1)
++#define AGENTFS_PROV_ALIASED (1U << 2)
++/* struct agentfs_evidence_record.kflags. REBIRTH_POISONED: this interval
++ * gave the record negative evidence other than the initial UNKNOWN and a
++ * foreign deletion, so a later producer birth at the path is not a fresh one.
++ * SEAL: the name was bound to an object with more than one name (a producer
++ * linked it): its other names' changes do not reach this record, so the
++ * object's provenance is checked through the path when the scope ends, and
++ * after that a foreign change through any such name ends the completeness of
++ * every such name. */
++#define AGENTFS_KF_REBIRTH_POISONED (1U << 0)
++#define AGENTFS_KF_SEAL (1U << 1)
++/* Transient, within the exclusive section of a scope end: the seal found the
++ * name's object clean. */
++#define AGENTFS_KF_SEAL_VERIFIED (1U << 2)
+ struct ovl_agentfs_record *agentfs_evidence_find(struct ovl_fs *ofs,
+ 					const char *path, bool containing);
+ int agentfs_evidence_reserve(struct ovl_fs *ofs, const char *path, u32 type);
+diff --git a/fs/overlayfs/ovl_entry.h b/fs/overlayfs/ovl_entry.h
+index 2e413b464..4aec58b1f 100644
+--- a/fs/overlayfs/ovl_entry.h
++++ b/fs/overlayfs/ovl_entry.h
+@@ -58,6 +58,15 @@ struct agentfs_evidence_record {
+ 	 * position is refreshed at the next exclusive policy section. Fits the
+ 	 * existing padding: the record stays one 512-byte slab object. */
+ 	u8 seq_stale;
++	/* Kernel-internal flags of this interval (AGENTFS_KF_*), never
++	 * exported. Also in the padding. */
++	u8 kflags;
++	/* The process (thread group) whose producer birth made this exact file
++	 * BORN and COMPLETE in this interval, while every later event of the
++	 * record came from that process; zero otherwise. A rename by that same
++	 * process publishes its own complete file at the new name as a producer
++	 * birth (agentfs_dynamic_note_rename). The rest of the padding. */
++	u32 solo_tgid;
+ 	struct ovl_agentfs_record data;
+ };
+ 
+@@ -68,11 +77,11 @@ struct agentfs_evidence_record {
+ #define AGENTFS_NOTE_CACHE_RECORDS 4
+ 
+ /* Per-inode result of the last exclusive evidence note. A content write by
+- * the same writer class, through the same dentry and pathname, while no
+- * exclusive policy section has run (same note_epoch), repeats exactly the
+- * same counter/sequence effects; only those are replayed under the shared
+- * policy lock. Raw pointers only: every exclusive section bumps note_epoch
+- * before a record can be freed or re-indexed.
++ * the same writer class and process, through the same dentry and pathname,
++ * while no exclusive policy section has run (same note_epoch), repeats
++ * exactly the same counter/sequence effects; only those are replayed under
++ * the shared policy lock. Raw pointers only: every exclusive section bumps
++ * note_epoch before a record can be freed or re-indexed.
+  */
+ struct agentfs_note_cache {
+ 	u64 epoch;
+@@ -87,6 +96,7 @@ struct agentfs_note_cache {
+ 	u8 counter;
+ 	bool gap;
+ 	bool producer;
++	u32 tgid;	/* in the tail padding: the size is unchanged */
+ };
+ struct agentfs_evidence_index {
+ 	struct hlist_head *path_hash;
+@@ -137,6 +147,11 @@ struct agentfs_dynamic_policy {
+ 	bool admission_disabled;
+ 	bool recovery_fenced;
+ 	bool recovery_restore;
++	/* Provenance interval of ovl_inode.agentfs_prov: advanced at every
++	 * writer scope begin, checkpoint cut, restore, reset and expiry, so a
++	 * clean mark never outlives the scope that created its object. In the
++	 * hole after the flags: struct ovl_fs keeps its size. */
++	u32 prov_interval;
+ 	u64 recovery_reset_seq;
+ 	u8 restore_routes_digest[SHA256_DIGEST_SIZE];
+ 	bool restore_routes_valid;
+@@ -408,8 +423,13 @@ struct ovl_inode {
+ 	u8 agentfs_skeleton_owner;
+ 	u8 agentfs_owner;
+ 	u8 agentfs_policy_valid;
++	/* In-memory provenance (AGENTFS_PROV_*), meaningful only while
++	 * agentfs_prov_interval equals the policy's prov_interval. Zero for an
++	 * inode read back after eviction: never clean. Fills a hole. */
++	u8 agentfs_prov;
+ 	u16 agentfs_best_score;
+ 	u16 agentfs_best_index;
++	u32 agentfs_prov_interval;	/* in the hole before the bitmap */
+ 	DECLARE_BITMAP(agentfs_active_states, AGENTFS_CLASS_MAX_STATES);
+ 	struct agentfs_note_cache agentfs_note;
+ };
+diff --git a/fs/overlayfs/super.c b/fs/overlayfs/super.c
+index d49efa5c9..77d16cb82 100644
+--- a/fs/overlayfs/super.c
++++ b/fs/overlayfs/super.c
+@@ -178,6 +178,8 @@ static struct inode *ovl_alloc_inode(struct super_block *sb)
+ 	oi->agentfs_policy_valid = 0;
+ 	oi->agentfs_best_score = 0;
+ 	oi->agentfs_best_index = 0;
++	oi->agentfs_prov = 0;
++	oi->agentfs_prov_interval = 0;
+ 	bitmap_zero(oi->agentfs_active_states, AGENTFS_CLASS_MAX_STATES);
+ 	memset(&oi->agentfs_note, 0, sizeof(oi->agentfs_note));
+ 	mutex_init(&oi->lock);
+diff --git a/include/uapi/linux/overlayfs.h b/include/uapi/linux/overlayfs.h
+index a307653db..60f27e0ca 100644
+--- a/include/uapi/linux/overlayfs.h
++++ b/include/uapi/linux/overlayfs.h
+@@ -271,6 +271,10 @@ enum ovl_agentfs_recover_result {
+ 	OVL_AGENTFS_RECOVER_RESULT_CONFLICT = 5,
+ 	/* A removal intent that took effect: the route is not installed. */
+ 	OVL_AGENTFS_RECOVER_RESULT_REMOVED = 6,
++	/* A sidecar object with more names than the routes recovered for it
++	 * (a multi-name move whose undo failed left names in both layers):
++	 * the whole recovery fails, as for a conflict; restore instead. */
++	OVL_AGENTFS_RECOVER_RESULT_SPLIT_ALIAS = 7,
+ };
+ 
+ struct ovl_ioc_policy_recover_entry {
+@@ -526,6 +530,11 @@ struct ovl_ioc_telemetry {
+ /* REMOVE_CHECKED, EVICT and their recovery: a controller removes routes only
+  * when this bit is set. */
+ #define OVL_AGENTFS_CAP_EVICT (1ULL << 8)
++/* An object with more than one name (a producer's hard link of a clean
++ * object) can be admitted, evicted and pinned as a whole: every one of its
++ * names an entry of the same operation in one commit. A controller groups
++ * the names only when this bit is set. */
++#define OVL_AGENTFS_CAP_ALIAS_GROUPS (1ULL << 9)
+ #define OVL_AGENTFS_MANIFEST_MAX 16
+ #define OVL_AGENTFS_RECOVERY_DESCRIPTOR_MAX_BYTES (64U * 1024)
+ struct ovl_ioc_recovery_descriptor {
+-- 
+2.43.0
+

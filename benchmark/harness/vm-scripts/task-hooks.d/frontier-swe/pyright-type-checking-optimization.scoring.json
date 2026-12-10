@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "identity": "frontier-swe:pyright-type-checking-optimization",
+  "status": "implemented_shape_runtime_unvalidated",
+  "reason": "unchanged Harbor 0.2.0 parser and original scorer; branch-aware private execution receipts and read-only prerequisites; live runtime qualification pending",
+  "entrypoint_sha256": "278472e9b2d23bd448c6e01c95b268c9aec162247bc7b50b4d197e846fe9b74a",
+  "required_artifacts": [
+    "reward.txt",
+    "reward.json",
+    "verifier_state.json"
+  ],
+  "execution_receipt": {
+    "schema_version": 1,
+    "id": "original-branch-artifacts-v1",
+    "hook": "pyright-type-checking-optimization.scoring.py",
+    "hook_sha256": "3945277faed87003328969947b42b54a32387165ff60d132436690b3d1d55919",
+    "original_files": {
+      "compute_reward.py": "62c52d4639826a93a9b8f841b7d854769a71d69b71eb0f52e533dcc6654d7b9e"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:log-summary-date-ranges",
+  "id": "original-ctrf-execution-v1",
+  "entrypoint_sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334",
+  "report_relative_path": "ctrf.json",
+  "expected_tool": {
+    "name": "pytest",
+    "version": "8.4.1"
+  },
+  "source_provenance": {
+    "invocation": "uvx -p 3.13 -w pytest==8.4.1 -w pytest-json-ctrf==0.3.5 pytest --ctrf /logs/verifier/ctrf.json /tests/test_outputs.py -rA",
+    "bootstrap": "unchanged original apt/curl and uv 0.9.5 bootstrap",
+    "scope": "fresh recorded original test execution; reward-zero alone can also mean the bootstrap never ran pytest"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "basis": "our_explicit_experiment_profile_not_official_task_requirement",
+  "cpus": 2,
+  "memory_mb": 4096,
+  "storage_mb": 16384,
+  "verifier_timeout_sec": 900,
+  "network": "none",
+  "notes": "Initial bounded single-instance profile. Locked Verified records and official v4.1 harness do not declare task-specific CPU/memory/storage. Native image/resource/scoring acceptance is required; this profile is not official resource qualification. Storage quota is not yet enforced."
+}

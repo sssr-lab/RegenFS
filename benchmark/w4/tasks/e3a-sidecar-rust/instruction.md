@@ -1,0 +1,1 @@
+W4 E3A task `e3a-sidecar-rust`: a two-crate cargo build with the official toolchain in /opt/rust (no rustup), changed and rebuilt twice; restores to after the second and after the first build, then cargo build and test. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

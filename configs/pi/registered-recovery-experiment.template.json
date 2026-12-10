@@ -1,0 +1,6 @@
+{
+  "trials": [
+    {"spec": "/owned/specs/task-one.json", "output": "/owned/results/task-one-recovery"},
+    {"spec": "/owned/specs/task-two.json", "output": "/owned/results/task-two-recovery"}
+  ]
+}

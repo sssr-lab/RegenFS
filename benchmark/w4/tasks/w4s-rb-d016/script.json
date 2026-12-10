@@ -1,0 +1,1237 @@
+{
+ "branches": {
+  "1": {
+   "start": 186,
+   "steps": [
+    {
+     "arguments": {
+      "command": "python3 /opt/w4/w4s.py summary"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py setup-files --seed 20261028 --files 200 --file-bytes 4096 --active 0"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 0 --file-bytes 4096 --step 1"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 1 --file-bytes 4096 --step 2"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 2 --file-bytes 4096 --step 3"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 3 --file-bytes 4096 --step 4"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 4 --file-bytes 4096 --step 5"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 5 --file-bytes 4096 --step 6"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 6 --file-bytes 4096 --step 7"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 7 --file-bytes 4096 --step 8"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 8 --file-bytes 4096 --step 9"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 9 --file-bytes 4096 --step 10"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 10 --file-bytes 4096 --step 11"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 11 --file-bytes 4096 --step 12"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 12 --file-bytes 4096 --step 13"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 13 --file-bytes 4096 --step 14"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 14 --file-bytes 4096 --step 15"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 15 --file-bytes 4096 --step 16"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 16 --file-bytes 4096 --step 17"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 17 --file-bytes 4096 --step 18"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 18 --file-bytes 4096 --step 19"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 19 --file-bytes 4096 --step 20"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 20 --file-bytes 4096 --step 21"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 21 --file-bytes 4096 --step 22"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 22 --file-bytes 4096 --step 23"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 23 --file-bytes 4096 --step 24"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 24 --file-bytes 4096 --step 25"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 25 --file-bytes 4096 --step 26"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 26 --file-bytes 4096 --step 27"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 27 --file-bytes 4096 --step 28"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 28 --file-bytes 4096 --step 29"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 29 --file-bytes 4096 --step 30"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 30 --file-bytes 4096 --step 31"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 31 --file-bytes 4096 --step 32"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 32 --file-bytes 4096 --step 33"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 33 --file-bytes 4096 --step 34"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 34 --file-bytes 4096 --step 35"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 35 --file-bytes 4096 --step 36"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 36 --file-bytes 4096 --step 37"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 37 --file-bytes 4096 --step 38"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 38 --file-bytes 4096 --step 39"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 39 --file-bytes 4096 --step 40"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 40 --file-bytes 4096 --step 41"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 41 --file-bytes 4096 --step 42"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 42 --file-bytes 4096 --step 43"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 43 --file-bytes 4096 --step 44"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 44 --file-bytes 4096 --step 45"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 45 --file-bytes 4096 --step 46"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 46 --file-bytes 4096 --step 47"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 47 --file-bytes 4096 --step 48"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 48 --file-bytes 4096 --step 49"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 49 --file-bytes 4096 --step 50"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 50 --file-bytes 4096 --step 51"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 51 --file-bytes 4096 --step 52"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 52 --file-bytes 4096 --step 53"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 53 --file-bytes 4096 --step 54"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 54 --file-bytes 4096 --step 55"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 55 --file-bytes 4096 --step 56"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 56 --file-bytes 4096 --step 57"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 57 --file-bytes 4096 --step 58"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 58 --file-bytes 4096 --step 59"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 59 --file-bytes 4096 --step 60"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 60 --file-bytes 4096 --step 61"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 61 --file-bytes 4096 --step 62"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 62 --file-bytes 4096 --step 63"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 63 --file-bytes 4096 --step 64"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 64 --file-bytes 4096 --step 65"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 65 --file-bytes 4096 --step 66"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 66 --file-bytes 4096 --step 67"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 67 --file-bytes 4096 --step 68"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 68 --file-bytes 4096 --step 69"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 69 --file-bytes 4096 --step 70"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 70 --file-bytes 4096 --step 71"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 71 --file-bytes 4096 --step 72"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 72 --file-bytes 4096 --step 73"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 73 --file-bytes 4096 --step 74"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 74 --file-bytes 4096 --step 75"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 75 --file-bytes 4096 --step 76"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 76 --file-bytes 4096 --step 77"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 77 --file-bytes 4096 --step 78"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 78 --file-bytes 4096 --step 79"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 79 --file-bytes 4096 --step 80"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 80 --file-bytes 4096 --step 81"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 81 --file-bytes 4096 --step 82"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 82 --file-bytes 4096 --step 83"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 83 --file-bytes 4096 --step 84"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 84 --file-bytes 4096 --step 85"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 85 --file-bytes 4096 --step 86"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 86 --file-bytes 4096 --step 87"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 87 --file-bytes 4096 --step 88"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 88 --file-bytes 4096 --step 89"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 89 --file-bytes 4096 --step 90"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 90 --file-bytes 4096 --step 91"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 91 --file-bytes 4096 --step 92"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 92 --file-bytes 4096 --step 93"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 93 --file-bytes 4096 --step 94"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 94 --file-bytes 4096 --step 95"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 95 --file-bytes 4096 --step 96"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 96 --file-bytes 4096 --step 97"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 97 --file-bytes 4096 --step 98"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 98 --file-bytes 4096 --step 99"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 99 --file-bytes 4096 --step 100"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 100 --file-bytes 4096 --step 101"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 101 --file-bytes 4096 --step 102"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 102 --file-bytes 4096 --step 103"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 103 --file-bytes 4096 --step 104"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 104 --file-bytes 4096 --step 105"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 105 --file-bytes 4096 --step 106"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 106 --file-bytes 4096 --step 107"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 107 --file-bytes 4096 --step 108"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 108 --file-bytes 4096 --step 109"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 109 --file-bytes 4096 --step 110"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 110 --file-bytes 4096 --step 111"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 111 --file-bytes 4096 --step 112"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 112 --file-bytes 4096 --step 113"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 113 --file-bytes 4096 --step 114"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 114 --file-bytes 4096 --step 115"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 115 --file-bytes 4096 --step 116"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 116 --file-bytes 4096 --step 117"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 117 --file-bytes 4096 --step 118"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 118 --file-bytes 4096 --step 119"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 119 --file-bytes 4096 --step 120"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 120 --file-bytes 4096 --step 121"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 121 --file-bytes 4096 --step 122"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 122 --file-bytes 4096 --step 123"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 123 --file-bytes 4096 --step 124"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 124 --file-bytes 4096 --step 125"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 125 --file-bytes 4096 --step 126"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 126 --file-bytes 4096 --step 127"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 127 --file-bytes 4096 --step 128"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 128 --file-bytes 4096 --step 129"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 129 --file-bytes 4096 --step 130"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 130 --file-bytes 4096 --step 131"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 131 --file-bytes 4096 --step 132"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 132 --file-bytes 4096 --step 133"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 133 --file-bytes 4096 --step 134"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 134 --file-bytes 4096 --step 135"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 135 --file-bytes 4096 --step 136"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 136 --file-bytes 4096 --step 137"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 137 --file-bytes 4096 --step 138"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 138 --file-bytes 4096 --step 139"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 139 --file-bytes 4096 --step 140"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 140 --file-bytes 4096 --step 141"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 141 --file-bytes 4096 --step 142"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 142 --file-bytes 4096 --step 143"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 143 --file-bytes 4096 --step 144"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 144 --file-bytes 4096 --step 145"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 145 --file-bytes 4096 --step 146"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 146 --file-bytes 4096 --step 147"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 147 --file-bytes 4096 --step 148"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 148 --file-bytes 4096 --step 149"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 149 --file-bytes 4096 --step 150"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 150 --file-bytes 4096 --step 151"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 151 --file-bytes 4096 --step 152"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 152 --file-bytes 4096 --step 153"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 153 --file-bytes 4096 --step 154"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 154 --file-bytes 4096 --step 155"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 155 --file-bytes 4096 --step 156"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 156 --file-bytes 4096 --step 157"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 157 --file-bytes 4096 --step 158"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 158 --file-bytes 4096 --step 159"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 159 --file-bytes 4096 --step 160"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 160 --file-bytes 4096 --step 161"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 161 --file-bytes 4096 --step 162"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 162 --file-bytes 4096 --step 163"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 163 --file-bytes 4096 --step 164"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 164 --file-bytes 4096 --step 165"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 165 --file-bytes 4096 --step 166"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 166 --file-bytes 4096 --step 167"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 167 --file-bytes 4096 --step 168"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 168 --file-bytes 4096 --step 169"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 169 --file-bytes 4096 --step 170"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 170 --file-bytes 4096 --step 171"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 171 --file-bytes 4096 --step 172"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 172 --file-bytes 4096 --step 173"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 173 --file-bytes 4096 --step 174"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 174 --file-bytes 4096 --step 175"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 175 --file-bytes 4096 --step 176"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 176 --file-bytes 4096 --step 177"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 177 --file-bytes 4096 --step 178"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 178 --file-bytes 4096 --step 179"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 179 --file-bytes 4096 --step 180"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 180 --file-bytes 4096 --step 181"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 181 --file-bytes 4096 --step 182"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 182 --file-bytes 4096 --step 183"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 183 --file-bytes 4096 --step 184"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 184 --file-bytes 4096 --step 185"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 185 --file-bytes 4096 --step 186"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 186 --file-bytes 4096 --step 187"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 187 --file-bytes 4096 --step 188"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 188 --file-bytes 4096 --step 189"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 189 --file-bytes 4096 --step 190"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 190 --file-bytes 4096 --step 191"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 191 --file-bytes 4096 --step 192"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 192 --file-bytes 4096 --step 193"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 193 --file-bytes 4096 --step 194"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 194 --file-bytes 4096 --step 195"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 195 --file-bytes 4096 --step 196"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 196 --file-bytes 4096 --step 197"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 197 --file-bytes 4096 --step 198"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 198 --file-bytes 4096 --step 199"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 199 --file-bytes 4096 --step 200"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py touch-file --seed 20261028 --index 0 --file-bytes 4096 --step 201"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

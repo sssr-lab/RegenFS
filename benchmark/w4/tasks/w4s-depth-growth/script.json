@@ -1,0 +1,1210 @@
+{
+ "branches": {},
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d000 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d001 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d002 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d003 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d004 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d005 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d006 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d007 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d008 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d009 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d010 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d011 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d012 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d013 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d014 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d015 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d016 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d017 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d018 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d019 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d020 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d021 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d022 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d023 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d024 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d025 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d026 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d027 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d028 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d029 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d030 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d031 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d032 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d033 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d034 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d035 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d036 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d037 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d038 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d039 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d040 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d041 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d042 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d043 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d044 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d045 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d046 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d047 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d048 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d049 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d050 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d051 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d052 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d053 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d054 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d055 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d056 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d057 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d058 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d059 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d060 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d061 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d062 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d063 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d064 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d065 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d066 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d067 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d068 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d069 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d070 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d071 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d072 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d073 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d074 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d075 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d076 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d077 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d078 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d079 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d080 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d081 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d082 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d083 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d084 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d085 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d086 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d087 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d088 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d089 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d090 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d091 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d092 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d093 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d094 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d095 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d096 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d097 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d098 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d099 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d100 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d101 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d102 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d103 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d104 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d105 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d106 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d107 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d108 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d109 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d110 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d111 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d112 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d113 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d114 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d115 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d116 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d117 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d118 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d119 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d120 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d121 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d122 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d123 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d124 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d125 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d126 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d127 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d128 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d129 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d130 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d131 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d132 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d133 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d134 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d135 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d136 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d137 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d138 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d139 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d140 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d141 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d142 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d143 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d144 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d145 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d146 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d147 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d148 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d149 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d150 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d151 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d152 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d153 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d154 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d155 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d156 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d157 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d158 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d159 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d160 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d161 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d162 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d163 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d164 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d165 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d166 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d167 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d168 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d169 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d170 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d171 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d172 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d173 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d174 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d175 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d176 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d177 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d178 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d179 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d180 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d181 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d182 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d183 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d184 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d185 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d186 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d187 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d188 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d189 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d190 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d191 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d192 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d193 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d194 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d195 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d196 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d197 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d198 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py write --seed 20261028 --name d199 --bytes 4096"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

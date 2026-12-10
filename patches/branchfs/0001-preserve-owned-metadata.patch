@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): preserve ownership, mode and mtime on copy-up
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/storage.rs b/src/storage.rs
+index 938b80c..9931b95 100644
+--- a/src/storage.rs
++++ b/src/storage.rs
+@@ -1,6 +1,8 @@
+ use std::fs::{self, File};
+ use std::io::{Read, Write};
+ use std::path::Path;
++use std::os::unix::fs::{MetadataExt, PermissionsExt};
++use std::os::unix::ffi::OsStrExt;
+ 
+ use crate::error::Result;
+ 
+@@ -30,6 +32,7 @@ pub fn copy_entry(src: &Path, dst: &Path) -> Result<()> {
+     } else {
+         fs::copy(src, dst)?;
+     }
++    copy_metadata(&meta, dst)?;
+     Ok(())
+ }
+ 
+@@ -64,3 +67,121 @@ pub fn remove_dir_all(path: &Path) -> Result<()> {
+     }
+     Ok(())
+ }
++
++/// Apply ownership before mode: chown may clear setgid/setuid bits.
++/// Callers resolve the visible source; this helper never guesses inheritance.
++pub fn copy_metadata(meta: &fs::Metadata, dst: &Path) -> Result<()> {
++    let current = dst.symlink_metadata()?;
++    if (current.uid(), current.gid()) != (meta.uid(), meta.gid()) {
++        let name = std::ffi::CString::new(dst.as_os_str().as_bytes())
++            .map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
++        if unsafe { libc::lchown(name.as_ptr(), meta.uid(), meta.gid()) } != 0 {
++            return Err(std::io::Error::last_os_error().into());
++        }
++    }
++    if !meta.file_type().is_symlink() {
++        fs::set_permissions(dst, fs::Permissions::from_mode(meta.mode() & 0o7777))?;
++    }
++    copy_mtime(meta, dst)?;
++    Ok(())
++}
++
++/// Preserve only regular-file/directory mtime; atime is deliberately untouched.
++fn copy_mtime(meta: &fs::Metadata, dst: &Path) -> Result<()> {
++    if !meta.is_file() && !meta.is_dir() { return Ok(()); }
++    let name = std::ffi::CString::new(dst.as_os_str().as_bytes())
++        .map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
++    let times = [
++        libc::timespec { tv_sec: 0, tv_nsec: libc::UTIME_OMIT },
++        libc::timespec { tv_sec: meta.mtime() as _, tv_nsec: meta.mtime_nsec() as _ },
++    ];
++    if unsafe { libc::utimensat(libc::AT_FDCWD, name.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) } != 0 {
++        return Err(std::io::Error::last_os_error().into());
++    }
++    Ok(())
++}
++
++pub fn set_created_metadata(dst: &Path, mode: u32, uid: u32, gid: u32) -> Result<()> {
++    let name = std::ffi::CString::new(dst.as_os_str().as_bytes())
++        .map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
++    let meta = dst.symlink_metadata()?;
++    if (meta.uid(), meta.gid()) != (uid, gid)
++        && unsafe { libc::lchown(name.as_ptr(), uid, gid) } != 0 {
++        return Err(std::io::Error::last_os_error().into());
++    }
++    if !meta.file_type().is_symlink() {
++        fs::set_permissions(dst, fs::Permissions::from_mode(mode & 0o7777))?;
++    }
++    Ok(())
++}
++
++#[cfg(test)]
++mod mtime_tests {
++    use super::*;
++    use std::time::{Duration, UNIX_EPOCH};
++
++    struct Fixture(std::path::PathBuf);
++    impl Fixture {
++        fn new() -> Self {
++            let path = std::env::temp_dir().join(format!("branchfs-mtime-{}", uuid::Uuid::new_v4()));
++            fs::create_dir_all(&path).unwrap(); Self(path)
++        }
++    }
++    impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
++    fn stamp(path: &Path, seconds: u64, nanos: u32) {
++        File::open(path).unwrap().set_times(fs::FileTimes::new().set_modified(UNIX_EPOCH + Duration::new(seconds,nanos))).unwrap();
++    }
++    fn mtime(path: &Path) -> (i64,i64) {
++        let metadata = path.symlink_metadata().unwrap(); (metadata.mtime(), metadata.mtime_nsec())
++    }
++
++    #[test]
++    fn mtime_contract_file_copy_keeps_ns_owner_mode_and_bytes() {
++        let f = Fixture::new(); let source = f.0.join("source"); let destination = f.0.join("copy");
++        fs::write(&source,b"saved\n").unwrap();
++        fs::set_permissions(&source,fs::Permissions::from_mode(0o640)).unwrap();
++        stamp(&source,1700000000,123456789);
++        let wanted = source.symlink_metadata().unwrap();
++        copy_entry(&source,&destination).unwrap();
++        let actual = destination.symlink_metadata().unwrap();
++        assert_eq!(fs::read(&destination).unwrap(),b"saved\n");
++        assert_eq!(mtime(&destination),(1700000000,123456789));
++        assert_eq!((actual.uid(),actual.gid(),actual.mode() & 0o7777),(wanted.uid(),wanted.gid(),0o640));
++    }
++
++    #[test]
++    fn mtime_contract_directory_restored_after_children_and_snapshot_root() {
++        let f = Fixture::new(); let base = f.0.join("base"); let directory = base.join("directory");
++        fs::create_dir_all(&directory).unwrap(); fs::write(directory.join("file"),b"saved").unwrap();
++        stamp(&directory.join("file"),1700000000,123456789); stamp(&directory,1700000001,987654321);
++        let manager = crate::branch::BranchManager::new(f.0.join("store"),base,f.0.join("workspace"),None).unwrap();
++        let root = manager.resolve_path("main","/").unwrap().unwrap(); let wanted_root = mtime(&root);
++        manager.create_branch("child","main").unwrap();
++        let copied = f.0.join("store/branches/child/inherited");
++        assert_eq!(mtime(&copied.join("directory")),(1700000001,987654321));
++        assert_eq!(mtime(&copied.join("directory/file")),(1700000000,123456789));
++        assert_eq!(mtime(&copied),wanted_root);
++        assert_eq!(fs::read(copied.join("directory/file")).unwrap(),b"saved");
++    }
++
++    #[test]
++    fn mtime_contract_symlink_copy_does_not_follow_target() {
++        let f = Fixture::new(); let target = f.0.join("target"); fs::write(&target,b"target").unwrap();
++        stamp(&target,1700000000,123456789);
++        let source = f.0.join("link"); std::os::unix::fs::symlink("target",&source).unwrap();
++        let destination = f.0.join("copy"); copy_entry(&source,&destination).unwrap();
++        assert!(destination.symlink_metadata().unwrap().is_symlink());
++        assert_eq!(fs::read_link(destination).unwrap(),std::path::PathBuf::from("target"));
++        assert_eq!(mtime(&target),(1700000000,123456789));
++    }
++
++    #[test]
++    fn mtime_contract_set_failure_propagates_original_errno() {
++        let f = Fixture::new(); let source = f.0.join("source"); fs::write(&source,b"source").unwrap();
++        let error = copy_mtime(&source.symlink_metadata().unwrap(),&f.0.join("missing")).unwrap_err();
++        match error {
++            crate::error::BranchError::Io(error) => assert_eq!(error.raw_os_error(),Some(libc::ENOENT)),
++            other => panic!("mtime error was replaced: {other}"),
++        }
++    }
++}

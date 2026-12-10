@@ -1,0 +1,11 @@
+{
+ "files": {
+  "a.txt": {
+   "sha256": "c97ecfda4d205190b973232dcfdb0c29748521c2534dd866bcc782f30b086738"
+  }
+ },
+ "symlinks": {
+  "dangling": "missing",
+  "s": "a.txt"
+ }
+}

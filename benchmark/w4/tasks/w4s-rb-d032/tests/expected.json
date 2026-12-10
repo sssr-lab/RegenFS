@@ -1,0 +1,1025 @@
+{
+ "operations": [
+  {
+   "active": 0,
+   "file_bytes": 4096,
+   "files": 200,
+   "op": "setup-files"
+  },
+  {
+   "file_bytes": 4096,
+   "index": 0,
+   "op": "touch-file",
+   "step": 1
+  },
+  {
+   "file_bytes": 4096,
+   "index": 1,
+   "op": "touch-file",
+   "step": 2
+  },
+  {
+   "file_bytes": 4096,
+   "index": 2,
+   "op": "touch-file",
+   "step": 3
+  },
+  {
+   "file_bytes": 4096,
+   "index": 3,
+   "op": "touch-file",
+   "step": 4
+  },
+  {
+   "file_bytes": 4096,
+   "index": 4,
+   "op": "touch-file",
+   "step": 5
+  },
+  {
+   "file_bytes": 4096,
+   "index": 5,
+   "op": "touch-file",
+   "step": 6
+  },
+  {
+   "file_bytes": 4096,
+   "index": 6,
+   "op": "touch-file",
+   "step": 7
+  },
+  {
+   "file_bytes": 4096,
+   "index": 7,
+   "op": "touch-file",
+   "step": 8
+  },
+  {
+   "file_bytes": 4096,
+   "index": 8,
+   "op": "touch-file",
+   "step": 9
+  },
+  {
+   "file_bytes": 4096,
+   "index": 9,
+   "op": "touch-file",
+   "step": 10
+  },
+  {
+   "file_bytes": 4096,
+   "index": 10,
+   "op": "touch-file",
+   "step": 11
+  },
+  {
+   "file_bytes": 4096,
+   "index": 11,
+   "op": "touch-file",
+   "step": 12
+  },
+  {
+   "file_bytes": 4096,
+   "index": 12,
+   "op": "touch-file",
+   "step": 13
+  },
+  {
+   "file_bytes": 4096,
+   "index": 13,
+   "op": "touch-file",
+   "step": 14
+  },
+  {
+   "file_bytes": 4096,
+   "index": 14,
+   "op": "touch-file",
+   "step": 15
+  },
+  {
+   "file_bytes": 4096,
+   "index": 15,
+   "op": "touch-file",
+   "step": 16
+  },
+  {
+   "file_bytes": 4096,
+   "index": 16,
+   "op": "touch-file",
+   "step": 17
+  },
+  {
+   "file_bytes": 4096,
+   "index": 17,
+   "op": "touch-file",
+   "step": 18
+  },
+  {
+   "file_bytes": 4096,
+   "index": 18,
+   "op": "touch-file",
+   "step": 19
+  },
+  {
+   "file_bytes": 4096,
+   "index": 19,
+   "op": "touch-file",
+   "step": 20
+  },
+  {
+   "file_bytes": 4096,
+   "index": 20,
+   "op": "touch-file",
+   "step": 21
+  },
+  {
+   "file_bytes": 4096,
+   "index": 21,
+   "op": "touch-file",
+   "step": 22
+  },
+  {
+   "file_bytes": 4096,
+   "index": 22,
+   "op": "touch-file",
+   "step": 23
+  },
+  {
+   "file_bytes": 4096,
+   "index": 23,
+   "op": "touch-file",
+   "step": 24
+  },
+  {
+   "file_bytes": 4096,
+   "index": 24,
+   "op": "touch-file",
+   "step": 25
+  },
+  {
+   "file_bytes": 4096,
+   "index": 25,
+   "op": "touch-file",
+   "step": 26
+  },
+  {
+   "file_bytes": 4096,
+   "index": 26,
+   "op": "touch-file",
+   "step": 27
+  },
+  {
+   "file_bytes": 4096,
+   "index": 27,
+   "op": "touch-file",
+   "step": 28
+  },
+  {
+   "file_bytes": 4096,
+   "index": 28,
+   "op": "touch-file",
+   "step": 29
+  },
+  {
+   "file_bytes": 4096,
+   "index": 29,
+   "op": "touch-file",
+   "step": 30
+  },
+  {
+   "file_bytes": 4096,
+   "index": 30,
+   "op": "touch-file",
+   "step": 31
+  },
+  {
+   "file_bytes": 4096,
+   "index": 31,
+   "op": "touch-file",
+   "step": 32
+  },
+  {
+   "file_bytes": 4096,
+   "index": 32,
+   "op": "touch-file",
+   "step": 33
+  },
+  {
+   "file_bytes": 4096,
+   "index": 33,
+   "op": "touch-file",
+   "step": 34
+  },
+  {
+   "file_bytes": 4096,
+   "index": 34,
+   "op": "touch-file",
+   "step": 35
+  },
+  {
+   "file_bytes": 4096,
+   "index": 35,
+   "op": "touch-file",
+   "step": 36
+  },
+  {
+   "file_bytes": 4096,
+   "index": 36,
+   "op": "touch-file",
+   "step": 37
+  },
+  {
+   "file_bytes": 4096,
+   "index": 37,
+   "op": "touch-file",
+   "step": 38
+  },
+  {
+   "file_bytes": 4096,
+   "index": 38,
+   "op": "touch-file",
+   "step": 39
+  },
+  {
+   "file_bytes": 4096,
+   "index": 39,
+   "op": "touch-file",
+   "step": 40
+  },
+  {
+   "file_bytes": 4096,
+   "index": 40,
+   "op": "touch-file",
+   "step": 41
+  },
+  {
+   "file_bytes": 4096,
+   "index": 41,
+   "op": "touch-file",
+   "step": 42
+  },
+  {
+   "file_bytes": 4096,
+   "index": 42,
+   "op": "touch-file",
+   "step": 43
+  },
+  {
+   "file_bytes": 4096,
+   "index": 43,
+   "op": "touch-file",
+   "step": 44
+  },
+  {
+   "file_bytes": 4096,
+   "index": 44,
+   "op": "touch-file",
+   "step": 45
+  },
+  {
+   "file_bytes": 4096,
+   "index": 45,
+   "op": "touch-file",
+   "step": 46
+  },
+  {
+   "file_bytes": 4096,
+   "index": 46,
+   "op": "touch-file",
+   "step": 47
+  },
+  {
+   "file_bytes": 4096,
+   "index": 47,
+   "op": "touch-file",
+   "step": 48
+  },
+  {
+   "file_bytes": 4096,
+   "index": 48,
+   "op": "touch-file",
+   "step": 49
+  },
+  {
+   "file_bytes": 4096,
+   "index": 49,
+   "op": "touch-file",
+   "step": 50
+  },
+  {
+   "file_bytes": 4096,
+   "index": 50,
+   "op": "touch-file",
+   "step": 51
+  },
+  {
+   "file_bytes": 4096,
+   "index": 51,
+   "op": "touch-file",
+   "step": 52
+  },
+  {
+   "file_bytes": 4096,
+   "index": 52,
+   "op": "touch-file",
+   "step": 53
+  },
+  {
+   "file_bytes": 4096,
+   "index": 53,
+   "op": "touch-file",
+   "step": 54
+  },
+  {
+   "file_bytes": 4096,
+   "index": 54,
+   "op": "touch-file",
+   "step": 55
+  },
+  {
+   "file_bytes": 4096,
+   "index": 55,
+   "op": "touch-file",
+   "step": 56
+  },
+  {
+   "file_bytes": 4096,
+   "index": 56,
+   "op": "touch-file",
+   "step": 57
+  },
+  {
+   "file_bytes": 4096,
+   "index": 57,
+   "op": "touch-file",
+   "step": 58
+  },
+  {
+   "file_bytes": 4096,
+   "index": 58,
+   "op": "touch-file",
+   "step": 59
+  },
+  {
+   "file_bytes": 4096,
+   "index": 59,
+   "op": "touch-file",
+   "step": 60
+  },
+  {
+   "file_bytes": 4096,
+   "index": 60,
+   "op": "touch-file",
+   "step": 61
+  },
+  {
+   "file_bytes": 4096,
+   "index": 61,
+   "op": "touch-file",
+   "step": 62
+  },
+  {
+   "file_bytes": 4096,
+   "index": 62,
+   "op": "touch-file",
+   "step": 63
+  },
+  {
+   "file_bytes": 4096,
+   "index": 63,
+   "op": "touch-file",
+   "step": 64
+  },
+  {
+   "file_bytes": 4096,
+   "index": 64,
+   "op": "touch-file",
+   "step": 65
+  },
+  {
+   "file_bytes": 4096,
+   "index": 65,
+   "op": "touch-file",
+   "step": 66
+  },
+  {
+   "file_bytes": 4096,
+   "index": 66,
+   "op": "touch-file",
+   "step": 67
+  },
+  {
+   "file_bytes": 4096,
+   "index": 67,
+   "op": "touch-file",
+   "step": 68
+  },
+  {
+   "file_bytes": 4096,
+   "index": 68,
+   "op": "touch-file",
+   "step": 69
+  },
+  {
+   "file_bytes": 4096,
+   "index": 69,
+   "op": "touch-file",
+   "step": 70
+  },
+  {
+   "file_bytes": 4096,
+   "index": 70,
+   "op": "touch-file",
+   "step": 71
+  },
+  {
+   "file_bytes": 4096,
+   "index": 71,
+   "op": "touch-file",
+   "step": 72
+  },
+  {
+   "file_bytes": 4096,
+   "index": 72,
+   "op": "touch-file",
+   "step": 73
+  },
+  {
+   "file_bytes": 4096,
+   "index": 73,
+   "op": "touch-file",
+   "step": 74
+  },
+  {
+   "file_bytes": 4096,
+   "index": 74,
+   "op": "touch-file",
+   "step": 75
+  },
+  {
+   "file_bytes": 4096,
+   "index": 75,
+   "op": "touch-file",
+   "step": 76
+  },
+  {
+   "file_bytes": 4096,
+   "index": 76,
+   "op": "touch-file",
+   "step": 77
+  },
+  {
+   "file_bytes": 4096,
+   "index": 77,
+   "op": "touch-file",
+   "step": 78
+  },
+  {
+   "file_bytes": 4096,
+   "index": 78,
+   "op": "touch-file",
+   "step": 79
+  },
+  {
+   "file_bytes": 4096,
+   "index": 79,
+   "op": "touch-file",
+   "step": 80
+  },
+  {
+   "file_bytes": 4096,
+   "index": 80,
+   "op": "touch-file",
+   "step": 81
+  },
+  {
+   "file_bytes": 4096,
+   "index": 81,
+   "op": "touch-file",
+   "step": 82
+  },
+  {
+   "file_bytes": 4096,
+   "index": 82,
+   "op": "touch-file",
+   "step": 83
+  },
+  {
+   "file_bytes": 4096,
+   "index": 83,
+   "op": "touch-file",
+   "step": 84
+  },
+  {
+   "file_bytes": 4096,
+   "index": 84,
+   "op": "touch-file",
+   "step": 85
+  },
+  {
+   "file_bytes": 4096,
+   "index": 85,
+   "op": "touch-file",
+   "step": 86
+  },
+  {
+   "file_bytes": 4096,
+   "index": 86,
+   "op": "touch-file",
+   "step": 87
+  },
+  {
+   "file_bytes": 4096,
+   "index": 87,
+   "op": "touch-file",
+   "step": 88
+  },
+  {
+   "file_bytes": 4096,
+   "index": 88,
+   "op": "touch-file",
+   "step": 89
+  },
+  {
+   "file_bytes": 4096,
+   "index": 89,
+   "op": "touch-file",
+   "step": 90
+  },
+  {
+   "file_bytes": 4096,
+   "index": 90,
+   "op": "touch-file",
+   "step": 91
+  },
+  {
+   "file_bytes": 4096,
+   "index": 91,
+   "op": "touch-file",
+   "step": 92
+  },
+  {
+   "file_bytes": 4096,
+   "index": 92,
+   "op": "touch-file",
+   "step": 93
+  },
+  {
+   "file_bytes": 4096,
+   "index": 93,
+   "op": "touch-file",
+   "step": 94
+  },
+  {
+   "file_bytes": 4096,
+   "index": 94,
+   "op": "touch-file",
+   "step": 95
+  },
+  {
+   "file_bytes": 4096,
+   "index": 95,
+   "op": "touch-file",
+   "step": 96
+  },
+  {
+   "file_bytes": 4096,
+   "index": 96,
+   "op": "touch-file",
+   "step": 97
+  },
+  {
+   "file_bytes": 4096,
+   "index": 97,
+   "op": "touch-file",
+   "step": 98
+  },
+  {
+   "file_bytes": 4096,
+   "index": 98,
+   "op": "touch-file",
+   "step": 99
+  },
+  {
+   "file_bytes": 4096,
+   "index": 99,
+   "op": "touch-file",
+   "step": 100
+  },
+  {
+   "file_bytes": 4096,
+   "index": 100,
+   "op": "touch-file",
+   "step": 101
+  },
+  {
+   "file_bytes": 4096,
+   "index": 101,
+   "op": "touch-file",
+   "step": 102
+  },
+  {
+   "file_bytes": 4096,
+   "index": 102,
+   "op": "touch-file",
+   "step": 103
+  },
+  {
+   "file_bytes": 4096,
+   "index": 103,
+   "op": "touch-file",
+   "step": 104
+  },
+  {
+   "file_bytes": 4096,
+   "index": 104,
+   "op": "touch-file",
+   "step": 105
+  },
+  {
+   "file_bytes": 4096,
+   "index": 105,
+   "op": "touch-file",
+   "step": 106
+  },
+  {
+   "file_bytes": 4096,
+   "index": 106,
+   "op": "touch-file",
+   "step": 107
+  },
+  {
+   "file_bytes": 4096,
+   "index": 107,
+   "op": "touch-file",
+   "step": 108
+  },
+  {
+   "file_bytes": 4096,
+   "index": 108,
+   "op": "touch-file",
+   "step": 109
+  },
+  {
+   "file_bytes": 4096,
+   "index": 109,
+   "op": "touch-file",
+   "step": 110
+  },
+  {
+   "file_bytes": 4096,
+   "index": 110,
+   "op": "touch-file",
+   "step": 111
+  },
+  {
+   "file_bytes": 4096,
+   "index": 111,
+   "op": "touch-file",
+   "step": 112
+  },
+  {
+   "file_bytes": 4096,
+   "index": 112,
+   "op": "touch-file",
+   "step": 113
+  },
+  {
+   "file_bytes": 4096,
+   "index": 113,
+   "op": "touch-file",
+   "step": 114
+  },
+  {
+   "file_bytes": 4096,
+   "index": 114,
+   "op": "touch-file",
+   "step": 115
+  },
+  {
+   "file_bytes": 4096,
+   "index": 115,
+   "op": "touch-file",
+   "step": 116
+  },
+  {
+   "file_bytes": 4096,
+   "index": 116,
+   "op": "touch-file",
+   "step": 117
+  },
+  {
+   "file_bytes": 4096,
+   "index": 117,
+   "op": "touch-file",
+   "step": 118
+  },
+  {
+   "file_bytes": 4096,
+   "index": 118,
+   "op": "touch-file",
+   "step": 119
+  },
+  {
+   "file_bytes": 4096,
+   "index": 119,
+   "op": "touch-file",
+   "step": 120
+  },
+  {
+   "file_bytes": 4096,
+   "index": 120,
+   "op": "touch-file",
+   "step": 121
+  },
+  {
+   "file_bytes": 4096,
+   "index": 121,
+   "op": "touch-file",
+   "step": 122
+  },
+  {
+   "file_bytes": 4096,
+   "index": 122,
+   "op": "touch-file",
+   "step": 123
+  },
+  {
+   "file_bytes": 4096,
+   "index": 123,
+   "op": "touch-file",
+   "step": 124
+  },
+  {
+   "file_bytes": 4096,
+   "index": 124,
+   "op": "touch-file",
+   "step": 125
+  },
+  {
+   "file_bytes": 4096,
+   "index": 125,
+   "op": "touch-file",
+   "step": 126
+  },
+  {
+   "file_bytes": 4096,
+   "index": 126,
+   "op": "touch-file",
+   "step": 127
+  },
+  {
+   "file_bytes": 4096,
+   "index": 127,
+   "op": "touch-file",
+   "step": 128
+  },
+  {
+   "file_bytes": 4096,
+   "index": 128,
+   "op": "touch-file",
+   "step": 129
+  },
+  {
+   "file_bytes": 4096,
+   "index": 129,
+   "op": "touch-file",
+   "step": 130
+  },
+  {
+   "file_bytes": 4096,
+   "index": 130,
+   "op": "touch-file",
+   "step": 131
+  },
+  {
+   "file_bytes": 4096,
+   "index": 131,
+   "op": "touch-file",
+   "step": 132
+  },
+  {
+   "file_bytes": 4096,
+   "index": 132,
+   "op": "touch-file",
+   "step": 133
+  },
+  {
+   "file_bytes": 4096,
+   "index": 133,
+   "op": "touch-file",
+   "step": 134
+  },
+  {
+   "file_bytes": 4096,
+   "index": 134,
+   "op": "touch-file",
+   "step": 135
+  },
+  {
+   "file_bytes": 4096,
+   "index": 135,
+   "op": "touch-file",
+   "step": 136
+  },
+  {
+   "file_bytes": 4096,
+   "index": 136,
+   "op": "touch-file",
+   "step": 137
+  },
+  {
+   "file_bytes": 4096,
+   "index": 137,
+   "op": "touch-file",
+   "step": 138
+  },
+  {
+   "file_bytes": 4096,
+   "index": 138,
+   "op": "touch-file",
+   "step": 139
+  },
+  {
+   "file_bytes": 4096,
+   "index": 139,
+   "op": "touch-file",
+   "step": 140
+  },
+  {
+   "file_bytes": 4096,
+   "index": 140,
+   "op": "touch-file",
+   "step": 141
+  },
+  {
+   "file_bytes": 4096,
+   "index": 141,
+   "op": "touch-file",
+   "step": 142
+  },
+  {
+   "file_bytes": 4096,
+   "index": 142,
+   "op": "touch-file",
+   "step": 143
+  },
+  {
+   "file_bytes": 4096,
+   "index": 143,
+   "op": "touch-file",
+   "step": 144
+  },
+  {
+   "file_bytes": 4096,
+   "index": 144,
+   "op": "touch-file",
+   "step": 145
+  },
+  {
+   "file_bytes": 4096,
+   "index": 145,
+   "op": "touch-file",
+   "step": 146
+  },
+  {
+   "file_bytes": 4096,
+   "index": 146,
+   "op": "touch-file",
+   "step": 147
+  },
+  {
+   "file_bytes": 4096,
+   "index": 147,
+   "op": "touch-file",
+   "step": 148
+  },
+  {
+   "file_bytes": 4096,
+   "index": 148,
+   "op": "touch-file",
+   "step": 149
+  },
+  {
+   "file_bytes": 4096,
+   "index": 149,
+   "op": "touch-file",
+   "step": 150
+  },
+  {
+   "file_bytes": 4096,
+   "index": 150,
+   "op": "touch-file",
+   "step": 151
+  },
+  {
+   "file_bytes": 4096,
+   "index": 151,
+   "op": "touch-file",
+   "step": 152
+  },
+  {
+   "file_bytes": 4096,
+   "index": 152,
+   "op": "touch-file",
+   "step": 153
+  },
+  {
+   "file_bytes": 4096,
+   "index": 153,
+   "op": "touch-file",
+   "step": 154
+  },
+  {
+   "file_bytes": 4096,
+   "index": 154,
+   "op": "touch-file",
+   "step": 155
+  },
+  {
+   "file_bytes": 4096,
+   "index": 155,
+   "op": "touch-file",
+   "step": 156
+  },
+  {
+   "file_bytes": 4096,
+   "index": 156,
+   "op": "touch-file",
+   "step": 157
+  },
+  {
+   "file_bytes": 4096,
+   "index": 157,
+   "op": "touch-file",
+   "step": 158
+  },
+  {
+   "file_bytes": 4096,
+   "index": 158,
+   "op": "touch-file",
+   "step": 159
+  },
+  {
+   "file_bytes": 4096,
+   "index": 159,
+   "op": "touch-file",
+   "step": 160
+  },
+  {
+   "file_bytes": 4096,
+   "index": 160,
+   "op": "touch-file",
+   "step": 161
+  },
+  {
+   "file_bytes": 4096,
+   "index": 161,
+   "op": "touch-file",
+   "step": 162
+  },
+  {
+   "file_bytes": 4096,
+   "index": 162,
+   "op": "touch-file",
+   "step": 163
+  },
+  {
+   "file_bytes": 4096,
+   "index": 163,
+   "op": "touch-file",
+   "step": 164
+  },
+  {
+   "file_bytes": 4096,
+   "index": 164,
+   "op": "touch-file",
+   "step": 165
+  },
+  {
+   "file_bytes": 4096,
+   "index": 165,
+   "op": "touch-file",
+   "step": 166
+  },
+  {
+   "file_bytes": 4096,
+   "index": 166,
+   "op": "touch-file",
+   "step": 167
+  },
+  {
+   "file_bytes": 4096,
+   "index": 167,
+   "op": "touch-file",
+   "step": 168
+  },
+  {
+   "file_bytes": 4096,
+   "index": 168,
+   "op": "touch-file",
+   "step": 169
+  }
+ ],
+ "seed": 20261028
+}

@@ -1,0 +1,1 @@
+W4 W4D task `w4d-poco-w1`: 40 pocoproject/poco main commits of 2026-10-19 to 2026-10-31 (affected-component window W1, top component Net 26/40): apply each endpoint's source delta, reconfigure, build the libraries and the affected testsuite runners (not run). A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

@@ -1,0 +1,1126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): preserve open-file lifetime across unlink, rename and switch
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/branch.rs b/src/branch.rs
+index 221e2a7..e5099eb 100644
+--- a/src/branch.rs
++++ b/src/branch.rs
+@@ -404,7 +404,8 @@ pub struct BranchManager {
+     /// Maps branch_name -> Set of inodes
+     opened_inodes: Mutex<HashMap<String, HashSet<u64>>>,
+     /// Current branch per mount — single source of truth
+-    mount_branches: RwLock<HashMap<PathBuf, String>>,
++    mount_branches: RwLock<HashMap<PathBuf, (String, u64)>>,
++    mount_sequence: AtomicU64,
+     /// Storage quota enforcement
+     pub quota: StorageQuota,
+ }
+@@ -434,6 +435,7 @@ impl BranchManager {
+             notifiers: Mutex::new(HashMap::new()),
+             opened_inodes: Mutex::new(HashMap::new()),
+             mount_branches: RwLock::new(HashMap::new()),
++            mount_sequence: AtomicU64::new(0),
+             quota,
+         })
+     }
+@@ -442,11 +444,15 @@ impl BranchManager {
+     pub fn set_mount_branch(&self, mountpoint: &Path, branch: &str) {
+         self.mount_branches
+             .write()
+-            .insert(mountpoint.to_path_buf(), branch.to_string());
++            .insert(mountpoint.to_path_buf(), (branch.to_string(), self.mount_sequence.fetch_add(1, Ordering::SeqCst) + 1));
+     }
+ 
+     /// Read the current branch for a mount.
+     pub fn get_mount_branch(&self, mountpoint: &Path) -> Option<String> {
++        self.mount_branches.read().get(mountpoint).map(|(branch, _)| branch.clone())
++    }
++
++    pub(crate) fn get_mount_selection(&self, mountpoint: &Path) -> Option<(String, u64)> {
+         self.mount_branches.read().get(mountpoint).cloned()
+     }
+ 
+@@ -454,7 +460,8 @@ impl BranchManager {
+     pub fn switch_mount_branch(&self, mountpoint: &Path, new_branch: &str) {
+         // Lock order: mount_branches → notifiers (never reversed)
+         let mut mb = self.mount_branches.write();
+-        let old_branch = mb.insert(mountpoint.to_path_buf(), new_branch.to_string());
++        let generation = self.mount_sequence.fetch_add(1, Ordering::SeqCst) + 1;
++        let old_branch = mb.insert(mountpoint.to_path_buf(), (new_branch.to_string(), generation)).map(|(branch, _)| branch);
+ 
+         // Re-key notifier from (old, mount) → (new, mount)
+         if let Some(old) = old_branch {
+@@ -474,7 +481,7 @@ impl BranchManager {
+     /// Remove a mount's branch tracking and notifier (used on unmount).
+     pub fn unregister_mount(&self, mountpoint: &Path) {
+         let mut mb = self.mount_branches.write();
+-        let old_branch = mb.remove(mountpoint);
++        let old_branch = mb.remove(mountpoint).map(|(branch, _)| branch);
+         if let Some(old) = old_branch {
+             self.notifiers
+                 .lock()
+@@ -897,7 +904,89 @@ impl BranchManager {
+         Ok(())
+     }
+ 
++    pub(crate) fn ensure_delta(&self, branch: &str, rel_path: &str) -> std::io::Result<PathBuf> {
++        self.materialize_visible_parents(branch, rel_path)
++            .map_err(|error| std::io::Error::other(error.to_string()))?;
++        let delta = self.with_branch(branch, |b| Ok(b.delta_path(rel_path))).map_err(|_| std::io::Error::from_raw_os_error(libc::ESTALE))?;
++
++        if delta.symlink_metadata().is_err() {
++            if let Some(src) = self.resolve_path(branch, rel_path).map_err(|_| std::io::Error::from_raw_os_error(libc::ENOENT))? {
++                if let Ok(meta) = src.symlink_metadata() {
++                    if meta.file_type().is_symlink() || meta.file_type().is_file() {
++                        let src_size = meta.len();
++                        self.quota
++                            .check(src_size)
++                            .map_err(std::io::Error::from_raw_os_error)?;
++                        storage::copy_entry(&src, &delta)
++                            .map_err(|e| std::io::Error::other(e.to_string()))?;
++                        self.quota.add(src_size);
++                    }
++                }
++            }
++        }
++
++        Ok(delta)
++    }
++
++    /// Regular-file publication using the existing staged namespace protocol.
++    /// The caller has pinned live objects, but no orphan charge transfers yet.
++    pub(crate) fn rename_entry(&self, branch_name: &str, from: &str, to: &str, retained: bool) -> Result<u64> {
++        let branches = self.branches.write();
++        let branch = branches.get(branch_name).ok_or_else(|| BranchError::NotFound(branch_name.into()))?;
++        let source = branch.delta_path(from);
++        let destination = branch.delta_path(to);
++        if !source.symlink_metadata()?.is_file() {
++            return Err(std::io::Error::from_raw_os_error(libc::EINVAL).into());
++        }
++        let victim = match destination.symlink_metadata() {
++            Ok(metadata) => Some(metadata),
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
++            Err(error) => return Err(error.into()),
++        };
++        if victim.as_ref().is_some_and(|m| m.is_dir()) {
++            return Err(std::io::Error::from_raw_os_error(libc::EISDIR).into());
++        }
++        let victim_bytes = victim.as_ref().map(|m| m.len()).unwrap_or(0);
++        let backup = branch.files_dir.parent().unwrap().join(format!(".renamed-{}", uuid::Uuid::new_v4()));
++        let mut state = branch.namespace.write();
++        let mut next = state.clone();
++        next.deleted.insert(from.into());
++        next.deleted.remove(to);
++        if victim.is_some() { fs::rename(&destination, &backup)?; }
++        if let Err(error) = fs::rename(&source, &destination) {
++            if victim.is_some() {
++                if let Err(rollback) = fs::rename(&backup, &destination) {
++                    return Err(std::io::Error::other(format!("rename failed: {error}; destination rollback failed: {rollback}; retained {backup:?}")).into());
++                }
++            }
++            return Err(error.into());
++        }
++        if let Err(error) = branch.persist_namespace(&next) {
++            let rollback = (|| -> std::io::Result<()> {
++                fs::rename(&destination, &source)?;
++                if victim.is_some() { fs::rename(&backup, &destination)?; }
++                Ok(())
++            })();
++            if let Err(rollback) = rollback {
++                return Err(std::io::Error::other(format!("rename publication failed: {error}; rollback failed: {rollback}; retained {backup:?}")).into());
++            }
++            return Err(error);
++        }
++        *state = next;
++        if !retained { self.quota.sub(victim_bytes); }
++        if victim.is_some() {
++            if let Err(error) = remove_entry(&backup) {
++                log::warn!("retained published rename backup {:?}: {}", backup, error);
++            }
++        }
++        Ok(victim_bytes)
++    }
++
+     pub fn remove_entry(&self, branch_name: &str, path: &str, directory: bool) -> Result<()> {
++        self.remove_entry_retained(branch_name, path, directory, false).map(|_| ())
++    }
++
++    pub(crate) fn remove_entry_retained(&self, branch_name: &str, path: &str, directory: bool, retained: bool) -> Result<u64> {
+         let branches = self.branches.write();
+         let visible = self.resolve_path_locked(&branches, branch_name, path)?
+             .ok_or_else(|| std::io::Error::from_raw_os_error(libc::ENOENT))?;
+@@ -922,10 +1011,10 @@ impl BranchManager {
+             return Err(error);
+         }
+         if old {
+-            if !directory { self.quota.sub(metadata.len()); }
++            if !directory && !retained { self.quota.sub(metadata.len()); }
+             if let Err(error) = remove_entry(&backup) { log::warn!("retained namespace backup {:?}: {}", backup, error); }
+         }
+-        Ok(())
++        Ok(if old && !directory { metadata.len() } else { 0 })
+     }
+ 
+     /// Returns true if no other branch has `parent == name`.
+diff --git a/src/fs.rs b/src/fs.rs
+index 326bd91..5728ba7 100644
+--- a/src/fs.rs
++++ b/src/fs.rs
+@@ -18,6 +18,7 @@ use crate::error::BranchError;
+ use crate::fs_path::{classify_path, PathContext};
+ use crate::inode::{InodeManager, ROOT_INO};
+ use crate::platform::{FS_IOC_BRANCH_ABORT, FS_IOC_BRANCH_COMMIT, FS_IOC_BRANCH_CREATE};
++use crate::open_handles::OpenFiles;
+ 
+ // Zero TTL forces the kernel to always revalidate with FUSE, ensuring consistent
+ // behavior after branch switches. This is important for speculative execution
+@@ -112,6 +113,7 @@ impl WriteFileCache {
+ 
+ pub struct BranchFs {
+     pub(crate) manager: Arc<BranchManager>,
++    open_files: OpenFiles,
+     pub(crate) inodes: InodeManager,
+     pub(crate) mountpoint: PathBuf,
+     pub(crate) current_epoch: AtomicU64,
+@@ -136,6 +138,7 @@ impl BranchFs {
+     pub fn new(manager: Arc<BranchManager>, mountpoint: PathBuf, passthrough: bool) -> Self {
+         let current_epoch = manager.get_epoch();
+         Self {
++            open_files: OpenFiles::new(manager.clone(), mountpoint.clone()),
+             manager,
+             inodes: InodeManager::new(),
+             mountpoint,
+@@ -426,7 +429,7 @@ impl Filesystem for BranchFs {
+         }
+     }
+ 
+-    fn getattr(&mut self, _req: &Request, ino: u64, _fh: Option<u64>, reply: ReplyAttr) {
++    fn getattr(&mut self, _req: &Request, ino: u64, fh: Option<u64>, reply: ReplyAttr) {
+         // Root ctl file
+         if ino == CTL_INO {
+             reply.attr(&TTL, &self.ctl_file_attr(CTL_INO));
+@@ -443,6 +446,13 @@ impl Filesystem for BranchFs {
+             return;
+         }
+ 
++        if !self.passthrough_enabled {
++            if let Some(fh) = fh {
++                match self.open_attr(fh, ino) { Ok(attr) => reply.attr(&TTL, &attr), Err(e) => reply.error(Self::io_errno(e)) }
++                return;
++            }
++        }
++
+         let path = match self.inodes.get_path(ino) {
+             Some(p) => p,
+             None => {
+@@ -450,6 +460,10 @@ impl Filesystem for BranchFs {
+                     reply.attr(&TTL, &self.synthetic_dir_attr(ROOT_INO));
+                     return;
+                 }
++                if !self.passthrough_enabled {
++                    match self.open_attr_for_inode(ino) { Ok(attr) => reply.attr(&TTL, &attr), Err(e) => reply.error(Self::io_errno(e)) }
++                    return;
++                }
+                 reply.error(libc::ENOENT);
+                 return;
+             }
+@@ -518,7 +532,7 @@ impl Filesystem for BranchFs {
+         &mut self,
+         _req: &Request,
+         ino: u64,
+-        _fh: u64,
++        fh: u64,
+         offset: i64,
+         size: u32,
+         _flags: i32,
+@@ -551,6 +565,11 @@ impl Filesystem for BranchFs {
+ 
+         let epoch = self.current_epoch.load(Ordering::SeqCst);
+ 
++        if !self.passthrough_enabled {
++            match self.open_files.read(fh, ino, offset, size) { Ok(data) => reply.data(&data), Err(e) => reply.error(Self::io_errno(e)) }
++            return;
++        }
++
+         // Fast path: reuse cached fd for the same inode+epoch (avoids
+         // resolve_path's stat() calls and File::open()/close() every time).
+         if let Some(file) = self.open_cache.get(ino, epoch) {
+@@ -653,7 +672,7 @@ impl Filesystem for BranchFs {
+         &mut self,
+         _req: &Request,
+         ino: u64,
+-        _fh: u64,
++        fh: u64,
+         offset: i64,
+         data: &[u8],
+         _write_flags: u32,
+@@ -685,6 +704,11 @@ impl Filesystem for BranchFs {
+             return;
+         }
+ 
++        if !self.passthrough_enabled {
++            match self.open_files.write(fh, ino, offset, data) { Ok(n) => reply.written(n as u32), Err(e) => reply.error(Self::io_errno(e)) }
++            return;
++        }
++
+         let epoch = self.current_epoch.load(Ordering::SeqCst);
+ 
+         // Fast path: reuse cached write fd for consecutive writes
+@@ -934,14 +958,17 @@ impl Filesystem for BranchFs {
+     }
+ 
+ 
+-    fn create(&mut self, req: &Request, parent: u64, name: &OsStr, mode: u32, umask: u32, _flags: i32, reply: fuser::ReplyCreate) {
++    fn create(&mut self, req: &Request, parent: u64, name: &OsStr, mode: u32, umask: u32, flags: i32, reply: fuser::ReplyCreate) {
+         let (branch, path, inode_path) = match self.entry_context(parent, name) {
+             Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+         match self.manager.create_entry(&branch, &path, EntryKind::File, mode & !umask, req.uid(), req.gid()) {
+             Ok(delta) => {
+                 let ino = self.inodes.get_or_create(&inode_path, false);
+-                match self.make_attr(ino, &delta) { Some(attr) => reply.created(&TTL, &attr, 0, 0, 0), None => reply.error(libc::EIO) }
++                let fh = if self.passthrough_enabled { 0 } else {
++                    match self.open_files.open(ino, &branch, &path, flags) { Ok(fh) => fh, Err(e) => { reply.error(Self::io_errno(e)); return; } }
++                };
++                match self.make_attr(ino, &delta) { Some(attr) => reply.created(&TTL, &attr, 0, fh, 0), None => reply.error(libc::EIO) }
+             }
+             Err(error) => reply.error(Self::namespace_errno(error)),
+         }
+@@ -1019,6 +1046,17 @@ impl Filesystem for BranchFs {
+                 }
+             };
+ 
++        let source_branch = if src_is_root { self.get_branch_name() } else { src_branch.clone() };
++        let destination_branch = if dst_is_root { self.get_branch_name() } else { dst_branch.clone() };
++        let source_name = format!("{}/{}",src_parent_rel.trim_end_matches('/'),name_str);
++        let destination_name = format!("{}/{}",dst_parent_rel.trim_end_matches('/'),newname_str);
++        if !self.passthrough_enabled && source_branch == destination_branch && source_name == destination_name {
++            if self.resolve_for_branch(&source_branch,&source_name).is_none() {reply.error(libc::ENOENT);}
++            else if crate::platform::check_rename_noreplace(flags) {reply.error(libc::EEXIST);}
++            else if flags == 0 {reply.ok();} else {reply.error(libc::EINVAL);}
++            return;
++        }
++
+         // Both must be the same kind (both root or both same branch)
+         if src_is_root != dst_is_root || (!src_is_root && src_branch != dst_branch) {
+             reply.error(libc::EXDEV);
+@@ -1059,6 +1097,12 @@ impl Filesystem for BranchFs {
+             return;
+         }
+ 
++        let mut retained_victim = false;
++        if !self.passthrough_enabled {
++            if let Err(e) = self.open_files.prepare_namespace(&branch, &src_rel) {reply.error(Self::io_errno(e));return;}
++            retained_victim = match self.open_files.prepare_namespace(&branch,&dst_rel) {Ok(value)=>value,Err(e)=>{reply.error(Self::io_errno(e));return;}};
++        }
++
+         // COW source into delta
+         let src_delta = match self.ensure_cow_for_branch(&branch, &src_rel) {
+             Ok(p) => p,
+@@ -1074,6 +1118,20 @@ impl Filesystem for BranchFs {
+             return;
+         }
+ 
++        let regular = src_delta.symlink_metadata().is_ok_and(|m| m.is_file())
++            && !dst_delta.symlink_metadata().is_ok_and(|m| m.is_dir());
++        if !self.passthrough_enabled && regular {
++            if let Err(e) = self.open_files.refresh_named(&branch,&src_rel) {reply.error(Self::io_errno(e));return;}
++            let victim_bytes = match self.manager.rename_entry(&branch,&src_rel,&dst_rel,retained_victim) {
++                Ok(bytes) => bytes, Err(e) => {reply.error(Self::namespace_errno(e));return;}
++            };
++            self.open_files.renamed(&branch,&src_rel,&dst_rel,victim_bytes);
++            for (from,to) in self.file_names(&branch,&src_rel).into_iter().zip(self.file_names(&branch,&dst_rel)) {
++                self.inodes.rename_name(&from,&to);
++            }
++            reply.ok(); return;
++        }
++
+         // If destination already exists, remove its delta so rename can overwrite
+         let dst_existed = self.resolve_for_branch(&branch, &dst_rel).is_some();
+         if dst_existed {
+@@ -1141,6 +1199,14 @@ impl Filesystem for BranchFs {
+             return;
+         }
+ 
++        if !self.passthrough_enabled {
++            match self.ordinary_target(ino).and_then(|(branch, path)| {
++                self.manager.register_opened_inode(&branch, ino);
++                self.open_files.open(ino, &branch, &path, flags)
++            }) { Ok(fh) => reply.opened(fh, 0), Err(e) => reply.error(Self::io_errno(e)) }
++            return;
++        }
++
+         let path = match self.inodes.get_path(ino) {
+             Some(p) => p,
+             None => {
+@@ -1204,13 +1270,17 @@ impl Filesystem for BranchFs {
+     fn release(
+         &mut self,
+         _req: &Request<'_>,
+-        _ino: u64,
++        ino: u64,
+         fh: u64,
+         _flags: i32,
+         _lock_owner: Option<u64>,
+         _flush: bool,
+         reply: ReplyEmpty,
+     ) {
++        if !self.passthrough_enabled && ino != CTL_INO && self.branch_for_ctl_ino(ino).is_none() {
++            match self.open_files.release(fh, ino) { Ok(()) => reply.ok(), Err(e) => reply.error(Self::io_errno(e)) }
++            return;
++        }
+         if fh != 0 {
+             crate::platform::release_passthrough(&mut self.passthrough_state, fh);
+         }
+@@ -1228,7 +1298,7 @@ impl Filesystem for BranchFs {
+         atime: Option<TimeOrNow>,
+         mtime: Option<TimeOrNow>,
+         _ctime: Option<SystemTime>,
+-        _fh: Option<u64>,
++        fh: Option<u64>,
+         _crtime: Option<SystemTime>,
+         _chgtime: Option<SystemTime>,
+         _bkuptime: Option<SystemTime>,
+@@ -1257,6 +1327,15 @@ impl Filesystem for BranchFs {
+             return;
+         }
+ 
++        if !self.passthrough_enabled {
++            let target = if fh.is_some() { None } else { self.ordinary_regular_target(ino) };
++            if fh.is_some() || target.is_some() {
++                let result = self.setattr_regular(ino, fh, size, mode, uid, gid, atime, mtime);
++                match result {Ok(attr) => reply.attr(&TTL,&attr), Err(e) => reply.error(Self::io_errno(e))}
++                return;
++            }
++        }
++
+         let path = match self.inodes.get_path(ino) {
+             Some(p) => p,
+             None => {
+@@ -1665,6 +1744,51 @@ mod tests {
+ }
+ 
+ impl BranchFs {
++    fn setattr_regular(&mut self, ino: u64, fh: Option<u64>, size: Option<u64>, mode: Option<u32>, uid: Option<u32>, gid: Option<u32>, atime: Option<TimeOrNow>, mtime: Option<TimeOrNow>) -> std::io::Result<fuser::FileAttr> {
++        let temporary = fh.is_none();
++        let opened = match fh { Some(fh) => fh, None => {
++            let (branch,path) = self.ordinary_target(ino)?;
++            self.open_files.open(ino, &branch, &path, if size.is_some() {libc::O_WRONLY} else {libc::O_RDONLY})?
++        }};
++        let result = (|| -> std::io::Result<_> {
++            if let Some(size) = size { self.open_files.truncate(opened, ino, size)?; }
++            if mode.is_some() || uid.is_some() || gid.is_some() || atime.is_some() || mtime.is_some() {
++                self.open_files.setattr(opened, ino, mode, uid, gid, atime, mtime)?;
++            }
++            self.open_attr(opened, ino)
++        })();
++        if temporary { let _ = self.open_files.release(opened, ino); }
++        result
++    }
++
++    fn io_errno(error: std::io::Error) -> i32 { error.raw_os_error().unwrap_or(libc::EIO) }
++
++    fn ordinary_target(&self, ino: u64) -> std::io::Result<(String, String)> {
++        if self.is_stale() { return Err(std::io::Error::from_raw_os_error(libc::ESTALE)); }
++        match self.classify_ino(ino) {
++            Some(PathContext::BranchPath(branch,path)) => Ok((branch,path)),
++            Some(PathContext::RootPath(path)) => Ok((self.get_branch_name(),path)),
++            _ => Err(std::io::Error::from_raw_os_error(libc::EINVAL)),
++        }
++    }
++    fn ordinary_regular_target(&self, ino: u64) -> Option<(String, String)> {
++        self.ordinary_target(ino).ok().filter(|(branch, path)|
++            self.resolve_for_branch(branch, path).and_then(|resolved| resolved.symlink_metadata().ok()).is_some_and(|meta| meta.is_file()))
++    }
++    fn open_attr_for_inode(&self, ino: u64) -> std::io::Result<fuser::FileAttr> {
++        let fh = self.open_files.handle_for_inode(ino)?;
++        self.open_attr(fh, ino)
++    }
++    fn open_attr(&self, fh: u64, ino: u64) -> std::io::Result<fuser::FileAttr> {
++        let (metadata, ino, nlink) = self.open_files.metadata(fh, ino)?;
++        let mut attr = self.attr_from_metadata(ino, &metadata); attr.nlink = nlink; Ok(attr)
++    }
++    fn file_names(&self, branch: &str, path: &str) -> Vec<String> {
++        let mut names = vec![format!("/@{}{}",branch,path)];
++        if self.get_branch_name() == branch { names.push(path.into()); }
++        names
++    }
++
+     fn namespace_errno(error: BranchError) -> i32 {
+         match error { BranchError::Io(error) => error.raw_os_error().unwrap_or(libc::EIO), BranchError::NotFound(_) => libc::ENOENT, _ => libc::EIO }
+     }
+@@ -1687,9 +1811,106 @@ impl BranchFs {
+         let (branch, path, inode_path) = match self.entry_context(parent, name) {
+             Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+-        match self.manager.remove_entry(&branch, &path, directory) {
+-            Ok(()) => { self.inodes.remove(&inode_path); reply.ok(); }
++        let retained = if !self.passthrough_enabled && !directory {
++            match self.open_files.prepare_namespace(&branch, &path) { Ok(value) => value, Err(e) => { reply.error(Self::io_errno(e)); return; } }
++        } else { false };
++        match self.manager.remove_entry_retained(&branch, &path, directory, retained) {
++            Ok(bytes) => {
++                if !self.passthrough_enabled { self.open_files.unlinked(&branch, &path, bytes); }
++                self.inodes.remove(&inode_path);
++                for alias in self.file_names(&branch, &path) { self.inodes.remove(&alias); }
++                reply.ok();
++            }
+             Err(error) => reply.error(Self::namespace_errno(error)),
+         }
+     }
+ }
++
++#[cfg(test)]
++mod fd_dispatch_tests {
++    use super::*;
++    #[test]
++    fn fd_contract_unmapped_getattr_uses_live_inode_only() {
++        let root = std::env::temp_dir().join(format!("branchfs-unmapped-attr-{}", uuid::Uuid::new_v4()));
++        let base = root.join("base"); std::fs::create_dir_all(&base).unwrap();
++        std::fs::write(base.join("file"), b"parent").unwrap();
++        let manager = Arc::new(BranchManager::new(root.join("store"), base.clone(), root.join("workspace"), None).unwrap());
++        let mount = root.join("mount"); manager.set_mount_branch(&mount, "main");
++        let mut fs = BranchFs::new(manager.clone(), mount.clone(), false);
++        let ino = fs.inodes.get_or_create("/file", false);
++        let fh = fs.open_files.open(ino, "main", "/file", libc::O_RDWR).unwrap();
++        let retained = fs.open_files.prepare_namespace("main", "/file").unwrap();
++        let charge = manager.remove_entry_retained("main", "/file", false, retained).unwrap();
++        fs.open_files.unlinked("main", "/file", charge); fs.inodes.remove("/file");
++        assert!(fs.inodes.get_path(ino).is_none());
++        fs.open_files.write(fh, ino, 0, b"fd lifetime\n").unwrap();
++        let attr = fs.open_attr_for_inode(ino).unwrap();
++        assert_eq!((attr.ino, attr.nlink, attr.size, attr.kind), (ino, 0, 12, FileType::RegularFile));
++        manager.create_entry("main", "/file", crate::branch::EntryKind::File, 0o600, unsafe {libc::geteuid()}, unsafe {libc::getegid()}).unwrap();
++        let new_ino = fs.inodes.get_or_create("/file", false); assert_ne!(new_ino, ino);
++        let new_fh = fs.open_files.open(new_ino, "main", "/file", libc::O_RDWR).unwrap();
++        fs.open_files.write(new_fh, new_ino, 0, b"new").unwrap();
++        let attr = fs.open_attr_for_inode(new_ino).unwrap();
++        assert_eq!((attr.ino, attr.nlink, attr.size), (new_ino, 1, 3));
++        assert_eq!(fs.open_files.read(fh, ino, 0, 20).unwrap(), b"fd lifetime\n");
++        assert_eq!(fs.open_files.read(new_fh, new_ino, 0, 20).unwrap(), b"new");
++        fs.open_files.release(fh, ino).unwrap();
++        assert_eq!(fs.open_attr_for_inode(ino).unwrap_err().raw_os_error(), Some(libc::ENOENT));
++        assert_eq!(fs.open_attr_for_inode(u64::MAX).unwrap_err().raw_os_error(), Some(libc::ENOENT));
++        manager.set_mount_branch(&mount, "main");
++        assert_eq!(fs.open_attr_for_inode(new_ino).unwrap_err().raw_os_error(), Some(libc::ESTALE));
++        let current_fh = fs.open_files.open(new_ino, "main", "/file", libc::O_RDWR).unwrap();
++        let retained = fs.open_files.prepare_namespace("main", "/file").unwrap();
++        let charge = manager.remove_entry_retained("main", "/file", false, retained).unwrap();
++        fs.open_files.unlinked("main", "/file", charge); fs.inodes.remove("/file");
++        fs.open_files.write(current_fh, new_ino, 0, b"current").unwrap();
++        assert_eq!(fs.open_files.read(new_fh, new_ino, 0, 20).unwrap_err().raw_os_error(), Some(libc::ESTALE));
++        let attr = fs.open_attr_for_inode(new_ino).unwrap();
++        assert_eq!((attr.ino, attr.nlink, attr.size), (new_ino, 0, 7));
++        fs.open_files.release(current_fh, new_ino).unwrap();
++        assert_eq!(fs.open_attr_for_inode(new_ino).unwrap_err().raw_os_error(), Some(libc::ESTALE));
++        fs.open_files.release(new_fh, new_ino).unwrap();
++        assert_eq!(fs.open_attr_for_inode(new_ino).unwrap_err().raw_os_error(), Some(libc::ENOENT));
++        assert_eq!(std::fs::read(base.join("file")).unwrap(), b"parent");
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn fd_contract_regular_dispatch_does_not_follow_valid_symlink() {
++        let root = std::env::temp_dir().join(format!("branchfs-symlink-dispatch-{}", uuid::Uuid::new_v4()));
++        let base = root.join("base"); std::fs::create_dir_all(&base).unwrap();
++        std::fs::write(base.join("python3.13.1"), b"manual page").unwrap();
++        std::os::unix::fs::symlink("python3.13.1", base.join("python3.1")).unwrap();
++        assert!(base.join("python3.1").metadata().unwrap().is_file());
++        let manager = Arc::new(BranchManager::new(root.join("store"), base.clone(), root.join("workspace"), None).unwrap());
++        let mount = root.join("mount"); manager.set_mount_branch(&mount, "main");
++        let mut fs = BranchFs::new(manager, mount, false);
++        let link_ino = fs.inodes.get_or_create("/python3.1", false);
++        assert!(fs.ordinary_regular_target(link_ino).is_none());
++        assert_eq!(fs.open_files.open(link_ino, "main", "/python3.1", libc::O_RDONLY).unwrap_err().raw_os_error(), Some(libc::EINVAL));
++        assert_eq!(fs.make_attr(link_ino, &base.join("python3.1")).unwrap().kind, FileType::Symlink);
++        let file_ino = fs.inodes.get_or_create("/python3.13.1", false);
++        assert_eq!(fs.ordinary_regular_target(file_ino), Some(("main".into(), "/python3.13.1".into())));
++        let attr = fs.setattr_regular(file_ino, None, None, Some(0o640), None, None, None, None).unwrap();
++        assert_eq!(attr.kind, FileType::RegularFile); assert_eq!(attr.perm & 0o777, 0o640);
++        assert_eq!(std::fs::read(base.join("python3.13.1")).unwrap(), b"manual page");
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn fd_contract_path_truncate_updates_existing_reader() {
++        let root = std::env::temp_dir().join(format!("branchfs-dispatch-{}", uuid::Uuid::new_v4()));
++        let base = root.join("base"); std::fs::create_dir_all(&base).unwrap();
++        std::fs::write(base.join("file"), b"parent").unwrap();
++        let manager = Arc::new(BranchManager::new(root.join("store"), base.clone(), root.join("workspace"), None).unwrap());
++        let mount = root.join("mount"); manager.set_mount_branch(&mount, "main");
++        let mut fs = BranchFs::new(manager, mount, false);
++        let ino = fs.inodes.get_or_create("/file", false);
++        let reader = fs.open_files.open(ino, "main", "/file", libc::O_RDONLY).unwrap();
++        fs.setattr_regular(ino, None, Some(0), None, None, None, None, None).unwrap();
++        assert!(fs.open_files.read(reader, ino, 0, 20).unwrap().is_empty());
++        assert_eq!(std::fs::read(base.join("file")).unwrap(), b"parent");
++        fs.open_files.release(reader, ino).unwrap();
++        std::fs::remove_dir_all(root).unwrap();
++    }
++}
+diff --git a/src/fs_helpers.rs b/src/fs_helpers.rs
+index 2b6c93f..465c9ba 100644
+--- a/src/fs_helpers.rs
++++ b/src/fs_helpers.rs
+@@ -5,7 +5,6 @@ use std::time::UNIX_EPOCH;
+ use fuser::{FileAttr, FileType};
+ 
+ use crate::fs::{BranchFs, BLOCK_SIZE};
+-use crate::storage;
+ 
+ impl BranchFs {
+     pub(crate) fn resolve(&self, path: &str) -> Option<std::path::PathBuf> {
+@@ -37,39 +36,16 @@ impl BranchFs {
+         self.ensure_cow_for_branch(&self.get_branch_name(), rel_path)
+     }
+ 
+-    pub(crate) fn ensure_cow_for_branch(
+-        &self,
+-        branch: &str,
+-        rel_path: &str,
+-    ) -> std::io::Result<std::path::PathBuf> {
+-        self.manager.materialize_visible_parents(branch, rel_path)
+-            .map_err(|error| std::io::Error::other(error.to_string()))?;
+-        let delta = self.get_delta_path_for_branch(branch, rel_path);
+-
+-        if delta.symlink_metadata().is_err() {
+-            if let Some(src) = self.resolve_for_branch(branch, rel_path) {
+-                if let Ok(meta) = src.symlink_metadata() {
+-                    if meta.file_type().is_symlink() || meta.file_type().is_file() {
+-                        let src_size = meta.len();
+-                        self.manager
+-                            .quota
+-                            .check(src_size)
+-                            .map_err(std::io::Error::from_raw_os_error)?;
+-                        storage::copy_entry(&src, &delta)
+-                            .map_err(|e| std::io::Error::other(e.to_string()))?;
+-                        self.manager.quota.add(src_size);
+-                    }
+-                }
+-            }
+-        }
+-
+-
+-
+-        Ok(delta)
++    pub(crate) fn ensure_cow_for_branch(&self, branch: &str, rel_path: &str) -> std::io::Result<std::path::PathBuf> {
++        self.manager.ensure_delta(branch, rel_path)
+     }
+ 
+     pub(crate) fn make_attr(&self, ino: u64, path: &Path) -> Option<FileAttr> {
+         let meta = std::fs::symlink_metadata(path).ok()?;
++        Some(self.attr_from_metadata(ino, &meta))
++    }
++
++    pub(crate) fn attr_from_metadata(&self, ino: u64, meta: &std::fs::Metadata) -> FileAttr {
+         let kind = if meta.is_dir() {
+             FileType::Directory
+         } else if meta.is_symlink() {
+@@ -78,7 +54,7 @@ impl BranchFs {
+             FileType::RegularFile
+         };
+ 
+-        Some(FileAttr {
++        FileAttr {
+             ino,
+             size: meta.len(),
+             blocks: meta.len().div_ceil(BLOCK_SIZE as u64),
+@@ -94,7 +70,7 @@ impl BranchFs {
+             rdev: 0,
+             blksize: BLOCK_SIZE,
+             flags: 0,
+-        })
++        }
+     }
+ 
+     /// Return a synthetic directory FileAttr.
+diff --git a/src/inode.rs b/src/inode.rs
+index 97ce24a..9cf8ffb 100644
+--- a/src/inode.rs
++++ b/src/inode.rs
+@@ -90,6 +90,18 @@ impl InodeManager {
+         }
+     }
+ 
++    /// Move a namespace name while preserving the source's logical inode.
++    pub(crate) fn rename_name(&self, from: &str, to: &str) {
++        if from == to { return; }
++        let mut names = self.path_to_ino.write();
++        let mut infos = self.ino_to_info.write();
++        if let Some(victim) = names.remove(to) { infos.remove(&victim); }
++        if let Some(ino) = names.remove(from) {
++            if let Some(info) = infos.get_mut(&ino) { info.path = to.into(); }
++            names.insert(to.into(), ino);
++        }
++    }
++
+     pub fn all_inos(&self) -> Vec<u64> {
+         self.ino_to_info.read().keys().copied().collect()
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+index 5638e62..0cc97b6 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -6,6 +6,7 @@ mod fs_ctl;
+ mod fs_helpers;
+ pub(crate) mod fs_path;
+ pub mod inode;
++mod open_handles;
+ pub mod platform;
+ pub mod storage;
+ 
+diff --git a/src/open_handles.rs b/src/open_handles.rs
+new file mode 100644
+index 0000000..60a9ee9
+--- /dev/null
++++ b/src/open_handles.rs
+@@ -0,0 +1,444 @@
++//! Ordinary non-passthrough handles. Names select content; open handles own its lifetime.
++use std::collections::HashMap;
++use std::fs::{self, File, Metadata, OpenOptions};
++use std::io;
++use std::os::unix::fs::FileExt;
++use std::path::{Path, PathBuf};
++use std::sync::Arc;
++use crate::branch::BranchManager;
++
++fn errno(code: i32) -> io::Error { io::Error::from_raw_os_error(code) }
++
++#[derive(Clone, Copy, PartialEq, Eq)]
++struct Binding { epoch: u64, selection: u64 }
++struct Handle { object: u64, ino: u64, flags: i32 }
++struct Content {
++    branch: String,
++    name: Option<String>,
++    binding: Binding,
++    read: Option<File>,
++    write: Option<File>,
++    delta: bool,
++    references: usize,
++    writers: usize,
++    // Only a successfully unlinked/overwritten, already charged delta owns this.
++    orphan_charge: Option<u64>,
++}
++
++pub(crate) struct OpenFiles {
++    manager: Arc<BranchManager>,
++    mount: PathBuf,
++    next: u64,
++    handles: HashMap<u64, Handle>,
++    contents: HashMap<u64, Content>,
++    names: HashMap<(String, String), u64>,
++}
++
++impl OpenFiles {
++    pub(crate) fn new(manager: Arc<BranchManager>, mount: PathBuf) -> Self {
++        Self { manager, mount, next: 1, handles: HashMap::new(), contents: HashMap::new(), names: HashMap::new() }
++    }
++    fn binding(&self) -> io::Result<Binding> {
++        let (_, selection) = self.manager.get_mount_selection(&self.mount).ok_or_else(|| errno(libc::ESTALE))?;
++        Ok(Binding { epoch: self.manager.get_epoch(), selection })
++    }
++    fn valid(&self, content: &Content) -> bool {
++        self.manager.is_branch_valid(&content.branch) && self.binding().ok() == Some(content.binding)
++    }
++    fn handle(&self, fh: u64, ino: u64) -> io::Result<&Handle> {
++        let h = self.handles.get(&fh).filter(|h| h.ino == ino).ok_or_else(|| errno(libc::EBADF))?;
++        if !self.valid(&self.contents[&h.object]) { return Err(errno(libc::ESTALE)); }
++        Ok(h)
++    }
++    pub(crate) fn handle_for_inode(&self, ino: u64) -> io::Result<u64> {
++        let mut matching = false;
++        for (fh, handle) in &self.handles {
++            if handle.ino == ino {
++                matching = true;
++                if self.valid(&self.contents[&handle.object]) { return Ok(*fh); }
++            }
++        }
++        Err(errno(if matching { libc::ESTALE } else { libc::ENOENT }))
++    }
++    fn named_id(&self, branch: &str, path: &str) -> Option<u64> {
++        let id = *self.names.get(&(branch.into(), path.into()))?;
++        self.valid(&self.contents[&id]).then_some(id)
++    }
++    fn backing(manager: &BranchManager, content: &Content) -> io::Result<PathBuf> {
++        let name = content.name.as_ref().ok_or_else(|| errno(libc::ENOENT))?;
++        manager.resolve_path(&content.branch, name)
++            .map_err(|e| match e { crate::error::BranchError::Io(e) => e, _ => errno(libc::ENOENT) })?
++            .ok_or_else(|| errno(libc::ENOENT))
++    }
++    fn pin_read(manager: &BranchManager, content: &mut Content) -> io::Result<()> {
++        if content.read.is_none() { content.read = Some(File::open(Self::backing(manager, content)?)?); }
++        Ok(())
++    }
++    fn refresh(content: &mut Content, delta: &Path) -> io::Result<()> {
++        // Acquire replacements before changing either channel. Never open with O_CREAT.
++        let read = if content.read.is_some() { Some(File::open(delta)?) } else { None };
++        let write = if content.write.is_some() { Some(OpenOptions::new().write(true).open(delta)?) } else { None };
++        content.read = read; content.write = write; content.delta = true;
++        Ok(())
++    }
++    fn writable(manager: &BranchManager, content: &mut Content) -> io::Result<()> {
++        if !content.delta {
++            let name = content.name.as_ref().ok_or_else(|| errno(libc::EOPNOTSUPP))?;
++            let delta = manager.ensure_delta(&content.branch, name)?;
++            Self::refresh(content, &delta)?;
++        }
++        if content.write.is_none() {
++            content.write = Some(OpenOptions::new().write(true).open(Self::backing(manager, content)?)?);
++        }
++        Ok(())
++    }
++    pub(crate) fn open(&mut self, ino: u64, branch: &str, path: &str, flags: i32) -> io::Result<u64> {
++        let mode = flags & libc::O_ACCMODE;
++        if mode != libc::O_RDONLY && mode != libc::O_WRONLY && mode != libc::O_RDWR { return Err(errno(libc::EINVAL)); }
++        if flags & libc::O_TRUNC != 0 && mode == libc::O_RDONLY { return Err(errno(libc::EBADF)); }
++        let binding = self.binding()?;
++        if !self.manager.is_branch_valid(branch) { return Err(errno(libc::ESTALE)); }
++        let fh = self.next; self.next = self.next.checked_add(1).ok_or_else(|| errno(libc::EMFILE))?;
++        let key = (branch.to_string(), path.to_string());
++        let id = if let Some(id) = self.named_id(branch, path) { id } else {
++            let resolved = self.manager.resolve_path(branch, path)
++                .map_err(|_| errno(libc::ENOENT))?.ok_or_else(|| errno(libc::ENOENT))?;
++            if !resolved.symlink_metadata()?.is_file() { return Err(errno(libc::EINVAL)); }
++            let delta = self.manager.with_branch(branch, |b| Ok(b.delta_path(path))).map_err(|_| errno(libc::ESTALE))?;
++            self.contents.insert(fh, Content { branch: branch.into(), name: Some(path.into()), binding,
++                read: None, write: None, delta: resolved == delta, references: 0, writers: 0, orphan_charge: None });
++            self.names.insert(key, fh); fh
++        };
++        // Pure write-only open does not require read permission or copy up.
++        if mode != libc::O_WRONLY {
++            if let Err(error) = Self::pin_read(&self.manager, self.contents.get_mut(&id).unwrap()) {
++                if self.contents[&id].references == 0 {
++                    self.contents.remove(&id); self.names.remove(&(branch.into(), path.into()));
++                }
++                return Err(error);
++            }
++        }
++        let content = self.contents.get_mut(&id).unwrap();
++        content.references += 1; if mode != libc::O_RDONLY { content.writers += 1; }
++        self.handles.insert(fh, Handle { object: id, ino, flags });
++        if flags & libc::O_TRUNC != 0 {
++            if let Err(e) = self.truncate(fh, ino, 0) { let _ = self.release(fh, ino); return Err(e); }
++        }
++        Ok(fh)
++    }
++    pub(crate) fn read(&mut self, fh: u64, ino: u64, offset: i64, size: u32) -> io::Result<Vec<u8>> {
++        let h = self.handle(fh, ino)?;
++        if h.flags & libc::O_ACCMODE == libc::O_WRONLY { return Err(errno(libc::EBADF)); }
++        if offset < 0 { return Err(errno(libc::EINVAL)); }
++        let id = h.object; let content = self.contents.get_mut(&id).unwrap();
++        Self::pin_read(&self.manager, content)?;
++        let mut data = vec![0; size as usize];
++        let n = content.read.as_ref().unwrap().read_at(&mut data, offset as u64)?;
++        data.truncate(n); Ok(data)
++    }
++    pub(crate) fn write(&mut self, fh: u64, ino: u64, offset: i64, data: &[u8]) -> io::Result<usize> {
++        let h = self.handle(fh, ino)?;
++        if h.flags & libc::O_ACCMODE == libc::O_RDONLY { return Err(errno(libc::EBADF)); }
++        if offset < 0 { return Err(errno(libc::EINVAL)); }
++        let (id, append) = (h.object, h.flags & libc::O_APPEND != 0);
++        let c = self.contents.get_mut(&id).unwrap(); Self::writable(&self.manager, c)?;
++        let file = c.write.as_ref().unwrap(); let old = file.metadata()?.len();
++        let at = if append { old } else { offset as u64 };
++        let end = at.checked_add(data.len() as u64).ok_or_else(|| errno(libc::EFBIG))?;
++        self.manager.quota.check(end.saturating_sub(old)).map_err(errno)?;
++        let n = file.write_at(data, at)?;
++        let growth = if n == 0 { 0 } else { (at + n as u64).saturating_sub(old) };
++        self.manager.quota.add(growth);
++        if let Some(charge) = &mut c.orphan_charge { *charge += growth; }
++        Ok(n)
++    }
++    pub(crate) fn truncate(&mut self, fh: u64, ino: u64, size: u64) -> io::Result<()> {
++        let h = self.handle(fh, ino)?;
++        if h.flags & libc::O_ACCMODE == libc::O_RDONLY { return Err(errno(libc::EBADF)); }
++        let id = h.object; let c = self.contents.get_mut(&id).unwrap(); Self::writable(&self.manager, c)?;
++        let file = c.write.as_ref().unwrap(); let old = file.metadata()?.len();
++        self.manager.quota.check(size.saturating_sub(old)).map_err(errno)?;
++        file.set_len(size)?;
++        if size > old { self.manager.quota.add(size-old); } else { self.manager.quota.sub(old-size); }
++        if let Some(charge) = &mut c.orphan_charge { *charge = size; }
++        Ok(())
++    }
++    pub(crate) fn metadata(&self, fh: u64, ino: u64) -> io::Result<(Metadata, u64, u32)> {
++        let h = self.handle(fh, ino)?; let c = &self.contents[&h.object];
++        let meta = if let Some(file) = c.write.as_ref().or(c.read.as_ref()) { file.metadata()? }
++            else { fs::metadata(Self::backing(&self.manager, c)?)? };
++        Ok((meta, h.ino, if c.name.is_some() { 1 } else { 0 }))
++    }
++    pub(crate) fn setattr(&mut self, fh: u64, ino: u64, mode: Option<u32>, uid: Option<u32>, gid: Option<u32>, atime: Option<fuser::TimeOrNow>, mtime: Option<fuser::TimeOrNow>) -> io::Result<()> {
++        let id = self.handle(fh, ino)?.object;
++        let c = self.contents.get_mut(&id).unwrap();
++        // Metadata operations are legal on a readonly handle. Never write the
++        // inherited source, but an owned delta can use either retained pin.
++        if !c.delta || (c.read.is_none() && c.write.is_none()) {
++            Self::writable(&self.manager, c)?;
++        }
++        let file = c.write.as_ref().or(c.read.as_ref()).unwrap();
++        use std::os::fd::AsRawFd;
++        use std::os::unix::fs::PermissionsExt;
++        if uid.is_some() || gid.is_some() {
++            if unsafe { libc::fchown(file.as_raw_fd(), uid.unwrap_or(u32::MAX), gid.unwrap_or(u32::MAX)) } != 0 { return Err(io::Error::last_os_error()); }
++        }
++        if let Some(mode) = mode { file.set_permissions(fs::Permissions::from_mode(mode))?; }
++        if atime.is_some() || mtime.is_some() {
++            fn time(t: Option<fuser::TimeOrNow>) -> io::Result<libc::timespec> {
++                Ok(match t {
++                    None => libc::timespec { tv_sec: 0, tv_nsec: libc::UTIME_OMIT },
++                    Some(fuser::TimeOrNow::Now) => libc::timespec { tv_sec: 0, tv_nsec: libc::UTIME_NOW },
++                    Some(fuser::TimeOrNow::SpecificTime(t)) => {
++                        let n = t.duration_since(std::time::UNIX_EPOCH).map_err(|_| errno(libc::EINVAL))?;
++                        libc::timespec { tv_sec: n.as_secs() as _, tv_nsec: n.subsec_nanos() as _ }
++                    }
++                })
++            }
++            let times = [time(atime)?, time(mtime)?];
++            if unsafe { libc::futimens(file.as_raw_fd(), times.as_ptr()) } != 0 { return Err(io::Error::last_os_error()); }
++        }
++        Ok(())
++    }
++    pub(crate) fn release(&mut self, fh: u64, ino: u64) -> io::Result<()> {
++        if self.handles.get(&fh).map(|h| h.ino) != Some(ino) { return Err(errno(libc::EBADF)); }
++        let h = self.handles.remove(&fh).unwrap(); let c = self.contents.get_mut(&h.object).unwrap();
++        c.references -= 1; if h.flags & libc::O_ACCMODE != libc::O_RDONLY { c.writers -= 1; }
++        if c.references == 0 {
++            let c = self.contents.remove(&h.object).unwrap();
++            if let Some(name) = c.name { let key = (c.branch, name); if self.names.get(&key) == Some(&h.object) { self.names.remove(&key); } }
++            if let Some(bytes) = c.orphan_charge { self.manager.quota.sub(bytes); }
++        }
++        Ok(())
++    }
++    // Pin before the namespace loses a name; charge still belongs to named delta.
++    pub(crate) fn prepare_namespace(&mut self, branch: &str, path: &str) -> io::Result<bool> {
++        if let Some(id) = self.named_id(branch, path) {
++            let c = self.contents.get_mut(&id).unwrap();
++            if c.writers > 0 { Self::writable(&self.manager, c)?; } else { Self::pin_read(&self.manager, c)?; }
++            return Ok(c.delta);
++        }
++        Ok(false)
++    }
++    pub(crate) fn refresh_named(&mut self, branch: &str, path: &str) -> io::Result<()> {
++        if let Some(id) = self.named_id(branch, path) {
++            let c = self.contents.get_mut(&id).unwrap();
++            let delta = self.manager.with_branch(branch, |b| Ok(b.delta_path(path))).map_err(|_| errno(libc::ESTALE))?;
++            Self::refresh(c, &delta)?;
++        }
++        Ok(())
++    }
++    pub(crate) fn unlinked(&mut self, branch: &str, path: &str, delta_bytes: u64) {
++        if let Some(id) = self.named_id(branch, path) {
++            self.names.remove(&(branch.into(), path.into()));
++            let c = self.contents.get_mut(&id).unwrap(); c.name = None;
++            if c.delta { c.orphan_charge = Some(delta_bytes); }
++        }
++    }
++    pub(crate) fn renamed(&mut self, branch: &str, from: &str, to: &str, victim_bytes: u64) {
++        if from == to { return; }
++        self.unlinked(branch, to, victim_bytes);
++        if let Some(id) = self.named_id(branch, from) {
++            self.names.remove(&(branch.into(), from.into()));
++            self.contents.get_mut(&id).unwrap().name = Some(to.into());
++            self.names.insert((branch.into(), to.into()), id);
++        }
++    }
++}
++impl Drop for OpenFiles {
++    fn drop(&mut self) {
++        for c in self.contents.values_mut() {
++            if let Some(bytes) = c.orphan_charge.take() { self.manager.quota.sub(bytes); }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::fs;
++    use std::os::unix::fs::PermissionsExt;
++
++    struct Fixture { root: PathBuf, manager: Arc<BranchManager>, files: OpenFiles }
++    impl Fixture {
++        fn new() -> Self {
++            let root = std::env::temp_dir().join(format!("branchfs-fd-{}", uuid::Uuid::new_v4()));
++            let base = root.join("base"); fs::create_dir_all(&base).unwrap();
++            fs::write(base.join("file"), b"parent").unwrap();
++            fs::write(base.join("victim"), b"victim").unwrap();
++            let manager = Arc::new(BranchManager::new(root.join("store"), base, root.join("workspace"), Some(4096)).unwrap());
++            let mount = root.join("mount"); manager.set_mount_branch(&mount, "main");
++            let files = OpenFiles::new(manager.clone(), mount);
++            Self { root, manager, files }
++        }
++        fn delta(&self, name: &str) -> PathBuf { self.manager.with_branch("main", |b| Ok(b.delta_path(name))).unwrap() }
++    }
++    impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.root); } }
++
++    #[test]
++    fn fd_contract_lazy_open_and_shared_cow() {
++        let mut f = Fixture::new();
++        let reader = f.files.open(7, "main", "/file", libc::O_RDONLY).unwrap();
++        let writer = f.files.open(7, "main", "/file", libc::O_RDWR).unwrap();
++        assert!(!f.delta("/file").exists()); assert_eq!(f.manager.quota.used(), 0);
++        f.files.write(writer, 7, 0, b"child!").unwrap();
++        assert_eq!(f.files.read(reader, 7, 0, 20).unwrap(), b"child!");
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
++        assert_eq!(f.manager.quota.used(), 6);
++        f.files.release(writer, 7).unwrap(); f.files.release(reader, 7).unwrap();
++        assert_eq!(f.manager.quota.used(), 6);
++    }
++
++    #[test]
++    fn fd_contract_unlink_recreate_and_last_release_quota() {
++        let mut f = Fixture::new();
++        let old = f.files.open(7, "main", "/file", libc::O_RDWR).unwrap();
++        let second = f.files.open(7, "main", "/file", libc::O_RDONLY).unwrap();
++        let retain = f.files.prepare_namespace("main", "/file").unwrap();
++        let bytes = f.manager.remove_entry_retained("main", "/file", false, retain).unwrap();
++        f.files.unlinked("main", "/file", bytes);
++        let unrelated = f.files.open(30, "main", "/victim", libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.read(unrelated, 30, 0, 20).unwrap(), b"victim");
++        f.files.release(unrelated, 30).unwrap();
++        f.files.write(old, 7, 6, b"!").unwrap();
++        let (_, ino, nlink) = f.files.metadata(old, 7).unwrap(); assert_eq!((ino,nlink),(7,0));
++        f.manager.create_entry("main", "/file", crate::branch::EntryKind::File, 0o600, unsafe {libc::geteuid()}, unsafe {libc::getegid()}).unwrap();
++        let new = f.files.open(8, "main", "/file", libc::O_RDWR).unwrap();
++        f.files.write(new, 8, 0, b"new").unwrap();
++        assert_eq!(f.files.read(old, 7, 0, 20).unwrap(), b"parent!");
++        assert_eq!(f.files.read(new, 8, 0, 20).unwrap(), b"new");
++        assert_eq!(f.manager.quota.used(), 10);
++        f.files.release(old, 7).unwrap(); assert_eq!(f.manager.quota.used(), 10);
++        f.files.release(second, 7).unwrap(); assert_eq!(f.manager.quota.used(), 3);
++        assert_eq!(f.files.read(old, 7, 0, 1).unwrap_err().raw_os_error(), Some(libc::EBADF));
++        f.files.release(new, 8).unwrap(); assert_eq!(f.manager.quota.used(), 3);
++    }
++
++    #[test]
++    fn fd_contract_readonly_inherited_unlink_does_not_debit_delta_quota() {
++        let mut f = Fixture::new();
++        let reader = f.files.open(7, "main", "/file", libc::O_RDONLY).unwrap();
++        let retained = f.files.prepare_namespace("main", "/file").unwrap(); assert!(!retained);
++        let bytes = f.manager.remove_entry_retained("main", "/file", false, retained).unwrap();
++        f.files.unlinked("main", "/file", bytes);
++        assert_eq!(f.files.read(reader, 7, 0, 20).unwrap(), b"parent");
++        assert_eq!(f.files.metadata(reader, 7).unwrap().2, 0);
++        assert_eq!(f.files.setattr(reader, 7, Some(0o640), None, None, None, None).unwrap_err().raw_os_error(), Some(libc::EOPNOTSUPP));
++        assert!(!f.delta("/file").exists()); assert_eq!(f.manager.quota.used(), 0);
++        f.files.release(reader, 7).unwrap(); assert_eq!(f.manager.quota.used(), 0);
++    }
++
++    #[test]
++    fn fd_contract_readonly_delta_orphan_metadata_and_last_charge() {
++        use std::os::unix::fs::MetadataExt;
++        let mut f = Fixture::new();
++        let uid = unsafe { libc::geteuid() }; let gid = unsafe { libc::getegid() };
++        f.manager.create_entry("main", "/owned", crate::branch::EntryKind::File, 0o600, uid, gid).unwrap();
++        let writer = f.files.open(9, "main", "/owned", libc::O_RDWR).unwrap();
++        f.files.write(writer, 9, 0, b"owned!").unwrap(); f.files.release(writer, 9).unwrap();
++        let reader = f.files.open(9, "main", "/owned", libc::O_RDONLY).unwrap();
++        let retained = f.files.prepare_namespace("main", "/owned").unwrap();
++        let bytes = f.manager.remove_entry_retained("main", "/owned", false, retained).unwrap();
++        f.files.unlinked("main", "/owned", bytes);
++        let when = std::time::UNIX_EPOCH + std::time::Duration::new(1700000000, 123456789);
++        f.files.setattr(reader, 9, Some(0o640), Some(uid), Some(gid), None, Some(fuser::TimeOrNow::SpecificTime(when))).unwrap();
++        let (meta, ino, nlink) = f.files.metadata(reader, 9).unwrap();
++        assert_eq!((ino, nlink), (9, 0)); assert_eq!((meta.uid(),meta.gid(),meta.mode() & 0o7777), (uid,gid,0o640));
++        assert_eq!((meta.mtime(),meta.mtime_nsec()), (1700000000,123456789));
++        assert_eq!(f.files.truncate(reader, 9, 0).unwrap_err().raw_os_error(), Some(libc::EBADF));
++        assert_eq!(f.files.read(reader, 9, 0, 20).unwrap(), b"owned!");
++        assert_eq!(f.manager.quota.used(), 6); f.files.release(reader, 9).unwrap();
++        assert_eq!(f.manager.quota.used(), 0);
++    }
++
++    #[test]
++    fn fd_contract_overwrite_preserves_victim_and_source() {
++        let mut f = Fixture::new();
++        let src = f.files.open(7, "main", "/file", libc::O_RDWR).unwrap();
++        let dst = f.files.open(8, "main", "/victim", libc::O_RDWR).unwrap();
++        f.files.prepare_namespace("main", "/file").unwrap();
++        f.files.prepare_namespace("main", "/victim").unwrap();
++        let size = f.manager.rename_entry("main", "/file", "/victim", true).unwrap();
++        f.files.renamed("main", "/file", "/victim", size);
++        f.files.write(src, 7, 0, b"source").unwrap();
++        assert_eq!(f.files.read(dst, 8, 0, 20).unwrap(), b"victim");
++        assert_eq!(f.files.metadata(dst, 8).unwrap().2, 0);
++        let reopened = f.files.open(7, "main", "/victim", libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.read(reopened, 7, 0, 20).unwrap(), b"source");
++        f.files.release(dst, 8).unwrap(); assert_eq!(f.manager.quota.used(), 6);
++    }
++
++    #[test]
++    fn fd_contract_truncate_flags_append_and_write_only() {
++        let mut f = Fixture::new();
++        fs::set_permissions(f.manager.base_path.join("file"), fs::Permissions::from_mode(0o200)).unwrap();
++        let wo = f.files.open(7, "main", "/file", libc::O_WRONLY).unwrap();
++        assert!(!f.delta("/file").exists());
++        assert_eq!(f.files.read(wo, 7, 0, 2).unwrap_err().raw_os_error(), Some(libc::EBADF));
++        f.files.write(wo, 7, 0, b"WRITE!").unwrap(); f.files.release(wo, 7).unwrap();
++        fs::set_permissions(f.delta("/file"), fs::Permissions::from_mode(0o600)).unwrap();
++        let ro = f.files.open(7, "main", "/file", libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.write(ro, 7, 0, b"x").unwrap_err().raw_os_error(), Some(libc::EBADF));
++        assert_eq!(f.files.truncate(ro, 7, 0).unwrap_err().raw_os_error(), Some(libc::EBADF));
++        let rw = f.files.open(7, "main", "/file", libc::O_RDWR | libc::O_TRUNC).unwrap();
++        assert!(f.files.read(ro, 7, 0, 20).unwrap().is_empty());
++        f.files.truncate(rw, 7, 3).unwrap(); assert_eq!(f.files.read(ro, 7, 0, 9).unwrap(), vec![0;3]);
++        let append = f.files.open(7, "main", "/file", libc::O_WRONLY | libc::O_APPEND).unwrap();
++        f.files.write(append, 7, 0, b"A").unwrap(); f.files.write(append, 7, 0, b"B").unwrap();
++        assert_eq!(f.files.read(ro, 7, 0, 9).unwrap(), b"\0\0\0AB");
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
++        assert_eq!(f.files.read(999, 7, 0, 1).unwrap_err().raw_os_error(), Some(libc::EBADF));
++    }
++
++    #[test]
++    fn fd_contract_failed_namespace_publication_keeps_names_handles_and_quota() {
++        let mut f = Fixture::new();
++        let src = f.files.open(7, "main", "/file", libc::O_RDWR).unwrap();
++        let dst = f.files.open(8, "main", "/victim", libc::O_RDWR).unwrap();
++        f.files.prepare_namespace("main", "/file").unwrap();
++        f.files.prepare_namespace("main", "/victim").unwrap();
++        let before = f.manager.quota.used();
++        // A real invalid namespace destination makes the single atomic rename fail.
++        fs::create_dir(f.manager.storage_path.join("branches/main/namespace.json")).unwrap();
++        assert!(f.manager.rename_entry("main", "/file", "/victim", true).is_err());
++        assert_eq!(fs::read(f.delta("/file")).unwrap(), b"parent");
++        assert_eq!(fs::read(f.delta("/victim")).unwrap(), b"victim");
++        assert_eq!(f.files.read(src, 7, 0, 20).unwrap(), b"parent");
++        assert_eq!(f.files.read(dst, 8, 0, 20).unwrap(), b"victim");
++        assert_eq!(f.files.metadata(src, 7).unwrap().2, 1);
++        assert_eq!(f.files.metadata(dst, 8).unwrap().2, 1);
++        assert_eq!(f.manager.quota.used(), before);
++        f.files.release(src, 7).unwrap(); f.files.release(dst, 8).unwrap();
++        assert_eq!(f.manager.quota.used(), before);
++    }
++
++    #[test]
++    fn fd_contract_inode_rename_preserves_source_and_noop() {
++        let inodes = crate::inode::InodeManager::new();
++        let source = inodes.get_or_create("/source", false);
++        let victim = inodes.get_or_create("/target", false);
++        inodes.rename_name("/source", "/source"); assert_eq!(inodes.get_ino("/source"), Some(source));
++        inodes.rename_name("/source", "/target");
++        assert_eq!(inodes.get_ino("/target"), Some(source)); assert_eq!(inodes.get_path(source).as_deref(), Some("/target"));
++        assert!(inodes.get_path(victim).is_none()); assert!(inodes.get_ino("/source").is_none());
++    }
++
++    #[test]
++    fn fd_contract_target_branch_and_selection_aba_and_epoch() {
++        let mut f = Fixture::new(); f.manager.create_branch("other", "main").unwrap();
++        let fh = f.files.open(7, "other", "/file", libc::O_RDWR).unwrap();
++        f.files.write(fh, 7, 0, b"other!").unwrap();
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
++        f.manager.switch_mount_branch(&f.files.mount, "other"); f.manager.switch_mount_branch(&f.files.mount, "main");
++        assert_eq!(f.files.write(fh, 7, 0, b"bad").unwrap_err().raw_os_error(), Some(libc::ESTALE));
++        f.files.release(fh, 7).unwrap();
++        let other = f.files.open(8, "other", "/file", libc::O_RDWR).unwrap();
++        f.manager.abort("other").unwrap();
++        assert_eq!(f.files.read(other, 8, 0, 1).unwrap_err().raw_os_error(), Some(libc::ESTALE));
++        f.files.release(other, 8).unwrap();
++        let main = f.files.open(9, "main", "/file", libc::O_RDONLY).unwrap();
++        f.manager.epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
++        assert_eq!(f.files.read(main, 9, 0, 1).unwrap_err().raw_os_error(), Some(libc::ESTALE));
++        f.files.release(main, 9).unwrap();
++    }
++}

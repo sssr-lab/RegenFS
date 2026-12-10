@@ -1,0 +1,57 @@
+{
+ "agent": 7200,
+ "family": "w4a",
+ "provenance": {
+  "archives": {
+   "407c905e45ad75fc29bf0f9bb7c5c2fd3475976f": "2bc1fe4a5b6d5d6a614239b4ca1d520e66e152a02d3d262684d26dfd6ab3438a"
+  },
+  "repository": "https://codeload.github.com/fmtlib/fmt/tar.gz/",
+  "start": "407c905e45ad75fc29bf0f9bb7c5c2fd3475976f",
+  "steps": [
+   "27bf8b47fe99743c1ba9a33eacbdda99080b2490",
+   "c3be070b7ee42639554555c27dce10c9de7af76c",
+   "33ad559eb8a70dde39d74195038239d885ea27ff",
+   "5ac44cd1282f12947d25f439b59c5e55944cdb04",
+   "ef7a56641399ddd13a53f0fb9ca51722e709a2ad",
+   "bfd0129b9108331379ef25ff032159bdfc253194",
+   "a4c7e17133ee9cb6a2f45545f6e974dd3c393efa",
+   "11222685101e0947b86751df42f9b39933b18f30",
+   "fc17e825d9b53cb7920d36abfa568d59cde2dd7b",
+   "706fecea3044e5151d1f684007d1bc161bda6d11",
+   "a6fb4d3b062bb73e5d7d19651c42a45c90584859",
+   "e3d2174b3c4e9634a57c34eecab0cf506646f6e1",
+   "7a0da1c68a1ee3313603d7e5790a405580c250aa",
+   "14451704d53ecb4ec996c6f9631d6a60dfbd2fb6",
+   "f20b16617e0f2b7587d34ab368f1d3ba5777dece"
+  ],
+  "tag": "12.1.0",
+  "tools_after_step": [
+   3,
+   6,
+   11,
+   17,
+   21,
+   25,
+   28,
+   33,
+   37,
+   41,
+   44,
+   48,
+   53,
+   56,
+   59
+  ]
+ },
+ "resources": {
+  "cpus": 8,
+  "memory": 16384,
+  "storage": 40960
+ },
+ "restores": [
+  [
+   41,
+   21
+  ]
+ ]
+}

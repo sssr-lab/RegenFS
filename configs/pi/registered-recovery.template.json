@@ -1,0 +1,41 @@
+{
+  "identity": "acceptance:live-parity",
+  "task_identity": {"suite": "acceptance", "task_id": "live-parity"},
+  "task_document": "/owned/task/instruction.md",
+  "workspace": "/owned/task/public-source",
+  "image": "sha256:0ea14be0b7f9193b6794616af2728d320a976e26efbb26a6f47e9c084824ac50",
+  "workdir": "/app",
+  "system": "agentsfs",
+  "arm": "observe",
+  "runtime_profile": "linux-criu",
+  "resources": {"cpus": 2, "memory": "2g", "pids_limit": 256},
+  "temporary_state_profile": {
+    "id": "workspace-temp-alias-v1",
+    "backing_root": ".agentsfs-tmp",
+    "base_image_id": "sha256:0ea14be0b7f9193b6794616af2728d320a976e26efbb26a6f47e9c084824ac50"
+  },
+  "model": {
+    "provider": "deepseek",
+    "id": "deepseek-flash",
+    "api": "openai-completions",
+    "baseUrl": "https://api.deepseek.com/v1",
+    "apiKeyEnv": "DEEPSEEK_API_KEY",
+    "maxTokens": 1600
+  },
+  "max_model_requests": 30,
+  "max_total_output_tokens": 12000,
+  "credential_policy": "shared-host-provider-v1",
+  "goal_capture": {
+    "enabled": true,
+    "max_rounds": 4,
+    "auditor": {
+      "model": "deepseek-flash",
+      "thinking": "disabled",
+      "key_env": "AGENTFS_DEEPSEEK_AUDITOR_API_KEY",
+      "base_url_env": "AGENTFS_DEEPSEEK_AUDITOR_BASE_URL",
+      "max_output_tokens": 1600,
+      "retry_policy": "bounded-transient-audit-v1"
+    }
+  },
+  "recovery": {"enabled": true}
+}

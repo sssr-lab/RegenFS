@@ -1,0 +1,44 @@
+{
+ "branches": {
+  "1": {
+   "start": 2,
+   "steps": [
+    {
+     "arguments": {
+      "command": "/app/s.sh"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "#!/bin/sh\necho hi\n",
+    "path": "/app/s.sh"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "chmod 0755 /app/s.sh"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "chmod 0600 /app/s.sh"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

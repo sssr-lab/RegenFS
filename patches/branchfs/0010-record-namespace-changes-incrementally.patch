@@ -1,0 +1,607 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): record namespace changes incrementally
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/branch.rs b/src/branch.rs
+index 721b44a..1752ea9 100644
+--- a/src/branch.rs
++++ b/src/branch.rs
+@@ -309,12 +309,118 @@ fn commit_side_path(target: &Path, tag: &str) -> PathBuf {
+ }
+ 
+ 
++/// Logical paths with exact hash lookup and an ordered index for subtree ranges.
++#[derive(Clone, Default, Debug, PartialEq, Eq)]
++struct PathSet {
++    members: HashSet<String>,
++    ordered: BTreeSet<String>,
++}
++impl PathSet {
++    fn contains(&self, path: &str) -> bool { self.members.contains(path) }
++    fn insert(&mut self, path: String) -> bool {
++        if !self.members.insert(path.clone()) { return false; }
++        self.ordered.insert(path);
++        true
++    }
++    fn remove(&mut self, path: &str) -> bool {
++        if !self.members.remove(path) { return false; }
++        self.ordered.remove(path);
++        true
++    }
++    fn iter(&self) -> impl Iterator<Item = &String> { self.ordered.iter() }
++    /// Some member `m` satisfies `at_or_below(path, m)`.
++    fn covers(&self, path: &str) -> bool { self.contains(path) || self.covers_below(path) }
++    /// Some member `m != path` satisfies `at_or_below(path, m)`. Such a member can
++    /// only be a prefix of `path` that ends just before one of its '/', so this is
++    /// one hash lookup per path component instead of a scan of every member.
++    fn covers_below(&self, path: &str) -> bool {
++        path.match_indices('/').any(|(end, _)| self.members.contains(&path[..end]))
++    }
++    /// Remove every member `m` with `at_or_below(m, path)`: `path` itself and the
++    /// contiguous ordered range of members that start with `path/`.
++    fn remove_subtree(&mut self, path: &str) {
++        self.remove(path);
++        let prefix = format!("{path}/");
++        let below: Vec<String> = self.ordered
++            .range::<str, _>((std::ops::Bound::Included(prefix.as_str()), std::ops::Bound::Unbounded))
++            .take_while(|member| member.starts_with(&prefix)).cloned().collect();
++        for member in below { self.remove(&member); }
++    }
++}
++impl Extend<String> for PathSet {
++    fn extend<I: IntoIterator<Item = String>>(&mut self, items: I) { for item in items { self.insert(item); } }
++}
++impl FromIterator<String> for PathSet {
++    fn from_iter<I: IntoIterator<Item = String>>(items: I) -> Self { let mut set = Self::default(); set.extend(items); set }
++}
++// The sidecar keeps the earlier JSON shape: an array of strings (now sorted).
++impl serde::Serialize for PathSet {
++    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
++        serializer.collect_seq(self.ordered.iter())
++    }
++}
++impl<'de> serde::Deserialize<'de> for PathSet {
++    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
++        Ok(<Vec<String> as serde::Deserialize>::deserialize(deserializer)?.into_iter().collect())
++    }
++}
++
+ #[derive(Clone, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+ struct NamespaceState {
+-    deleted: HashSet<String>,
+-    opaque_dirs: HashSet<String>,
++    deleted: PathSet,
++    opaque_dirs: PathSet,
+ }
+ 
++/// One namespace mutation. The sidecar is a full state line followed by these.
++#[derive(Debug, serde::Serialize, serde::Deserialize)]
++#[serde(tag = "op", rename_all = "snake_case")]
++enum NamespaceOp {
++    Delete { path: String },
++    Undelete { path: String },
++    Recreate { path: String, directory: bool },
++    Rename { from: String, to: String, directory: bool },
++}
++
++impl NamespaceState {
++    /// The one definition of each mutation, shared by live updates and reload.
++    fn apply(&mut self, op: &NamespaceOp) {
++        match op {
++            NamespaceOp::Delete { path } => { self.deleted.insert(path.clone()); }
++            NamespaceOp::Undelete { path } => { self.deleted.remove(path); }
++            NamespaceOp::Recreate { path, directory } => {
++                if self.deleted.remove(path) && *directory { self.opaque_dirs.insert(path.clone()); }
++            }
++            NamespaceOp::Rename { from, to, directory } => {
++                self.deleted.insert(from.clone());
++                if *directory {
++                    self.deleted.remove_subtree(to);
++                    self.opaque_dirs.remove_subtree(to);
++                    self.opaque_dirs.insert(to.clone());
++                } else {
++                    self.deleted.remove(to);
++                }
++            }
++        }
++    }
++}
++
++/// What this branch knows about its on-disk sidecar.
++#[derive(Default)]
++struct NamespaceJournal {
++    /// The file is exactly a full state line followed by `appended` bytes of operations.
++    current: bool,
++    length: u64,
++    appended: u64,
++    /// The file and its directory entry were synced after the last write or rename.
++    synced: bool,
++    renamed: bool,
++}
++
++/// Appended operations are folded into a new full state line once they outgrow
++/// both that state and this floor: the sidecar stays within twice the state plus
++/// this floor, and each operation pays for at most its share of one rewrite.
++const NAMESPACE_COMPACT_BYTES: u64 = 64 << 10;
++
+ pub enum EntryKind {
+     File,
+     Directory,
+@@ -329,6 +435,7 @@ pub struct Branch {
+     pub tombstones_file: PathBuf,
+     namespace_file: PathBuf,
+     namespace: RwLock<NamespaceState>,
++    journal: Mutex<NamespaceJournal>,
+     pub commit_count: AtomicU64,
+     pub parent_version_at_fork: u64,
+     generation: u64,
+@@ -357,10 +464,11 @@ impl Branch {
+         }
+ 
+         let namespace_file = branch_dir.join("namespace.json");
+-        let namespace = if namespace_file.exists() {
+-            serde_json::from_reader(File::open(&namespace_file)?)?
++        let (namespace, journal) = if namespace_file.exists() {
++            Self::load_namespace(&namespace_file)?
+         } else {
+-            NamespaceState { deleted: Self::load_tombstones(&tombstones_file)?, opaque_dirs: HashSet::new() }
++            let deleted = Self::load_tombstones(&tombstones_file)?.into_iter().collect();
++            (NamespaceState { deleted, opaque_dirs: PathSet::default() }, NamespaceJournal::default())
+         };
+ 
+         Ok(Self {
+@@ -371,6 +479,7 @@ impl Branch {
+             tombstones_file,
+             namespace_file,
+             namespace: RwLock::new(namespace),
++            journal: Mutex::new(journal),
+             commit_count: AtomicU64::new(0),
+             parent_version_at_fork,
+             generation: 0,
+@@ -389,54 +498,131 @@ impl Branch {
+     }
+ 
+ 
++    /// A single-line sidecar is a full state; any later lines are operations in order.
++    fn load_namespace(path: &Path) -> Result<(NamespaceState, NamespaceJournal)> {
++        let bytes = fs::read(path)?;
++        let mut lines = bytes.split_inclusive(|byte| *byte == b'\n');
++        let mut state: NamespaceState = serde_json::from_slice(lines.next().unwrap_or_default())?;
++        let mut appended = 0;
++        for line in lines {
++            state.apply(&serde_json::from_slice(line)?);
++            appended += line.len() as u64;
++        }
++        Ok((state, NamespaceJournal { current: true, length: bytes.len() as u64, appended, synced: false, renamed: false }))
++    }
++
+     pub fn is_deleted(&self, path: &str) -> bool {
+-        self.namespace.read().deleted.iter().any(|deleted| at_or_below(path, deleted))
++        self.namespace.read().deleted.covers(path)
+     }
+ 
+     fn inherited_hidden(&self, path: &str) -> bool {
+-        self.namespace.read().opaque_dirs.iter().any(|dir| path != dir && at_or_below(path, dir))
++        self.namespace.read().opaque_dirs.covers_below(path)
+     }
+ 
+-    /// Same-store reload durability, not a daemon restart/crash protocol.
+-    /// The temporary file is synced before atomic rename. The manager lock
+-    /// protects physical staging/publication and all namespace readers.
+-    fn persist_namespace(&self, next: &NamespaceState) -> Result<()> {
++    /// Replace the sidecar with one full state line in a single write. A durable
++    /// replacement syncs the temporary file before the atomic rename.
++    fn rewrite_namespace(&self, journal: &mut NamespaceJournal, state: &NamespaceState, durable: bool) -> Result<()> {
++        let mut bytes = serde_json::to_vec(state)?;
++        bytes.push(b'\n');
+         let temporary = self.namespace_file.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+         let result = (|| -> Result<()> {
+             let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+-            serde_json::to_writer(&mut file, next)?;
+-            file.write_all(b"\n")?;
+-            file.sync_all()?;
++            file.write_all(&bytes)?;
++            if durable { file.sync_all()?; }
+             fs::rename(&temporary, &self.namespace_file)?;
+             Ok(())
+         })();
+-        if result.is_err() { let _ = fs::remove_file(&temporary); }
+-        result
++        if result.is_err() { let _ = fs::remove_file(&temporary); return result; }
++        *journal = NamespaceJournal { current: true, length: bytes.len() as u64, appended: 0, synced: false, renamed: true };
++        Ok(())
+     }
+ 
+-    fn update_namespace(&self, update: impl FnOnce(&mut NamespaceState)) -> Result<()> {
+-        let mut state = self.namespace.write();
+-        let mut next = state.clone();
+-        update(&mut next);
+-        self.persist_namespace(&next)?;
+-        *state = next;
++    /// Same-store reload durability, not a daemon restart/crash protocol: a
++    /// complete state replaces the sidecar durably (a commit publication).
++    fn persist_namespace(&self, next: &NamespaceState) -> Result<()> {
++        self.rewrite_namespace(&mut self.journal.lock(), next, true)
++    }
++
++    /// Record one operation, then apply it: the state changes only after the
++    /// sidecar holds it. Each operation is one appended line in one write and is
++    /// not synced; `publish_namespace` makes it durable where a snapshot is taken.
++    /// The manager lock protects physical staging/publication and all readers.
++    fn record(&self, state: &mut NamespaceState, op: NamespaceOp) -> Result<()> {
++        let mut journal = self.journal.lock();
++        let opened = if journal.current {
++            match fs::OpenOptions::new().append(true).open(&self.namespace_file) {
++                Ok(file) => Some(file),
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
++                Err(error) => return Err(error.into()),
++            }
++        } else { None };
++        let Some(mut file) = opened else {
++            let mut next = state.clone();
++            next.apply(&op);
++            self.rewrite_namespace(&mut journal, &next, false)?;
++            *state = next;
++            return Ok(());
++        };
++        let mut line = serde_json::to_vec(&op)?;
++        line.push(b'\n');
++        if let Err(error) = file.write_all(&line) {
++            // Never leave a torn line behind: restore the recorded length, or
++            // make the next operation replace the whole file.
++            if file.set_len(journal.length).is_err() { journal.current = false; }
++            return Err(error.into());
++        }
++        journal.length += line.len() as u64;
++        journal.appended += line.len() as u64;
++        journal.synced = false;
++        state.apply(&op);
++        if journal.appended > (journal.length - journal.appended).max(NAMESPACE_COMPACT_BYTES) {
++            // Compaction replaces equivalent content and is not part of this operation.
++            if let Err(error) = self.rewrite_namespace(&mut journal, state, false) {
++                log::warn!("namespace compaction of {:?} deferred: {}", self.namespace_file, error);
++            }
++        }
++        Ok(())
++    }
++
++    /// Make the recorded namespace durable before a snapshot of this branch is published.
++    fn publish_namespace(&self) -> Result<()> {
++        let state = self.namespace.read();
++        let mut journal = self.journal.lock();
++        if !journal.current {
++            if *state == NamespaceState::default() && self.namespace_file.symlink_metadata().is_err() { return Ok(()); }
++            self.rewrite_namespace(&mut journal, &state, true)?;
++        } else if journal.synced {
++            return Ok(());
++        } else {
++            File::open(&self.namespace_file)?.sync_all()?;
++        }
++        if journal.renamed {
++            if let Some(directory) = self.namespace_file.parent() { File::open(directory)?.sync_all()?; }
++        }
++        journal.synced = true;
++        journal.renamed = false;
+         Ok(())
+     }
+ 
+     pub fn add_tombstone(&self, path: &str) -> Result<()> {
+-        self.update_namespace(|state| { state.deleted.insert(path.to_string()); })
++        self.record(&mut self.namespace.write(), NamespaceOp::Delete { path: path.into() })
+     }
+ 
+     pub fn remove_tombstone(&self, path: &str) -> Result<()> {
+-        self.update_namespace(|state| { state.deleted.remove(path); })
++        self.record(&mut self.namespace.write(), NamespaceOp::Undelete { path: path.into() })
+     }
+ 
+     pub fn get_tombstones(&self) -> HashSet<String> {
+-        self.namespace.read().deleted.clone()
++        self.namespace.read().deleted.members.clone()
+     }
+ 
+     pub fn set_tombstones(&self, new_tombstones: HashSet<String>) -> Result<()> {
+-        self.update_namespace(|state| { state.deleted = new_tombstones; })
++        let mut state = self.namespace.write();
++        let mut next = state.clone();
++        next.deleted = new_tombstones.into_iter().collect();
++        self.rewrite_namespace(&mut self.journal.lock(), &next, false)?;
++        *state = next;
++        Ok(())
+     }
+ 
+     pub fn delta_path(&self, rel_path: &str) -> PathBuf {
+@@ -917,6 +1103,8 @@ impl BranchManager {
+         let parent_branch = branches
+             .get(parent)
+             .ok_or_else(|| BranchError::ParentNotFound(parent.to_string()))?;
++        // The snapshot publishes the parent's namespace with its content.
++        parent_branch.publish_namespace()?;
+         let parent_version = parent_branch.commit_count.load(Ordering::SeqCst);
+ 
+         let mut branch = Branch::new(name, Some(parent), &self.storage_path, parent_version)?;
+@@ -1116,8 +1304,7 @@ impl BranchManager {
+ 
+         let delta_dir = branch.files_dir.join(rel_path.trim_start_matches('/'));
+         let inherited_dir = self.inherited_source_path(branch, rel_path);
+-        let opaque = branch.namespace.read().opaque_dirs.iter()
+-            .any(|directory| at_or_below(rel_path, directory));
++        let opaque = branch.namespace.read().opaque_dirs.covers(rel_path);
+         for (directory, inherited) in [(delta_dir, false), (inherited_dir, true)] {
+             if inherited && opaque { continue; }
+             let entries = match fs::read_dir(directory) {
+@@ -1293,9 +1480,8 @@ impl BranchManager {
+     fn publish_recreated_entry(&self, branch: &Branch, path: &str, staged: &Path, directory: bool) -> Result<()> {
+         let destination = branch.delta_path(path);
+         let mut state = branch.namespace.write();
+-        let mut next = state.clone();
+-        let recreated = next.deleted.remove(path);
+-        if directory && recreated { next.opaque_dirs.insert(path.into()); }
++        // Only a deleted name changes the namespace when it is published again.
++        let recreated = state.deleted.contains(path);
+         // A stale physical deleted entry is staged aside, never destroyed before
+         // both publication and state persistence have succeeded.
+         let backup = branch.files_dir.parent().unwrap().join(format!(".replaced-{}", uuid::Uuid::new_v4()));
+@@ -1305,12 +1491,13 @@ impl BranchManager {
+             if old {if let Err(rollback)=fs::rename(&backup,&destination){return Err(self.rollback_failed(rollback));}}
+             return Err(error.into());
+         }
+-        if let Err(error) = branch.persist_namespace(&next) {
+-            let rollback=(||->std::io::Result<()>{fs::rename(&destination,staged)?;if old{fs::rename(&backup,&destination)?;}Ok(())})();
+-            if let Err(rollback)=rollback{return Err(self.rollback_failed(rollback));}
+-            return Err(error);
++        if recreated {
++            if let Err(error) = branch.record(&mut state, NamespaceOp::Recreate { path: path.into(), directory }) {
++                let rollback=(||->std::io::Result<()>{fs::rename(&destination,staged)?;if old{fs::rename(&backup,&destination)?;}Ok(())})();
++                if let Err(rollback)=rollback{return Err(self.rollback_failed(rollback));}
++                return Err(error);
++            }
+         }
+-        *state = next;
+         // Cleanup is outside the publication contract: no error after commit.
+         if old { if let Err(error) = remove_entry(&backup) { log::warn!("retained namespace backup {:?}: {}", backup, error); } }
+         Ok(())
+@@ -1472,19 +1659,16 @@ impl BranchManager {
+         let backup=branch.files_dir.parent().unwrap().join(format!(".renamed-{}",uuid::Uuid::new_v4()));
+         Self::check_operation_marker(&self.storage_path)?;
+         let marker=if source_meta.is_dir(){Some(self.begin_operation()?)}else{None};
+-        let mut state=branch.namespace.write(); let mut next=state.clone();
+-        next.deleted.insert(from.into());
+-        if source_meta.is_dir(){next.deleted.retain(|p|!at_or_below(p,to));}else{next.deleted.remove(to);}
+-        if source_meta.is_dir() { next.opaque_dirs.retain(|p|!at_or_below(p,to)); next.opaque_dirs.insert(to.into()); }
++        let mut state=branch.namespace.write();
++        let operation=NamespaceOp::Rename{from:from.into(),to:to.into(),directory:source_meta.is_dir()};
+         if victim.is_some() {fs::rename(&destination,&backup)?;if let Some(marker)=&marker{marker.changed();}}
+         let mut moved=false;
+-        let result=(||->Result<()> { fs::rename(&source,&destination)?;if let Some(marker)=&marker{marker.changed();}moved=true; branch.persist_namespace(&next)?; Ok(()) })();
++        let result=(||->Result<()> { fs::rename(&source,&destination)?;if let Some(marker)=&marker{marker.changed();}moved=true; branch.record(&mut state,operation)?; Ok(()) })();
+         if let Err(error)=result {
+             let rollback=(||->Result<()> { if moved {fs::rename(&destination,&source)?;} if victim.is_some(){fs::rename(&backup,&destination)?;} Ok(()) })();
+             if let Err(e)=rollback { return Err(self.rollback_failed(e)); }
+             if let Some(marker)=&marker{self.finish_operation(marker);}return Err(error);
+         }
+-        *state=next;
+         let source_names:Vec<_>=self.links.read().get(branch_name).map(|i|i.names_under(from)).unwrap_or_default();
+         let victim_object=self.named_content(branch_name,to);
+         let retained=self.detach_name(branch_name,to,victim_bytes);
+@@ -1628,7 +1812,7 @@ impl BranchManager {
+         let current_namespace=parent.namespace.read();
+         let mut next=current_namespace.clone();
+         if parent_name=="main" {
+-            for path in &deletions {next.deleted.retain(|p|!at_or_below(p,path));next.opaque_dirs.retain(|p|!at_or_below(p,path));}
++            for path in &deletions {next.deleted.remove_subtree(path);next.opaque_dirs.remove_subtree(path);}
+         } else {
+             next.deleted.extend(child_state.deleted.iter().cloned()); next.opaque_dirs.extend(child_state.opaque_dirs.iter().cloned());
+         }
+@@ -2048,16 +2232,23 @@ mod candidate_namespace_tests {
+     fn candidate_failed_create_retains_deleted_state_and_hides_old_data() {
+         let (root, manager) = manager();
+         manager.remove_entry("main", "/victim", false).unwrap();
++        manager.remove_entry("main", "/d/old", false).unwrap();
+         // A real namespace-sidecar I/O failure occurs after entry staging.
+         let state_path=root.join("store/branches/main/namespace.json");
+         fs::remove_file(&state_path).unwrap(); fs::create_dir(&state_path).unwrap();
+         assert!(create(&manager, "/victim", EntryKind::File).is_err());
+-        assert!(create(&manager, "/shared/child", EntryKind::File).is_err());
+-        assert!(!root.join("store/branches/main/files/shared").exists());
++        // Recreating a deleted name below a parent that must be materialized
++        // first rolls that parent back too.
++        assert!(create(&manager, "/d/old", EntryKind::File).is_err());
++        assert!(!root.join("store/branches/main/files/d").exists());
++        assert!(manager.resolve_path("main", "/d/old").unwrap().is_none());
+         assert!(manager.resolve_path("main", "/victim").unwrap().is_none());
+         assert!(!root.join("store/branches/main/files/victim").exists());
+         assert_eq!(fs::read(root.join("base/victim")).unwrap(), b"old");
+-        assert!(manager.with_branch("main", |b| Ok(b.is_deleted("/victim"))).unwrap());
++        assert!(manager.with_branch("main", |b| Ok(b.is_deleted("/victim") && b.is_deleted("/d/old"))).unwrap());
++        // A create that changes no namespace state records nothing and so does
++        // not depend on the sidecar.
++        create(&manager, "/shared/child", EntryKind::File).unwrap();
+         fs::remove_dir_all(root).unwrap();
+     }
+ }
+@@ -2277,3 +2468,180 @@ mod opaque_directory_listing_tests {
+         assert_eq!(fs::read(fixture.root.join("base/p")).unwrap(),b"inherited file");
+     }
+ }
++
++#[cfg(test)]
++mod namespace_journal_tests {
++    use super::*;
++    use std::time::Duration;
++
++    fn fixture(name: &str) -> (PathBuf, BranchManager) {
++        let root = std::env::temp_dir().join(format!("branchfs-{name}-{}", uuid::Uuid::new_v4()));
++        fs::create_dir_all(root.join("base/site/old/deep")).unwrap();
++        for i in 0..4 { fs::write(root.join(format!("base/site/old/b{i}")), b"base").unwrap(); }
++        fs::write(root.join("base/site/old/deep/x"), b"base").unwrap();
++        fs::write(root.join("base/victim"), b"old").unwrap();
++        let manager = BranchManager::new(root.join("store"), root.join("base"), root.join("work"), None).unwrap();
++        (root, manager)
++    }
++    fn create(manager: &BranchManager, branch: &str, path: &str, kind: EntryKind) -> PathBuf {
++        let mode = if matches!(kind, EntryKind::Directory) { 0o755 } else { 0o644 };
++        manager.create_entry(branch, path, kind, mode, unsafe { libc::geteuid() }, unsafe { libc::getegid() }).unwrap()
++    }
++    fn live(manager: &BranchManager, branch: &str) -> NamespaceState {
++        manager.with_branch(branch, |b| Ok(b.namespace.read().clone())).unwrap()
++    }
++    fn reloaded(manager: &BranchManager, branch: &str) -> NamespaceState {
++        Branch::new(branch, None, &manager.storage_path, 0).unwrap().namespace.read().clone()
++    }
++    fn lines(path: &Path) -> usize { fs::read(path).unwrap().iter().filter(|byte| **byte == b'\n').count() }
++    fn visible(manager: &BranchManager, branch: &str, path: &str) -> bool { manager.resolve_path(branch, path).unwrap().is_some() }
++    fn thread_writes() -> (u64, u64) {
++        let text = fs::read_to_string("/proc/thread-self/io").unwrap();
++        let get = |key: &str| text.lines().find_map(|line| line.strip_prefix(key)).unwrap().trim().parse::<u64>().unwrap();
++        (get("syscw:"), get("wchar:"))
++    }
++
++    #[test]
++    fn namespace_lookup_and_subtree_removal_match_the_prefix_scans() {
++        let names = ["", "/", "//", "/a", "/a/", "/a//b", "/a/b", "/a/b/", "/a/b/c", "/a/b/c/d", "/a/b0", "/a-b", "/a.b", "/ab", "/b", "/b/a"];
++        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
++        for _ in 0..500 {
++            let (mut set, mut plain) = (PathSet::default(), HashSet::new());
++            for name in names {
++                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
++                if seed >> 63 == 0 { set.insert(name.to_string()); plain.insert(name.to_string()); }
++            }
++            for path in names {
++                assert_eq!(set.covers(path), plain.iter().any(|member| at_or_below(path, member)), "{path:?} in {plain:?}");
++                assert_eq!(set.covers_below(path), plain.iter().any(|member| path != member && at_or_below(path, member)), "{path:?} below {plain:?}");
++                let mut removed = set.clone();
++                removed.remove_subtree(path);
++                let mut expected = plain.clone();
++                expected.retain(|member| !at_or_below(member, path));
++                assert_eq!(removed.members, expected, "remove {path:?} from {plain:?}");
++                assert_eq!(removed.ordered, expected.iter().cloned().collect::<BTreeSet<_>>());
++            }
++        }
++    }
++
++    #[test]
++    fn namespace_operations_append_one_line_and_reload_to_the_live_state() {
++        let (root, manager) = fixture("namespace-journal");
++        let sidecar = manager.storage_path.join("branches/main/namespace.json");
++        manager.remove_entry("main", "/victim", false).unwrap();
++        let identity = fs::metadata(&sidecar).unwrap().ino();
++        assert_eq!(lines(&sidecar), 1);
++        create(&manager, "main", "/fresh", EntryKind::File);
++        assert_eq!(lines(&sidecar), 1, "a create of a live name records nothing");
++        create(&manager, "main", "/site/.tmp", EntryKind::File);
++        manager.rename_entry("main", "/site/.tmp", "/site/final", false).unwrap();
++        create(&manager, "main", "/victim", EntryKind::File);
++        for i in 0..4 { manager.remove_entry("main", &format!("/site/old/b{i}"), false).unwrap(); }
++        manager.remove_entry("main", "/site/old/deep/x", false).unwrap();
++        manager.remove_entry("main", "/site/old/deep", true).unwrap();
++        manager.remove_entry("main", "/site/old", true).unwrap();
++        create(&manager, "main", "/site/old", EntryKind::Directory);
++        create(&manager, "main", "/site/old/new", EntryKind::File);
++        create(&manager, "main", "/moved", EntryKind::Directory);
++        manager.rename_entry("main", "/site/old", "/moved", false).unwrap();
++        manager.with_branch("main", |branch| branch.remove_tombstone("/site/final")).unwrap();
++        assert_eq!(lines(&sidecar), 13, "one line per namespace operation");
++        assert_eq!(fs::metadata(&sidecar).unwrap().ino(), identity, "operations never rewrite the sidecar");
++        let state = live(&manager, "main");
++        assert!(state.opaque_dirs.contains("/moved"));
++        assert!(state.deleted.contains("/site/old") && state.deleted.contains("/site/.tmp") && !state.deleted.contains("/victim"));
++        for path in ["/fresh", "/site/final", "/victim", "/moved", "/moved/new"] { assert!(visible(&manager, "main", path), "{path}"); }
++        for path in ["/site/.tmp", "/site/old", "/site/old/deep/x", "/moved/b0", "/moved/deep"] { assert!(!visible(&manager, "main", path), "{path}"); }
++        assert_eq!(reloaded(&manager, "main"), state);
++        // The snapshot publishes the recorded namespace durably and sees the same tree.
++        assert!(!manager.with_branch("main", |b| Ok(b.journal.lock().synced)).unwrap());
++        manager.create_branch("child", "main").unwrap();
++        assert!(manager.with_branch("main", |b| Ok(b.journal.lock().synced)).unwrap());
++        for path in ["/fresh", "/site/final", "/victim", "/moved/new"] { assert!(visible(&manager, "child", path), "{path}"); }
++        for path in ["/site/.tmp", "/site/old", "/moved/b0", "/moved/deep"] { assert!(!visible(&manager, "child", path), "{path}"); }
++        assert_eq!(live(&manager, "child"), NamespaceState::default());
++        // Restore is a child of the saved branch: later changes to the first child stay out.
++        manager.remove_entry("child", "/victim", false).unwrap();
++        manager.create_branch("restored", "main").unwrap();
++        assert!(visible(&manager, "restored", "/victim") && !visible(&manager, "child", "/victim"));
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn namespace_compaction_keeps_the_sidecar_proportional_and_equivalent() {
++        let (root, manager) = fixture("namespace-compact");
++        let sidecar = manager.storage_path.join("branches/main/namespace.json");
++        let long = "x".repeat(200);
++        let mut appended = 0;
++        manager.with_branch("main", |branch| {
++            for i in 0..12000 {
++                let path = format!("/c/{long}/{i}");
++                branch.add_tombstone(&path)?;
++                appended += path.len();
++                if i % 2 == 1 { branch.remove_tombstone(&format!("/c/{long}/{}", i - 1))?; appended += path.len(); }
++            }
++            Ok(())
++        }).unwrap();
++        let state = live(&manager, "main");
++        assert_eq!(state.deleted.iter().count(), 6000);
++        let size = fs::metadata(&sidecar).unwrap().len() as usize;
++        assert!(size < appended, "sidecar {size} B kept every operation ({appended} B of paths)");
++        assert_eq!(reloaded(&manager, "main"), state);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn namespace_sidecar_that_is_not_current_is_replaced_whole() {
++        let (root, manager) = fixture("namespace-torn");
++        let sidecar = manager.storage_path.join("branches/main/namespace.json");
++        manager.remove_entry("main", "/victim", false).unwrap();
++        // A torn line that could not be truncated away fails reload closed and
++        // makes the next operation replace the whole sidecar.
++        fs::OpenOptions::new().append(true).open(&sidecar).unwrap().write_all(b"{\"op\":\"del").unwrap();
++        manager.with_branch("main", |branch| { branch.journal.lock().current = false; Ok(()) }).unwrap();
++        assert!(Branch::new("main", None, &manager.storage_path, 0).is_err());
++        manager.remove_entry("main", "/site/old/b0", false).unwrap();
++        assert_eq!(lines(&sidecar), 1);
++        assert_eq!(reloaded(&manager, "main"), live(&manager, "main"));
++        // A sidecar removed behind the manager's back is written whole again.
++        fs::remove_file(&sidecar).unwrap();
++        manager.remove_entry("main", "/site/old/b1", false).unwrap();
++        let state = live(&manager, "main");
++        assert!(state.deleted.contains("/victim") && state.deleted.contains("/site/old/b0") && state.deleted.contains("/site/old/b1"));
++        assert_eq!(reloaded(&manager, "main"), state);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn namespace_cost_per_operation_does_not_grow_with_its_history() {
++        let (root, manager) = fixture("namespace-linear");
++        const BLOCK: usize = 400;
++        let mut blocks = Vec::new();
++        for block in 0..4 {
++            let ((calls, bytes), started) = (thread_writes(), Instant::now());
++            for i in block * BLOCK..(block + 1) * BLOCK {
++                // pip-like: write a temporary name, rename it over the final one
++                // (the source stays deleted), delete every fourth result.
++                let directory = format!("/site/p{}", i % 16);
++                if i < 16 { create(&manager, "main", &directory, EntryKind::Directory); }
++                let temporary = format!("{directory}/.tmp-{i}");
++                create(&manager, "main", &temporary, EntryKind::File);
++                manager.rename_entry("main", &temporary, &format!("{directory}/m{i}.py"), false).unwrap();
++                if i % 4 == 0 { manager.remove_entry("main", &format!("{directory}/m{i}.py"), false).unwrap(); }
++                assert!(!visible(&manager, "main", &temporary));
++            }
++            let (after_calls, after_bytes) = thread_writes();
++            blocks.push((after_calls - calls, after_bytes - bytes, started.elapsed()));
++        }
++        let (first, last) = (blocks[0], blocks[3]);
++        // Deletion history grows from 0 to 2000 markers across the blocks.
++        assert_eq!(live(&manager, "main").deleted.iter().count(), 4 * BLOCK + BLOCK);
++        // One appended line per operation; a block may also hold one compaction,
++        // a single write of the current state that is smaller than what it folds.
++        assert!(last.0 <= first.0 + first.0 / 4, "write calls grew with history: {blocks:?}");
++        assert!(last.1 <= first.1 * 3, "bytes written grew with history: {blocks:?}");
++        // Wall time is only a loose guard against gross regressions on a shared host.
++        assert!(last.2 <= first.2 * 8 + Duration::from_secs(1), "time grew with history: {blocks:?}");
++        fs::remove_dir_all(root).unwrap();
++    }
++}

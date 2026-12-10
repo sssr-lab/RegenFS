@@ -1,0 +1,3607 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): preserve hardlink identity and guard unsafe sharing
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/branch.rs b/src/branch.rs
+index e5099eb..4e6d6c4 100644
+--- a/src/branch.rs
++++ b/src/branch.rs
+@@ -1,17 +1,19 @@
+-use std::collections::{HashMap, HashSet};
++use std::cell::Cell;
++use std::collections::{BTreeSet, HashMap, HashSet};
+ use std::fs::{self, File};
+ use std::io::{BufRead, BufReader, Write};
+ use std::os::unix::fs::MetadataExt;
+ use std::path::{Path, PathBuf};
+-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+-use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
++use std::sync::{Arc, Weak};
+ use std::time::Instant;
+ 
+ use fuser::Notifier;
+-use parking_lot::{Mutex, RwLock};
++use parking_lot::{Mutex, ReentrantMutex, RwLock};
+ 
+ use crate::error::{BranchError, Result};
+-use crate::inode::ROOT_INO;
++use crate::inode::{InodeManager, ROOT_INO};
++use crate::open_handles::Content;
+ use crate::storage;
+ 
+ /// Tracks storage usage across all branches and enforces an optional quota.
+@@ -43,18 +45,27 @@ impl StorageQuota {
+     }
+ 
+     fn dir_size(path: &Path) -> u64 {
+-        let mut total = 0u64;
+-        if let Ok(entries) = fs::read_dir(path) {
+-            for entry in entries.flatten() {
+-                let p = entry.path();
+-                if p.is_dir() {
+-                    total += Self::dir_size(&p);
+-                } else if let Ok(meta) = p.symlink_metadata() {
+-                    total += meta.len();
+-                }
++        fn visit(path: &Path, seen: &mut HashSet<(u64,u64)>) -> u64 {
++            let Ok(meta) = path.symlink_metadata() else { return 0; };
++            if meta.is_dir() {
++                return fs::read_dir(path).map(|entries| entries.flatten().map(|e| visit(&e.path(), seen)).sum()).unwrap_or(0);
++            }
++            if meta.is_file() && !seen.insert((meta.dev(),meta.ino())) { 0 } else { meta.len() }
++        }
++        visit(path, &mut HashSet::new())
++    }
++
++    /// Atomically reserve length before allocation; callers refund unused bytes.
++    pub fn reserve(&self, additional: u64) -> std::result::Result<(), i32> {
++        if additional==0{return Ok(());}
++        let mut current = self.used_bytes.load(Ordering::Relaxed);
++        loop {
++            let next = current.checked_add(i64::try_from(additional).map_err(|_| libc::ENOSPC)?).ok_or(libc::ENOSPC)?;
++            if self.max_bytes.is_some_and(|max| next as u64 > max) { return Err(libc::ENOSPC); }
++            match self.used_bytes.compare_exchange_weak(current, next, Ordering::SeqCst, Ordering::Relaxed) {
++                Ok(_) => return Ok(()), Err(actual) => current = actual,
+             }
+         }
+-        total
+     }
+ 
+     /// Check if `additional` bytes can be allocated. Returns Err(ENOSPC) if not.
+@@ -70,11 +81,13 @@ impl StorageQuota {
+ 
+     /// Record that `bytes` were added to storage.
+     pub fn add(&self, bytes: u64) {
++        if bytes==0{return;}
+         self.used_bytes.fetch_add(bytes as i64, Ordering::Relaxed);
+     }
+ 
+     /// Record that `bytes` were removed from storage.
+     pub fn sub(&self, bytes: u64) {
++        if bytes==0{return;}
+         self.used_bytes.fetch_sub(bytes as i64, Ordering::Relaxed);
+     }
+ 
+@@ -98,115 +111,189 @@ fn remove_entry(path: &Path) -> std::io::Result<()> {
+     }
+ }
+ 
+-/// An in-progress merge that prepares all of its destructive work as
+-/// rollback-able side files, then publishes it in one near-infallible phase.
+-///
+-/// Two kinds of work are staged:
+-/// - **copies** — each source file is copied to a temp sibling of its final
+-///   destination (`.branchfs-tmp.<name>`); the only error-prone step.
+-/// - **deletions** — each entry to be removed is renamed aside to a trash
+-///   sibling (`.branchfs-trash.<name>`) instead of being deleted outright.
+-///
+-/// `commit` then renames every copy temp into place and discards the trashed
+-/// entries. If dropped without `commit` (e.g. an error propagated during
+-/// staging), every copy temp is removed and every trashed entry is renamed
+-/// back, leaving the destination exactly as it was — so a failed merge can
+-/// neither be reported as success nor partially mutate the destination.
+-///
+-/// Staging a deletion before staging copies under the same path also clears any
+-/// type conflict (e.g. replacing a directory with a file): the conflicting
+-/// entry is moved out of the way before the copy's parent directories are
+-/// created and before the temp is renamed into place.
+-///
+-/// Note: a copy's `copy_entry` creates the destination's parent directories, so
+-/// a rolled-back merge may leave empty directories behind — this is benign (no
+-/// data is written or lost).
++type RetainedObjects=HashMap<(u64,u64),Arc<Mutex<Content>>>;
++
++fn remove_charged(path: &Path, quota: &StorageQuota) -> std::io::Result<()> {
++    remove_charged_except(path,quota,&HashMap::new())
++}
++fn remove_charged_except(path: &Path, quota: &StorageQuota, retained: &RetainedObjects) -> std::io::Result<()> {
++    let meta=match path.symlink_metadata() { Ok(m)=>m,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(()),Err(e)=>return Err(e) };
++    if meta.is_dir() {
++        for entry in fs::read_dir(path)? { remove_charged_except(&entry?.path(),quota,retained)?; }
++        fs::remove_dir(path)?;
++    } else {
++        fs::remove_file(path)?;
++        if (!meta.is_file() || meta.nlink()==1) && !retained.contains_key(&(meta.dev(),meta.ino())) { quota.sub(meta.len()); }
++    }
++    Ok(())
++}
++
++// A failed cleanup leaves physical ownership behind; a descriptor must not refund it.
++fn keep_retained_backing_charge(path:&Path,retained:&RetainedObjects) {
++    let Ok(meta)=path.symlink_metadata()else{return;};
++    if meta.is_dir(){if let Ok(entries)=fs::read_dir(path){for entry in entries.flatten(){keep_retained_backing_charge(&entry.path(),retained);}}}
++    else if let Some(object)=retained.get(&(meta.dev(),meta.ino())){object.lock().orphan_charge=None;}
++}
++
++/// Convert an allocation reservation to the actual length left by a failed copy.
++/// Its caller still owns cleanup; an existing partial destination remains charged.
++fn settle_failed_copy(path:&Path, reserved:u64, quota:&StorageQuota) {
++    let actual=path.symlink_metadata().map(|m|if m.is_dir(){0}else{m.len()}).unwrap_or(0);
++    quota.sub(reserved.saturating_sub(actual));
++    if actual>reserved {quota.add(actual-reserved);}
++}
++
++/// A short fail-closed marker, not a recovery journal. An abandoned dirty operation
++/// keeps evidence; an atomic syscall failure before mutation can simply remove it.
++struct OperationMarker {
++    path: PathBuf,
++    poisoned: Arc<AtomicBool>,
++    dirty: Cell<bool>,
++    completed: Cell<bool>,
++}
++impl OperationMarker {
++    fn changed(&self) {self.dirty.set(true);}
++    fn complete(&self) {
++        self.completed.set(true);
++        if let Err(error)=fs::remove_file(&self.path) {log::warn!("publication completed; retained operation marker {:?}: {}",self.path,error);}
++    }
++}
++impl Drop for OperationMarker {
++    fn drop(&mut self) {
++        if self.completed.get(){return;}
++        if self.dirty.get(){self.poisoned.store(true,Ordering::SeqCst);}
++        else if let Err(error)=fs::remove_file(&self.path){self.poisoned.store(true,Ordering::SeqCst);log::error!("failed to clear untouched operation marker {:?}: {}",self.path,error);}
++    }
++}
++
++/// A bounded namespace publication. Backups remain until metadata has committed.
+ #[derive(Default)]
+ struct StagedMerge {
+-    /// (temp path, final destination) for each copied file.
+-    copies: Vec<(PathBuf, PathBuf)>,
+-    /// (trash path, original path) for each deletion staged aside.
+-    deletes: Vec<(PathBuf, PathBuf)>,
+-    /// Relative paths copied, returned to the caller on `commit` for bookkeeping.
++    copies: Vec<(PathBuf,PathBuf)>,
++    deletes: Vec<(PathBuf,PathBuf,bool)>,
++    published: Vec<PathBuf>,
++    created_dirs: Vec<PathBuf>,
++    directories: Vec<(PathBuf,fs::Metadata,Option<fs::Metadata>)>,
++    copied: HashMap<(u64,u64),PathBuf>,
+     merged: Vec<String>,
+-    /// Total bytes copied, for the `[BENCH]` log line.
+     bytes: u64,
+     committed: bool,
++    rolled_back: bool,
++    quota: Option<Arc<StorageQuota>>,
++    destination_charged: bool,
++    marker: Option<OperationMarker>,
++    poisoned: Option<Arc<AtomicBool>>,
++    retained: RetainedObjects,
+ }
+-
+ impl StagedMerge {
+-    fn new() -> Self {
+-        Self::default()
+-    }
+-
+-    /// Stage a deletion: rename `target` aside to a trash sibling so it can be
+-    /// restored on rollback. No-op if `target` does not exist.
+-    fn stage_delete(&mut self, target: &Path) -> Result<()> {
+-        if target.symlink_metadata().is_err() {
+-            return Ok(()); // nothing to delete
+-        }
+-        let trash = commit_side_path(target, "trash");
+-        // Clear any stale trash left by a previously crashed commit so the
+-        // rename below cannot fail with EEXIST/ENOTEMPTY.
+-        let _ = remove_entry(&trash);
+-        fs::rename(target, &trash)?;
+-        self.deletes.push((trash, target.to_path_buf()));
++    #[cfg(test)]
++    fn new() -> Self { Self::default() }
++    fn managed(manager: &BranchManager, destination_charged: bool) -> Result<Self> {
++        let mut staged=Self::default();
++        staged.quota=Some(manager.quota.clone());staged.destination_charged=destination_charged;
++        staged.marker=Some(manager.begin_operation()?);staged.poisoned=Some(manager.poisoned.clone());Ok(staged)
++    }
++    fn ensure_dirs(&mut self, directory: &Path) -> Result<()> {
++        let mut missing=Vec::new(); let mut cursor=directory;
++        while cursor.symlink_metadata().is_err() {
++            missing.push(cursor.to_path_buf());
++            cursor=cursor.parent().ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        }
++        for path in missing.into_iter().rev() { fs::create_dir(&path)?;if let Some(marker)=&self.marker{marker.changed();}self.created_dirs.push(path); }
+         Ok(())
+     }
+-
+-    /// Stage a copy: copy `src` to a temp sibling of its final destination under
+-    /// `dest_root`. The only error-prone step; no existing destination data is
+-    /// touched (the temp is published only in `commit`).
++    fn stage_directory(&mut self, relative: &str, src: &Path, root: &Path) -> Result<()> {
++        let dest=root.join(relative.trim_start_matches('/'));
++        let old=dest.symlink_metadata().ok();
++        if old.as_ref().is_some_and(|m|!m.is_dir()) { self.stage_delete(&dest)?; }
++        self.ensure_dirs(&dest)?;
++        self.directories.push((dest,src.symlink_metadata()?,old.filter(|m|m.is_dir())));
++        self.merged.push(relative.into()); Ok(())
++    }
++    fn stage_delete(&mut self, target: &Path) -> Result<()> { self.stage_delete_charged(target,self.destination_charged) }
++    fn stage_delete_charged(&mut self, target: &Path, charged: bool) -> Result<()> {
++        match target.symlink_metadata() { Ok(_)=>(),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(()),Err(e)=>return Err(e.into()) }
++        let trash=commit_side_path(target,"trash");
++        if trash.symlink_metadata().is_ok() { return Err(std::io::Error::from_raw_os_error(libc::EEXIST).into()); }
++        fs::rename(target,&trash)?;if let Some(marker)=&self.marker{marker.changed();}self.deletes.push((trash,target.into(),charged)); Ok(())
++    }
+     fn stage_copy(&mut self, rel_path: &str, src: &Path, dest_root: &Path) -> Result<()> {
+-        let dest = dest_root.join(rel_path.trim_start_matches('/'));
+-        // A file or symlink cannot be renamed over an existing directory. If the
+-        // destination is currently a directory (a path that changed from dir to
+-        // file, e.g. via rename, which leaves no tombstone), stage its removal
+-        // first so the publish rename can place the file. Renaming over an
+-        // existing file or symlink is fine, so those are left to `commit`.
+-        if dest
+-            .symlink_metadata()
+-            .map(|m| m.file_type().is_dir())
+-            .unwrap_or(false)
+-        {
+-            self.stage_delete(&dest)?;
++        let meta=src.symlink_metadata()?;
++        let dest=dest_root.join(rel_path.trim_start_matches('/'));
++        if dest.symlink_metadata().is_ok_and(|m|m.is_dir()) { self.stage_delete(&dest)?; }
++        self.ensure_dirs(dest.parent().unwrap())?;
++        let tmp=commit_side_path(&dest,"tmp");
++        if tmp.symlink_metadata().is_ok(){return Err(std::io::Error::from_raw_os_error(libc::EEXIST).into());}
++        let identity=(meta.dev(),meta.ino());
++        if meta.is_file() && self.copied.contains_key(&identity) { fs::hard_link(&self.copied[&identity],&tmp)?; }
++        else {
++            if let Some(quota)=&self.quota { quota.reserve(meta.len()).map_err(std::io::Error::from_raw_os_error)?; }
++            if let Err(error)=storage::copy_entry(src,&tmp) {
++                if let Some(quota)=&self.quota {settle_failed_copy(&tmp,meta.len(),quota);}
++                if tmp.symlink_metadata().is_ok(){if let Some(marker)=&self.marker{marker.changed();}self.copies.push((tmp,dest));}
++                return Err(error);
++            }
++            self.bytes+=meta.len();
++            if meta.is_file() { self.copied.insert(identity,tmp.clone()); }
+         }
+-        let tmp = commit_side_path(&dest, "tmp");
+-        storage::copy_entry(src, &tmp)?;
+-        if let Ok(meta) = src.symlink_metadata() {
+-            self.bytes += meta.len();
++        if let Some(marker)=&self.marker{marker.changed();}
++        self.copies.push((tmp,dest)); self.merged.push(rel_path.into()); Ok(())
++    }
++    fn rollback(&mut self) -> Result<()> {
++        if self.rolled_back { return Ok(()); }
++        let result=(||->Result<()> {
++            for path in self.published.iter().rev() {
++                if let Some(quota)=&self.quota { remove_charged(path,quota)?; } else { remove_entry(path)?; }
++            }
++            for (temp,_) in &self.copies {
++                if let Some(quota)=&self.quota { remove_charged(temp,quota)?; } else { remove_entry(temp)?; }
++            }
++            for path in self.created_dirs.iter().rev() { fs::remove_dir(path)?; }
++            for (trash,original,_) in self.deletes.iter().rev() { fs::rename(trash,original)?; }
++            for (dest,_,old) in &self.directories { if let Some(old)=old { storage::copy_metadata(old,dest)?; } }
++            if let Some(marker)=&self.marker {marker.complete();}
++            Ok(())
++        })();
++        self.rolled_back=true;
++        if let Err(error)=result {
++            if let Some(poisoned)=&self.poisoned {poisoned.store(true,Ordering::SeqCst);}
++            if let Some(marker)=&self.marker{marker.changed();}
++            return Err(std::io::Error::other(format!("merge rollback failed; retained operation marker: {error}")).into());
+         }
+-        self.copies.push((tmp, dest));
+-        self.merged.push(rel_path.to_string());
+         Ok(())
+     }
+-
+-    /// Publish: rename every staged copy into its final place and discard the
+-    /// trashed deletions. Returns the relative paths that were merged.
+-    fn commit(mut self) -> Result<Vec<String>> {
+-        for (tmp, dest) in &self.copies {
+-            fs::rename(tmp, dest)?;
+-        }
+-        for (trash, _) in &self.deletes {
+-            remove_entry(trash)?;
++    #[cfg(test)]
++    fn commit(self) -> Result<Vec<String>> { self.commit_with(||Ok(())) }
++    #[cfg(test)]
++    fn commit_with(self, finish: impl FnOnce()->Result<()>) -> Result<Vec<String>> { self.commit_with_after(finish, |_|{}) }
++    fn commit_with_after(mut self, finish: impl FnOnce()->Result<()>, after: impl FnOnce(&mut Self)) -> Result<Vec<String>> {
++        let result=(||->Result<()> {
++            // Existing destinations become backups too: a later rename may fail.
++            for i in 0..self.copies.len() {
++                let (temp,dest)=self.copies[i].clone();
++                self.stage_delete(&dest)?;
++                fs::rename(&temp,&dest)?; self.published.push(dest);
++            }
++            for (dest,source,_) in self.directories.iter().rev() { storage::copy_metadata(source,dest)?; }
++            finish()?; Ok(())
++        })();
++        if let Err(error)=result { self.rollback()?; return Err(error); }
++        self.committed=true;
++        after(&mut self);
++        // The namespace is committed. Failed cleanup retains its backing charge.
++        for (trash,_,charged) in &self.deletes {
++            let cleanup=if *charged { if let Some(quota)=&self.quota { remove_charged_except(trash,quota,&self.retained) } else { remove_entry(trash) } } else { remove_entry(trash) };
++            if let Err(error)=cleanup {keep_retained_backing_charge(trash,&self.retained);log::warn!("retained merge backup {:?}: {}",trash,error);}
+         }
+-        self.committed = true;
++        if !self.destination_charged { if let Some(quota)=&self.quota { quota.sub(self.bytes); } }
++        if let Some(marker)=&self.marker {marker.complete();}
+         Ok(std::mem::take(&mut self.merged))
+     }
+ }
+-
+ impl Drop for StagedMerge {
+     fn drop(&mut self) {
+-        if self.committed {
+-            return;
+-        }
+-        // Roll back: drop copy temps, restore trashed deletions to their
+-        // original paths so the destination is left untouched.
+-        for (tmp, _) in &self.copies {
+-            let _ = remove_entry(tmp);
+-        }
+-        for (trash, original) in &self.deletes {
+-            let _ = fs::rename(trash, original);
++        if !self.committed && !self.rolled_back {
++            if let Err(error)=self.rollback() { log::error!("{}",error); }
+         }
+     }
+ }
+@@ -244,6 +331,7 @@ pub struct Branch {
+     namespace: RwLock<NamespaceState>,
+     pub commit_count: AtomicU64,
+     pub parent_version_at_fork: u64,
++    generation: u64,
+ }
+ 
+ fn at_or_below(path: &str, ancestor: &str) -> bool {
+@@ -285,6 +373,7 @@ impl Branch {
+             namespace: RwLock::new(namespace),
+             commit_count: AtomicU64::new(0),
+             parent_version_at_fork,
++            generation: 0,
+         })
+     }
+ 
+@@ -391,6 +480,132 @@ fn validate_branch_name(name: &str) -> Result<()> {
+     Ok(())
+ }
+ 
++/// A token belongs to one actual FUSE session, independently of branch selection.
++pub(crate) struct MountSession {
++    mount: PathBuf,
++    id: u64,
++    active: AtomicBool,
++}
++impl MountSession {
++    pub(crate) fn id(&self) -> u64 { self.id }
++    pub(crate) fn active(&self) -> bool { self.active.load(Ordering::SeqCst) }
++}
++#[derive(Default)]
++struct AccessHistory {
++    cached: HashMap<u64, Weak<MountSession>>,
++    writers: HashMap<u64, usize>,
++}
++pub(crate) struct AccessState {
++    pub(crate) protected: AtomicBool,
++    history: Mutex<AccessHistory>,
++}
++impl AccessState {
++    fn new(protected: bool) -> Self {
++        Self { protected: AtomicBool::new(protected), history: Mutex::new(AccessHistory::default()) }
++    }
++    fn prune(history: &mut AccessHistory) {
++        let AccessHistory { cached, writers } = history;
++        cached.retain(|_, session| session.upgrade().is_some_and(|s| s.active()));
++        writers.retain(|id, _| cached.contains_key(id));
++    }
++    fn check_locked(history: &AccessHistory, origin: Option<&Arc<MountSession>>, write: bool) -> std::io::Result<()> {
++        let id=origin.map(|session|session.id);
++        let conflict=if write { history.cached.keys().any(|cached| Some(*cached)!=id) }
++            else { history.writers.iter().any(|(writer,count)| *count>0 && Some(*writer)!=id) };
++        if conflict { Err(std::io::Error::from_raw_os_error(libc::EOPNOTSUPP)) } else { Ok(()) }
++    }
++    pub(crate) fn check_mutation(&self, origin: Option<&Arc<MountSession>>, upgrade: bool) -> std::io::Result<()> {
++        if !upgrade && !self.protected.load(Ordering::Relaxed) { return Ok(()); }
++        let mut history=self.history.lock(); Self::prune(&mut history);
++        Self::check_locked(&history,origin,true)
++    }
++    pub(crate) fn opened(&self, session: &Arc<MountSession>, writer: bool) -> std::io::Result<()> {
++        if !session.active() { return Err(std::io::Error::from_raw_os_error(libc::ESTALE)); }
++        let mut history=self.history.lock(); Self::prune(&mut history);
++        if self.protected.load(Ordering::Relaxed) { Self::check_locked(&history,Some(session),writer)?; }
++        history.cached.insert(session.id,Arc::downgrade(session));
++        if writer { *history.writers.entry(session.id).or_default()+=1; }
++        Ok(())
++    }
++    pub(crate) fn closed_writer(&self, session: u64) {
++        let mut history=self.history.lock();
++        if let Some(count)=history.writers.get_mut(&session) {
++            *count-=1; if *count==0 { history.writers.remove(&session); }
++        }
++    }
++    pub(crate) fn reserve_mutation(self: &Arc<Self>, session: &Arc<MountSession>, metadata:bool) -> std::io::Result<MutationPermit> {
++        let protected=self.protected.load(Ordering::Relaxed);
++        if !protected && !metadata{return Ok(MutationPermit(None));}
++        let mut history=self.history.lock();Self::prune(&mut history);
++        if self.protected.load(Ordering::Relaxed){Self::check_locked(&history,Some(session),true)?;}
++        *history.writers.entry(session.id).or_default()+=1;
++        Ok(MutationPermit(Some((self.clone(),session.id))))
++    }
++}
++pub(crate) struct MutationPermit(Option<(Arc<AccessState>,u64)>);
++impl Drop for MutationPermit {
++    fn drop(&mut self) { if let Some((state,session))=&self.0 { state.closed_writer(*session); } }
++}
++struct LinkGroup {
++    names: HashSet<String>,
++    access: Arc<AccessState>,
++}
++
++/// Branch-local logical identities. Backing identities are used only during a stable walk.
++#[derive(Default)]
++struct LinkIndex {
++    ordered: BTreeSet<String>,
++    names: HashMap<String, u64>,
++    groups: HashMap<u64, LinkGroup>,
++    next: u64,
++}
++impl LinkIndex {
++    fn insert(&mut self, path: &str, group: Option<u64>) -> u64 {
++        self.remove(path);
++        let group = group.unwrap_or_else(|| { self.next += 1; self.next });
++        self.ordered.insert(path.into());
++        self.names.insert(path.into(), group);
++        let record=self.groups.entry(group).or_insert_with(||LinkGroup { names:HashSet::new(),access:Arc::new(AccessState::new(false)) });
++        record.names.insert(path.into());
++        if record.names.len()>1 { record.access.protected.store(true,Ordering::Relaxed); }
++        group
++    }
++    fn remove(&mut self, path: &str) {
++        self.ordered.remove(path);
++        if let Some(id) = self.names.remove(path) {
++            if let Some(group) = self.groups.get_mut(&id) {
++                group.names.remove(path); if group.names.is_empty() { self.groups.remove(&id); }
++            }
++        }
++    }
++    fn aliases(&self, path: &str) -> HashSet<String> {
++        self.names.get(path).and_then(|id| self.groups.get(id)).map(|group|group.names.clone()).unwrap_or_else(|| HashSet::from([path.into()]))
++    }
++    fn names_under(&self, path:&str) -> Vec<String> {
++        let prefix=format!("{}/",path.trim_end_matches('/'));
++        let mut names:Vec<_>=self.ordered.range(prefix.clone()..).take_while(|p|p.starts_with(&prefix)).cloned().collect();
++        if self.names.contains_key(path) {names.push(path.into());} names
++    }
++    fn remove_tree(&mut self, path: &str) {for name in self.names_under(path) {self.remove(&name);}}
++    fn rename_tree(&mut self, from: &str, to: &str) {
++        let moved:Vec<_>=self.names_under(from).into_iter().map(|path|{let id=self.names[&path];(path,id)}).collect();
++        self.remove_tree(to);
++        for (name,id) in moved {
++            let destination=format!("{}{}",to,&name[from.len()..]);
++            self.names.remove(&name);self.ordered.remove(&name);
++            self.names.insert(destination.clone(),id);self.ordered.insert(destination.clone());
++            let group=self.groups.get_mut(&id).unwrap();group.names.remove(&name);group.names.insert(destination);
++        }
++    }
++    fn has_groups(&self) -> bool { self.groups.values().any(|group|group.names.len()>1) }
++    fn fork(&self) -> Self {
++        Self { names:self.names.clone(),ordered:self.ordered.clone(),next:self.next,
++            groups:self.groups.iter().map(|(id,group)|(*id,LinkGroup {names:group.names.clone(),access:Arc::new(AccessState::new(group.access.protected.load(Ordering::Relaxed)))})).collect() }
++    }
++    fn access(&self,path:&str) -> Option<Arc<AccessState>> {self.names.get(path).and_then(|id|self.groups.get(id)).map(|group|group.access.clone())}
++
++}
++
+ pub struct BranchManager {
+     pub storage_path: PathBuf,
+     pub base_path: PathBuf,
+@@ -404,10 +619,17 @@ pub struct BranchManager {
+     /// Maps branch_name -> Set of inodes
+     opened_inodes: Mutex<HashMap<String, HashSet<u64>>>,
+     /// Current branch per mount — single source of truth
+-    mount_branches: RwLock<HashMap<PathBuf, (String, u64)>>,
++    mount_branches: RwLock<HashMap<PathBuf, (String, u64, Arc<MountSession>)>>,
+     mount_sequence: AtomicU64,
++    branch_sequence: AtomicU64,
+     /// Storage quota enforcement
+-    pub quota: StorageQuota,
++    pub quota: Arc<StorageQuota>,
++    pub(crate) mutation: ReentrantMutex<()>,
++    links: RwLock<HashMap<String, LinkIndex>>,
++    contents: Mutex<HashMap<(String,String), Weak<Mutex<Content>>>>,
++    inode_tables: Mutex<HashMap<PathBuf, Weak<InodeManager>>>,
++    passthrough_mounts: Mutex<HashSet<PathBuf>>,
++    poisoned: Arc<AtomicBool>,
+ }
+ 
+ impl BranchManager {
+@@ -417,16 +639,18 @@ impl BranchManager {
+         workspace_path: PathBuf,
+         max_storage: Option<u64>,
+     ) -> Result<Self> {
++        Self::check_operation_marker(&storage_path)?;
+         fs::create_dir_all(&storage_path)?;
+ 
+         let quota = StorageQuota::scan_usage(&storage_path, max_storage);
+ 
+         // Always start fresh with just the "main" branch
+         let mut branches = HashMap::new();
+-        let main_branch = Branch::new("main", None, &storage_path, 0)?;
++        let mut main_branch = Branch::new("main", None, &storage_path, 0)?;
++        main_branch.generation=1;
+         branches.insert("main".to_string(), main_branch);
+ 
+-        Ok(Self {
++        let manager = Self {
+             storage_path,
+             base_path,
+             workspace_path,
+@@ -436,32 +660,217 @@ impl BranchManager {
+             opened_inodes: Mutex::new(HashMap::new()),
+             mount_branches: RwLock::new(HashMap::new()),
+             mount_sequence: AtomicU64::new(0),
+-            quota,
+-        })
++            branch_sequence: AtomicU64::new(1),
++            quota: Arc::new(quota),
++            mutation: ReentrantMutex::new(()),
++            links: RwLock::new(HashMap::new()),
++            contents: Mutex::new(HashMap::new()),
++            inode_tables: Mutex::new(HashMap::new()),
++            passthrough_mounts: Mutex::new(HashSet::new()),
++            poisoned: Arc::new(AtomicBool::new(false)),
++        };
++        let index = manager.index_visible("main")?;
++        manager.links.write().insert("main".into(), index);
++        Ok(manager)
++    }
++
++    pub(crate) fn check_healthy(&self) -> std::io::Result<()> {
++        if self.poisoned.load(Ordering::SeqCst) { Err(std::io::Error::from_raw_os_error(libc::EIO)) } else { Ok(()) }
++    }
++    pub fn check_operation_marker(storage: &Path) -> Result<()> {
++        if storage.join(".branchfs-operation").symlink_metadata().is_ok() {
++            return Err(std::io::Error::other("interrupted BranchFS publication; retained .branchfs-operation requires inspection").into());
++        }
++        Ok(())
++    }
++    fn begin_operation(&self) -> Result<OperationMarker> {
++        self.check_healthy()?;
++        let marker=self.storage_path.join(".branchfs-operation");
++        let mut file=fs::OpenOptions::new().write(true).create_new(true).open(&marker)?;
++        let result=file.write_all(b"publication in progress; inspect before restarting\n").and_then(|_|file.sync_all()).and_then(|_|File::open(&self.storage_path)?.sync_all());
++        if let Err(error)=result {
++            if let Err(rollback)=fs::remove_file(&marker){return Err(self.rollback_failed(rollback));}
++            return Err(error.into());
++        }
++        Ok(OperationMarker {path:marker,poisoned:self.poisoned.clone(),dirty:Cell::new(false),completed:Cell::new(false)})
++    }
++    fn finish_operation(&self, marker:&OperationMarker) {marker.complete();}
++    fn rollback_failed(&self, error: impl std::fmt::Display) -> BranchError {
++        self.poisoned.store(true,Ordering::SeqCst);
++        let marker=self.storage_path.join(".branchfs-operation");
++        if marker.symlink_metadata().is_err(){let _=fs::write(&marker,b"rollback failed; inspect retained backing before restart\n");}
++        std::io::Error::other(format!("publication rollback failed; manager poisoned: {error}")).into()
++    }
++    fn index_visible(&self, branch: &str) -> Result<LinkIndex> {
++        fn visit(manager: &BranchManager, branches: &HashMap<String, Branch>, branch: &str, path: &str, index: &mut LinkIndex, identities: &mut HashMap<(u64,u64),u64>) -> Result<()> {
++            for name in manager.collect_dir_names_locked(branches,branch,path)? {
++                let child = format!("{}/{}",path.trim_end_matches('/'),name);
++                let Some(backing) = manager.resolve_path_locked(branches,branch,&child)? else { continue; };
++                let meta = backing.symlink_metadata()?;
++                if meta.is_dir() { visit(manager,branches,branch,&child,index,identities)?; }
++                else if meta.is_file() {
++                    let key=(meta.dev(),meta.ino()); let id=index.insert(&child,identities.get(&key).copied()); identities.insert(key,id);
++                }
++            }
++            Ok(())
++        }
++        let branches=self.branches.read(); let mut index=LinkIndex::default();
++        visit(self,&branches,branch,"/",&mut index,&mut HashMap::new())?; Ok(index)
++    }
++    pub(crate) fn aliases(&self, branch: &str, path: &str) -> HashSet<String> {
++        self.links.read().get(branch).map(|i| i.aliases(path)).unwrap_or_else(|| HashSet::from([path.into()]))
++    }
++    pub(crate) fn visible_nlink(&self, branch: &str, path: &str) -> u32 {
++        let indexes=self.links.read();indexes.get(branch).and_then(|i|i.names.get(path).and_then(|id|i.groups.get(id))).map(|g|g.names.len() as u32).unwrap_or(1)
++    }
++    pub(crate) fn access_for_path(&self, branch:&str, path:&str) -> Option<Arc<AccessState>> {
++        self.links.read().get(branch).and_then(|index|index.access(path))
++    }
++    pub(crate) fn regular_aliases(&self, branch:&str, path:&str) -> Option<HashSet<String>> {
++        let indexes=self.links.read();let index=indexes.get(branch)?;
++        index.names.contains_key(path).then(||index.aliases(path))
++    }
++    pub(crate) fn mount_session(&self, mount:&Path) -> Option<Arc<MountSession>> {
++        self.mount_branches.read().get(mount).map(|(_,_,session)|session.clone())
++    }
++    fn validate_origin(&self, origin:Option<&Arc<MountSession>>) -> std::io::Result<()> {
++        if let Some(origin)=origin {
++            if !origin.active() || !self.mount_branches.read().get(&origin.mount).is_some_and(|(_,_,session)|Arc::ptr_eq(origin,session)) {
++                return Err(std::io::Error::from_raw_os_error(libc::ESTALE));
++            }
++        }
++        Ok(())
++    }
++    fn check_access(&self,branch:&str,path:&str,origin:Option<&Arc<MountSession>>,upgrade:bool) -> Result<()> {
++        if let Some(access)=self.access_for_path(branch,path) {access.check_mutation(origin,upgrade)?;}
++        Ok(())
++    }
++    fn check_tree_access(&self,branch:&str,path:&str,origin:Option<&Arc<MountSession>>) -> Result<()> {
++        let states={
++            let indexes=self.links.read();let Some(index)=indexes.get(branch)else{return Ok(());};
++            let mut seen=HashSet::new();
++            index.names_under(path).into_iter().filter_map(|name| {
++                let id=index.names[&name];seen.insert(id).then(||index.groups[&id].access.clone())
++            }).collect::<Vec<_>>()
++        };
++        for state in states{state.check_mutation(origin,false)?;}Ok(())
++    }
++    fn check_branch_access(&self,branch:&str,origin:Option<&Arc<MountSession>>) -> Result<()> {
++        let indexes=self.links.read();
++        if let Some(index)=indexes.get(branch){for group in index.groups.values(){group.access.check_mutation(origin,false)?;}}
++        Ok(())
++    }
++    fn named_content(&self, branch: &str, path: &str) -> Option<Arc<Mutex<Content>>> {
++        let object = self.contents.lock().get(&(branch.into(),path.into())).and_then(Weak::upgrade)?;
++        let valid = { let c=object.lock(); c.names.contains(path) };
++        valid.then_some(object)
++    }
++    pub(crate) fn shared_content(&self, branch: &str, path: &str) -> std::io::Result<Arc<Mutex<Content>>> {
++        self.check_healthy()?;
++        if let Some(content)=self.named_content(branch,path) { return Ok(content); }
++        let resolved=self.resolve_path(branch,path).map_err(|_| std::io::Error::from_raw_os_error(libc::ENOENT))?.ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        if !resolved.symlink_metadata()?.is_file() { return Err(std::io::Error::from_raw_os_error(libc::EINVAL)); }
++        let delta=self.with_branch(branch,|b|Ok(b.delta_path(path))).map_err(|_|std::io::Error::from_raw_os_error(libc::ESTALE))?;
++        let (names,access)={
++            let mut indexes=self.links.write();let index=indexes.entry(branch.into()).or_default();
++            if !index.names.contains_key(path){index.insert(path,None);}
++            let group=&index.groups[&index.names[path]];
++            (group.names.clone(),group.access.clone())
++        };
++        let object=Arc::new(Mutex::new(Content::new(branch,names.clone(),delta==resolved,self.quota.clone(),access)));
++        let mut registry=self.contents.lock();
++        for name in names { registry.insert((branch.into(),name),Arc::downgrade(&object)); }
++        Ok(object)
++    }
++    pub(crate) fn prepare_content_from(&self, branch:&str,path:&str,origin:Option<&Arc<MountSession>>) -> std::io::Result<bool> {
++        let _operation=self.mutation.lock();self.check_healthy()?;self.validate_origin(origin)?;
++        let Some(object)=self.named_content(branch,path) else { return Ok(false); };
++        let writer=object.lock().writers>0;
++        if writer {self.ensure_delta_from(branch,path,origin)?;}
++        let backing=self.resolve_path(branch,path).map_err(|_|std::io::Error::from_raw_os_error(libc::ENOENT))?.ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        let mut c=object.lock();
++        if writer { c.pin_write(&backing)?; } else { c.pin_read(&backing)?; }
++        Ok(c.delta)
++    }
++    fn detach_name(&self, branch: &str, path: &str, charged: u64) -> bool {
++        let object=self.contents.lock().remove(&(branch.into(),path.into())).and_then(|w|w.upgrade());
++        if let Some(object)=object { let mut c=object.lock(); c.names.remove(path); if c.names.is_empty() && c.delta {c.orphan_charge=Some(c.pinned_metadata().map(|m|m.len()).unwrap_or(charged));return true;} }
++        false
++    }
++
++    pub(crate) fn admit_mount(&self, mount: &Path, passthrough: bool) -> Result<()> {
++        let _operation=self.mutation.lock();self.check_healthy()?;
++        if passthrough {
++            if self.links.read().values().any(LinkIndex::has_groups) {return Err(std::io::Error::from_raw_os_error(libc::EOPNOTSUPP).into());}
++            self.passthrough_mounts.lock().insert(mount.into());
++        }
++        Ok(())
++    }
++    #[cfg(test)]
++    pub(crate) fn link_entry(&self,branch:&str,from:&str,to:&str) -> Result<PathBuf> {self.link_entry_from(branch,from,to,None)}
++    pub(crate) fn link_entry_from(&self, branch_name:&str,from:&str,to:&str,origin:Option<&Arc<MountSession>>) -> Result<PathBuf> {
++        let _operation=self.mutation.lock();self.check_healthy()?;self.validate_origin(origin)?;
++        if !self.passthrough_mounts.lock().is_empty() {return Err(std::io::Error::from_raw_os_error(libc::EOPNOTSUPP).into());}
++        let source=self.resolve_path(branch_name,from)?.ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        let meta=source.symlink_metadata()?;
++        if !meta.is_file() {return Err(std::io::Error::from_raw_os_error(if meta.is_dir(){libc::EPERM}else{libc::EOPNOTSUPP}).into());}
++        if self.resolve_path(branch_name,to)?.is_some() {return Err(std::io::Error::from_raw_os_error(libc::EEXIST).into());}
++        self.check_access(branch_name,from,origin,true)?;
++        self.ensure_delta_from(branch_name,from,origin)?;
++        let branches=self.branches.write();
++        self.materialize_parents_locked(&branches,branch_name,to)?;
++        let branch=branches.get(branch_name).unwrap();
++        let stage=branch.files_dir.parent().unwrap().join(format!(".link-{}",uuid::Uuid::new_v4()));
++        Self::check_operation_marker(&self.storage_path)?;
++        fs::hard_link(branch.delta_path(from),&stage)?;
++        if let Err(error)=self.publish_recreated_entry(branch,to,&stage,false) {
++            if let Err(rollback)=remove_entry(&stage) {return Err(self.rollback_failed(rollback));}
++            return Err(error);
++        }
++        {
++            let mut indexes=self.links.write();let index=indexes.get_mut(branch_name).unwrap();
++            let id=*index.names.get(from).unwrap();index.insert(to,Some(id));
++        }
++        if let Some(object)=self.named_content(branch_name,from) {
++            object.lock().names.insert(to.into());self.contents.lock().insert((branch_name.into(),to.into()),Arc::downgrade(&object));
++        }
++        self.sync_inode_link(branch_name,from,to);
++        Ok(branch.delta_path(to))
++    }
++    fn sync_inode_link(&self, branch:&str, from:&str, _to:&str) {
++        let aliases=self.aliases(branch,from);
++        for (mount,table) in self.inode_tables.lock().iter() {
++            if let Some(table)=table.upgrade() {
++                let mut names:Vec<_>=aliases.iter().map(|name|format!("/@{}{}",branch,name)).collect();names.sort();
++                if self.get_mount_branch(mount).as_deref()==Some(branch){names.extend(aliases.iter().cloned());}
++                table.bind_aliases(&names,false);
++            }
++        }
+     }
+ 
+     /// Register a mount's initial branch (called before FUSE spawn).
+     pub fn set_mount_branch(&self, mountpoint: &Path, branch: &str) {
+-        self.mount_branches
+-            .write()
+-            .insert(mountpoint.to_path_buf(), (branch.to_string(), self.mount_sequence.fetch_add(1, Ordering::SeqCst) + 1));
++        let sequence=self.mount_sequence.fetch_add(1,Ordering::SeqCst)+1;
++        let session=Arc::new(MountSession {mount:mountpoint.into(),id:sequence,active:AtomicBool::new(true)});
++        let old=self.mount_branches.write().insert(mountpoint.into(),(branch.into(),sequence,session));
++        if let Some((_,_,old))=old {old.active.store(false,Ordering::SeqCst);}
+     }
+-
+-    /// Read the current branch for a mount.
+     pub fn get_mount_branch(&self, mountpoint: &Path) -> Option<String> {
+-        self.mount_branches.read().get(mountpoint).map(|(branch, _)| branch.clone())
++        self.mount_branches.read().get(mountpoint).map(|(branch,_,_)|branch.clone())
+     }
+-
+-    pub(crate) fn get_mount_selection(&self, mountpoint: &Path) -> Option<(String, u64)> {
+-        self.mount_branches.read().get(mountpoint).cloned()
++    pub(crate) fn get_mount_binding(&self,mountpoint:&Path) -> Option<(u64,u64)> {
++        self.mount_branches.read().get(mountpoint).map(|(_,selection,session)|(*selection,session.id))
+     }
+ 
+     /// Atomically switch a mount's branch, re-keying the notifier map.
+-    pub fn switch_mount_branch(&self, mountpoint: &Path, new_branch: &str) {
++    pub fn switch_mount_branch(&self, mountpoint: &Path, new_branch: &str) -> Result<()> {
++        let _operation=self.mutation.lock();self.check_healthy()?;
++        if self.passthrough_mounts.lock().contains(mountpoint) && self.links.read().get(new_branch).is_some_and(LinkIndex::has_groups) {return Err(std::io::Error::from_raw_os_error(libc::EOPNOTSUPP).into());}
+         // Lock order: mount_branches → notifiers (never reversed)
+         let mut mb = self.mount_branches.write();
+         let generation = self.mount_sequence.fetch_add(1, Ordering::SeqCst) + 1;
+-        let old_branch = mb.insert(mountpoint.to_path_buf(), (new_branch.to_string(), generation)).map(|(branch, _)| branch);
++        let session=mb.get(mountpoint).map(|(_,_,session)|session.clone()).ok_or_else(||std::io::Error::from_raw_os_error(libc::ESTALE))?;
++        let old_branch=mb.insert(mountpoint.into(),(new_branch.into(),generation,session)).map(|(branch,_,_)|branch);
+ 
+         // Re-key notifier from (old, mount) → (new, mount)
+         if let Some(old) = old_branch {
+@@ -476,12 +885,16 @@ impl BranchManager {
+                 new_branch
+             );
+         }
++        drop(mb);
++        if let Some(table)=self.inode_tables.lock().get(mountpoint).and_then(Weak::upgrade){table.clear();}
++        Ok(())
+     }
+ 
+     /// Remove a mount's branch tracking and notifier (used on unmount).
+     pub fn unregister_mount(&self, mountpoint: &Path) {
++        self.passthrough_mounts.lock().remove(mountpoint);self.inode_tables.lock().remove(mountpoint);
+         let mut mb = self.mount_branches.write();
+-        let old_branch = mb.remove(mountpoint).map(|(branch, _)| branch);
++        let old_branch=mb.remove(mountpoint).map(|(branch,_,session)|{session.active.store(false,Ordering::SeqCst);branch});
+         if let Some(old) = old_branch {
+             self.notifiers
+                 .lock()
+@@ -490,6 +903,8 @@ impl BranchManager {
+     }
+ 
+     pub fn create_branch(&self, name: &str, parent: &str) -> Result<()> {
++        let _operation = self.mutation.lock(); self.check_healthy()?;
++        Self::check_operation_marker(&self.storage_path)?;
+         let start = Instant::now();
+         validate_branch_name(name)?;
+ 
+@@ -504,11 +919,20 @@ impl BranchManager {
+             .ok_or_else(|| BranchError::ParentNotFound(parent.to_string()))?;
+         let parent_version = parent_branch.commit_count.load(Ordering::SeqCst);
+ 
+-        let branch = Branch::new(name, Some(parent), &self.storage_path, parent_version)?;
+-        if let Err(e) = self.snapshot_visible_tree(&branches, parent, &branch.inherited_dir) {
+-            let _ = fs::remove_dir_all(self.storage_path.join("branches").join(name));
++        let mut branch = Branch::new(name, Some(parent), &self.storage_path, parent_version)?;
++        branch.generation=self.branch_sequence.fetch_add(1,Ordering::SeqCst)+1;
++        if let Err(e) = self.snapshot_visible_tree_charged(&branches, parent, &branch.inherited_dir, true) {
++            if let Err(cleanup)=remove_charged(&branch.inherited_dir,&self.quota) {
++                log::warn!("retained failed branch snapshot {:?}: {}",branch.inherited_dir,cleanup);
++                return Err(e);
++            }
++            if let Err(cleanup)=fs::remove_dir_all(self.storage_path.join("branches").join(name)) {
++                log::warn!("retained failed branch metadata '{}': {}",name,cleanup);
++            }
+             return Err(e);
+         }
++        let index = self.links.read().get(parent).map(LinkIndex::fork).unwrap_or_default();
++        self.links.write().insert(name.into(), index);
+         branches.insert(name.to_string(), branch);
+ 
+         let elapsed = start.elapsed();
+@@ -531,6 +955,7 @@ impl BranchManager {
+     where
+         F: FnOnce(&Branch) -> Result<R>,
+     {
++        self.check_healthy()?;
+         let branches = self.branches.write();
+         let branch = branches
+             .get(name)
+@@ -542,9 +967,8 @@ impl BranchManager {
+         self.epoch.load(Ordering::SeqCst)
+     }
+ 
+-    pub fn is_branch_valid(&self, name: &str) -> bool {
+-        self.branches.read().contains_key(name)
+-    }
++    pub fn is_branch_valid(&self, name: &str) -> bool {self.branch_generation(name).is_some()}
++    pub(crate) fn branch_generation(&self, name:&str) -> Option<u64> {self.branches.read().get(name).map(|branch|branch.generation)}
+ 
+     pub fn list_branches(&self) -> Vec<(String, Option<String>)> {
+         self.branches
+@@ -713,6 +1137,7 @@ impl BranchManager {
+         branch_name: &str,
+         rel_path: &str,
+     ) -> Result<Option<PathBuf>> {
++        self.check_healthy()?;
+         let branch = branches
+             .get(branch_name)
+             .ok_or_else(|| BranchError::NotFound(branch_name.to_string()))?;
+@@ -735,58 +1160,39 @@ impl BranchManager {
+         }
+     }
+ 
+-    fn snapshot_visible_tree(
+-        &self,
+-        branches: &HashMap<String, Branch>,
+-        source_branch: &str,
+-        dst_root: &Path,
+-    ) -> Result<()> {
+-        if dst_root.exists() {
+-            fs::remove_dir_all(dst_root)?;
+-        }
++    #[cfg(test)]
++    fn snapshot_visible_tree(&self, branches: &HashMap<String, Branch>, source_branch: &str, dst_root: &Path) -> Result<()> {
++        self.snapshot_visible_tree_charged(branches,source_branch,dst_root,false)
++    }
++    fn snapshot_visible_tree_charged(&self, branches: &HashMap<String, Branch>, source_branch: &str, dst_root: &Path, charged: bool) -> Result<()> {
++        if dst_root.exists() { fs::remove_dir_all(dst_root)?; }
+         fs::create_dir_all(dst_root)?;
+-        self.snapshot_visible_dir(branches, source_branch, "/", dst_root)?;
+-        if let Some(source) = self.resolve_path_locked(branches, source_branch, "/")? {
+-            storage::copy_metadata(&source.symlink_metadata()?, dst_root)?;
+-        }
++        self.snapshot_visible_dir(branches,source_branch,"/",dst_root,&mut HashMap::new(),charged)?;
++        if let Some(source)=self.resolve_path_locked(branches,source_branch,"/")? { storage::copy_metadata(&source.symlink_metadata()?,dst_root)?; }
+         Ok(())
+     }
+-
+-    fn snapshot_visible_dir(
+-        &self,
+-        branches: &HashMap<String, Branch>,
+-        source_branch: &str,
+-        rel_path: &str,
+-        dst_root: &Path,
+-    ) -> Result<()> {
+-        let mut names: Vec<String> = self
+-            .collect_dir_names_locked(branches, source_branch, rel_path)?
+-            .into_iter()
+-            .collect();
+-        names.sort();
+-
++    fn snapshot_visible_dir(&self, branches: &HashMap<String, Branch>, source_branch: &str, rel_path: &str, dst_root: &Path, copied: &mut HashMap<(u64,u64),PathBuf>, charged: bool) -> Result<()> {
++        let mut names:Vec<_>=self.collect_dir_names_locked(branches,source_branch,rel_path)?.into_iter().collect(); names.sort();
+         for name in names {
+-            let child_rel = if rel_path == "/" {
+-                format!("/{}", name)
+-            } else {
+-                format!("{}/{}", rel_path, name)
+-            };
+-
+-            let Some(src) = self.resolve_path_locked(branches, source_branch, &child_rel)? else {
+-                continue;
+-            };
+-            let meta = src.symlink_metadata()?;
+-            let dst = dst_root.join(child_rel.trim_start_matches('/'));
+-
+-            if meta.file_type().is_dir() {
++            let child_rel=format!("{}/{}",rel_path.trim_end_matches('/'),name);
++            let Some(src)=self.resolve_path_locked(branches,source_branch,&child_rel)? else { continue; };
++            let object=self.named_content(source_branch,&child_rel);
++            let _content=object.as_ref().map(|object|object.lock());
++            let meta=src.symlink_metadata()?; let dst=dst_root.join(child_rel.trim_start_matches('/'));
++            if meta.is_dir() {
+                 fs::create_dir_all(&dst)?;
+-                self.snapshot_visible_dir(branches, source_branch, &child_rel, dst_root)?;
+-                storage::copy_metadata(&meta, &dst)?;
++                self.snapshot_visible_dir(branches,source_branch,&child_rel,dst_root,copied,charged)?;
++                storage::copy_metadata(&meta,&dst)?;
+             } else {
+-                storage::copy_entry(&src, &dst)?;
++                let identity=(meta.dev(),meta.ino());
++                if meta.is_file() && copied.contains_key(&identity) { fs::hard_link(&copied[&identity],&dst)?; }
++                else {
++                    if charged { self.quota.reserve(meta.len()).map_err(std::io::Error::from_raw_os_error)?; }
++                    if let Err(e)=storage::copy_entry(&src,&dst) {if charged{settle_failed_copy(&dst,meta.len(),&self.quota);}return Err(e);}
++                    if meta.is_file() { copied.insert(identity,dst); }
++                }
+             }
+         }
+-
+         Ok(())
+     }
+ 
+@@ -847,6 +1253,8 @@ impl BranchManager {
+     }
+ 
+     pub fn create_entry(&self, branch_name: &str, path: &str, kind: EntryKind, mode: u32, uid: u32, gid: u32) -> Result<PathBuf> {
++        let _operation=self.mutation.lock(); self.check_healthy()?;
++        Self::check_operation_marker(&self.storage_path)?;
+         let branches = self.branches.write();
+         if self.resolve_path_locked(&branches, branch_name, path)?.is_some() {
+             return Err(std::io::Error::from_raw_os_error(libc::EEXIST).into());
+@@ -869,6 +1277,7 @@ impl BranchManager {
+             let mode = if directory && setgid { mode | 0o2000 } else { mode };
+             storage::set_created_metadata(&staged, mode, uid, gid)?;
+             self.publish_recreated_entry(branch, path, &staged, directory)?;
++            if matches!(kind,EntryKind::File) { self.links.write().entry(branch_name.into()).or_default().insert(path,None); }
+             Ok(branch.delta_path(path))
+         })();
+         if result.is_err() {
+@@ -890,12 +1299,12 @@ impl BranchManager {
+         let old = destination.symlink_metadata().is_ok();
+         if old { fs::rename(&destination, &backup)?; }
+         if let Err(error) = fs::rename(staged, &destination) {
+-            if old { fs::rename(&backup, &destination)?; }
++            if old {if let Err(rollback)=fs::rename(&backup,&destination){return Err(self.rollback_failed(rollback));}}
+             return Err(error.into());
+         }
+         if let Err(error) = branch.persist_namespace(&next) {
+-            fs::rename(&destination, staged)?;
+-            if old { fs::rename(&backup, &destination)?; }
++            let rollback=(||->std::io::Result<()>{fs::rename(&destination,staged)?;if old{fs::rename(&backup,&destination)?;}Ok(())})();
++            if let Err(rollback)=rollback{return Err(self.rollback_failed(rollback));}
+             return Err(error);
+         }
+         *state = next;
+@@ -904,117 +1313,230 @@ impl BranchManager {
+         Ok(())
+     }
+ 
+-    pub(crate) fn ensure_delta(&self, branch: &str, rel_path: &str) -> std::io::Result<PathBuf> {
+-        self.materialize_visible_parents(branch, rel_path)
+-            .map_err(|error| std::io::Error::other(error.to_string()))?;
+-        let delta = self.with_branch(branch, |b| Ok(b.delta_path(rel_path))).map_err(|_| std::io::Error::from_raw_os_error(libc::ESTALE))?;
+-
+-        if delta.symlink_metadata().is_err() {
+-            if let Some(src) = self.resolve_path(branch, rel_path).map_err(|_| std::io::Error::from_raw_os_error(libc::ENOENT))? {
+-                if let Ok(meta) = src.symlink_metadata() {
+-                    if meta.file_type().is_symlink() || meta.file_type().is_file() {
+-                        let src_size = meta.len();
+-                        self.quota
+-                            .check(src_size)
+-                            .map_err(std::io::Error::from_raw_os_error)?;
+-                        storage::copy_entry(&src, &delta)
+-                            .map_err(|e| std::io::Error::other(e.to_string()))?;
+-                        self.quota.add(src_size);
+-                    }
++    #[cfg(test)]
++    pub(crate) fn ensure_delta(&self,branch:&str,path:&str) -> std::io::Result<PathBuf> {self.ensure_delta_from(branch,path,None)}
++    pub(crate) fn ensure_delta_from(&self, branch_name:&str,rel_path:&str,origin:Option<&Arc<MountSession>>) -> std::io::Result<PathBuf> {
++        let _operation=self.mutation.lock();self.check_healthy()?;self.validate_origin(origin)?;
++        self.check_access(branch_name,rel_path,origin,false).map_err(|e|match e{BranchError::Io(e)=>e,_=>std::io::Error::other(e.to_string())})?;
++        Self::check_operation_marker(&self.storage_path).map_err(|e|std::io::Error::other(e.to_string()))?;
++        self.ensure_delta_result(branch_name,rel_path).map_err(|e|match e { BranchError::Io(e)=>e,_=>std::io::Error::other(e.to_string()) })
++    }
++    fn ensure_delta_result(&self, branch_name: &str, rel_path: &str) -> Result<PathBuf> {
++        let branches=self.branches.write();
++        let branch=branches.get(branch_name).ok_or_else(||BranchError::NotFound(branch_name.into()))?;
++        let delta=branch.delta_path(rel_path);
++        if delta.symlink_metadata().is_ok() { return Ok(delta); }
++        let src=self.resolve_path_locked(&branches,branch_name,rel_path)?.ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        let meta=src.symlink_metadata()?;
++        if meta.is_dir() {
++            self.materialize_parents_locked(&branches,branch_name,rel_path)?;
++            fs::create_dir(&delta)?; storage::copy_metadata(&meta,&delta)?; return Ok(delta);
++        }
++        let names=if meta.is_file() { self.aliases(branch_name,rel_path) } else { HashSet::from([rel_path.into()]) };
++        let mut parents=Vec::new();
++        for name in &names { parents.extend(self.materialize_parents_locked(&branches,branch_name,name)?); }
++        if names.len()==1 {
++            let staged=branch.files_dir.parent().unwrap().join(format!(".copyup-{}",uuid::Uuid::new_v4()));
++            self.quota.reserve(meta.len()).map_err(std::io::Error::from_raw_os_error)?;
++            let mut published=false;
++            let result=(||->Result<()> {
++                storage::copy_entry(&src,&staged)?;fs::rename(&staged,&delta)?;published=true;
++                if let Some(object)=self.named_content(branch_name,rel_path){object.lock().refresh(&delta)?;}Ok(())
++            })();
++            if let Err(error)=result {
++                let rollback=(||->std::io::Result<()>{if published{fs::remove_file(&delta)?;}remove_entry(&staged)?;for path in parents.iter().rev(){fs::remove_dir(path)?;}Ok(())})();
++                if let Err(rollback)=rollback {
++                    let remaining=if delta.symlink_metadata().is_ok(){&delta}else{&staged};
++                    settle_failed_copy(remaining,meta.len(),&self.quota);return Err(self.rollback_failed(rollback));
+                 }
++                self.quota.sub(meta.len());return Err(error);
+             }
++            return Ok(delta);
+         }
+-
++        self.quota.reserve(meta.len()).map_err(std::io::Error::from_raw_os_error)?;
++        let marker=if names.len()>1 {
++            match self.begin_operation() {Ok(marker)=>Some(marker),Err(error)=>{self.quota.sub(meta.len());return Err(error);}}
++        }else{None};
++        let stage=branch.files_dir.parent().unwrap().join(format!(".copyup-{}",uuid::Uuid::new_v4()));
++        if let Err(error)=fs::create_dir(&stage) {self.quota.sub(meta.len());if let Some(marker)=marker{self.finish_operation(&marker);}return Err(error.into());}
++        let mut published:Vec<PathBuf>=Vec::new();
++        let result=(||->Result<()> {
++            let first=stage.join("object"); storage::copy_entry(&src,&first)?;
++            let mut ordered:Vec<_>=names.iter().cloned().collect(); ordered.sort();
++            for (i,name) in ordered.iter().enumerate() {
++                let temporary=stage.join(format!("name-{i}")); fs::hard_link(&first,&temporary)?;
++                let destination=branch.delta_path(name);fs::rename(&temporary,&destination)?;if let Some(marker)=&marker{marker.changed();}published.push(destination);
++            }
++            if let Some(object)=self.named_content(branch_name,rel_path) { object.lock().refresh(&delta)?; }
++            Ok(())
++        })();
++        if let Err(error)=result {
++            let rollback=(||->std::io::Result<()> { for path in published.iter().rev() { fs::remove_file(path)?; } fs::remove_dir_all(&stage)?; for path in parents.iter().rev() { fs::remove_dir(path)?; } Ok(()) })();
++            if let Err(e)=rollback {
++                let remaining=published.iter().find(|p|p.symlink_metadata().is_ok()).cloned().unwrap_or_else(||stage.join("object"));
++                settle_failed_copy(&remaining,meta.len(),&self.quota);return Err(self.rollback_failed(e));
++            }
++            self.quota.sub(meta.len()); if let Some(marker)=marker { self.finish_operation(&marker); }
++            return Err(error);
++        }
++        if let Err(error)=fs::remove_dir_all(&stage) {log::warn!("retained copy-up backing {:?}: {}",stage,error);}
++        if let Some(marker)=marker { self.finish_operation(&marker); }
+         Ok(delta)
+     }
+ 
+-    /// Regular-file publication using the existing staged namespace protocol.
+-    /// The caller has pinned live objects, but no orphan charge transfers yet.
+-    pub(crate) fn rename_entry(&self, branch_name: &str, from: &str, to: &str, retained: bool) -> Result<u64> {
+-        let branches = self.branches.write();
+-        let branch = branches.get(branch_name).ok_or_else(|| BranchError::NotFound(branch_name.into()))?;
+-        let source = branch.delta_path(from);
+-        let destination = branch.delta_path(to);
+-        if !source.symlink_metadata()?.is_file() {
+-            return Err(std::io::Error::from_raw_os_error(libc::EINVAL).into());
+-        }
+-        let victim = match destination.symlink_metadata() {
+-            Ok(metadata) => Some(metadata),
+-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+-            Err(error) => return Err(error.into()),
+-        };
+-        if victim.as_ref().is_some_and(|m| m.is_dir()) {
+-            return Err(std::io::Error::from_raw_os_error(libc::EISDIR).into());
++    fn materialize_subtree(&self,branch:&str,path:&str,origin:Option<&Arc<MountSession>>) -> Result<()> {
++        let visible=self.resolve_path(branch,path)?.ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        let meta=visible.symlink_metadata()?;
++        self.ensure_delta_from(branch,path,origin)?;
++        if meta.is_dir() {
++            let mut names:Vec<_>=self.collect_dir_names(branch,path)?.into_iter().collect(); names.sort();
++            for name in names {
++                let child=format!("{}/{}",path.trim_end_matches('/'),name);
++                if self.resolve_path(branch,&child)?.is_some() { self.materialize_subtree(branch,&child,origin)?; }
++            }
++            let delta=self.with_branch(branch,|b|Ok(b.delta_path(path)))?;
++            storage::copy_metadata(&meta,&delta)?;
+         }
+-        let victim_bytes = victim.as_ref().map(|m| m.len()).unwrap_or(0);
+-        let backup = branch.files_dir.parent().unwrap().join(format!(".renamed-{}", uuid::Uuid::new_v4()));
+-        let mut state = branch.namespace.write();
+-        let mut next = state.clone();
+-        next.deleted.insert(from.into());
+-        next.deleted.remove(to);
+-        if victim.is_some() { fs::rename(&destination, &backup)?; }
+-        if let Err(error) = fs::rename(&source, &destination) {
+-            if victim.is_some() {
+-                if let Err(rollback) = fs::rename(&backup, &destination) {
+-                    return Err(std::io::Error::other(format!("rename failed: {error}; destination rollback failed: {rollback}; retained {backup:?}")).into());
++        Ok(())
++    }
++    fn rename_contents(&self, branch: &str, from: &str, to: &str, source_names: &[String]) {
++        let mut seen=HashSet::new();
++        for name in source_names {
++            let Some(object)=self.named_content(branch,name) else { continue; };
++            if !seen.insert(Arc::as_ptr(&object) as usize) { continue; }
++            let mut c=object.lock();
++            let moved:Vec<_>=c.names.iter().filter(|p|at_or_below(p,from)).cloned().collect();
++            let mut registry=self.contents.lock();
++            for name in moved {
++                c.names.remove(&name); registry.remove(&(branch.into(),name.clone()));
++                let replacement=format!("{}{}",to,&name[from.len()..]);
++                c.names.insert(replacement.clone()); registry.insert((branch.into(),replacement),Arc::downgrade(&object));
++            }
++        }
++    }
++    fn sync_inode_remove(&self, branch: &str, path: &str) {
++        let tables=self.inode_tables.lock();
++        for (mount,table) in tables.iter() {
++            if let Some(table)=table.upgrade() {
++                table.remove(&format!("/@{}{}",branch,path));
++                if self.get_mount_branch(mount).as_deref()==Some(branch) { table.remove(path); }
++            }
++        }
++    }
++    fn sync_inode_rename(&self, branch: &str, from: &str, to: &str, directory:bool) {
++        let tables=self.inode_tables.lock();
++        for (mount,table) in tables.iter() {
++            if let Some(table)=table.upgrade() {
++                let source=format!("/@{}{}",branch,from);let destination=format!("/@{}{}",branch,to);
++                if directory{table.rename_tree(&source,&destination);}else{table.rename_name(&source,&destination);}
++                if self.get_mount_branch(mount).as_deref()==Some(branch) {
++                    if directory{table.rename_tree(from,to);}else{table.rename_name(from,to);}
+                 }
+             }
+-            return Err(error.into());
+         }
+-        if let Err(error) = branch.persist_namespace(&next) {
+-            let rollback = (|| -> std::io::Result<()> {
+-                fs::rename(&destination, &source)?;
+-                if victim.is_some() { fs::rename(&backup, &destination)?; }
+-                Ok(())
+-            })();
+-            if let Err(rollback) = rollback {
+-                return Err(std::io::Error::other(format!("rename publication failed: {error}; rollback failed: {rollback}; retained {backup:?}")).into());
++    }
++    pub(crate) fn register_inode_table(&self, mount: &Path, table: &Arc<InodeManager>) {
++        self.inode_tables.lock().insert(mount.into(),Arc::downgrade(table));
++    }
++    /// Rename publishes both the backing move and namespace metadata, or restores both.
++    #[cfg(test)]
++    pub(crate) fn rename_entry(&self,branch:&str,from:&str,to:&str,retained:bool) -> Result<u64> {self.rename_entry_from(branch,from,to,retained,None)}
++    pub(crate) fn rename_entry_from(&self,branch_name:&str,from:&str,to:&str,_retained:bool,origin:Option<&Arc<MountSession>>) -> Result<u64> {
++        let _operation=self.mutation.lock();self.check_healthy()?;self.validate_origin(origin)?;
++        let visible=self.resolve_path(branch_name,from)?.ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        let source_meta=visible.symlink_metadata()?;
++        if from==to || (source_meta.is_file() && self.aliases(branch_name,from).contains(to)) { return Ok(0); }
++        if source_meta.is_dir() && at_or_below(to,from) { return Err(std::io::Error::from_raw_os_error(libc::EINVAL).into()); }
++        if let Some(victim)=self.resolve_path(branch_name,to)? {
++            let meta=victim.symlink_metadata()?;
++            if source_meta.is_dir()!=meta.is_dir() { return Err(std::io::Error::from_raw_os_error(if meta.is_dir(){libc::EISDIR}else{libc::ENOTDIR}).into()); }
++            if meta.is_dir() {
++                for name in self.collect_dir_names(branch_name,to)? {
++                    if self.resolve_path(branch_name,&format!("{to}/{name}"))?.is_some() { return Err(std::io::Error::from_raw_os_error(libc::ENOTEMPTY).into()); }
++                }
+             }
+-            return Err(error);
+         }
+-        *state = next;
+-        if !retained { self.quota.sub(victim_bytes); }
++        if source_meta.is_dir(){self.check_tree_access(branch_name,from,origin)?;}else{self.check_access(branch_name,from,origin,false)?;}
++        self.check_tree_access(branch_name,to,origin)?;
++        self.prepare_content_from(branch_name,from,origin)?;self.prepare_content_from(branch_name,to,origin)?;
++        if source_meta.is_dir(){self.materialize_subtree(branch_name,from,origin)?;}else{self.ensure_delta_from(branch_name,from,origin)?;}
++        let branches=self.branches.write();
++        self.materialize_parents_locked(&branches,branch_name,to)?;
++        let branch=branches.get(branch_name).ok_or_else(||BranchError::NotFound(branch_name.into()))?;
++        let source=branch.delta_path(from); let destination=branch.delta_path(to);
++        let victim=destination.symlink_metadata().ok();
++        let victim_bytes=victim.as_ref().filter(|m|!m.is_dir()).map(|m|m.len()).unwrap_or(0);
++        let backup=branch.files_dir.parent().unwrap().join(format!(".renamed-{}",uuid::Uuid::new_v4()));
++        Self::check_operation_marker(&self.storage_path)?;
++        let marker=if source_meta.is_dir(){Some(self.begin_operation()?)}else{None};
++        let mut state=branch.namespace.write(); let mut next=state.clone();
++        next.deleted.insert(from.into());
++        if source_meta.is_dir(){next.deleted.retain(|p|!at_or_below(p,to));}else{next.deleted.remove(to);}
++        if source_meta.is_dir() { next.opaque_dirs.retain(|p|!at_or_below(p,to)); next.opaque_dirs.insert(to.into()); }
++        if victim.is_some() {fs::rename(&destination,&backup)?;if let Some(marker)=&marker{marker.changed();}}
++        let mut moved=false;
++        let result=(||->Result<()> { fs::rename(&source,&destination)?;if let Some(marker)=&marker{marker.changed();}moved=true; branch.persist_namespace(&next)?; Ok(()) })();
++        if let Err(error)=result {
++            let rollback=(||->Result<()> { if moved {fs::rename(&destination,&source)?;} if victim.is_some(){fs::rename(&backup,&destination)?;} Ok(()) })();
++            if let Err(e)=rollback { return Err(self.rollback_failed(e)); }
++            if let Some(marker)=&marker{self.finish_operation(marker);}return Err(error);
++        }
++        *state=next;
++        let source_names:Vec<_>=self.links.read().get(branch_name).map(|i|i.names_under(from)).unwrap_or_default();
++        let victim_object=self.named_content(branch_name,to);
++        let retained=self.detach_name(branch_name,to,victim_bytes);
++        self.rename_contents(branch_name,from,to,&source_names);
++        if let Some(index)=self.links.write().get_mut(branch_name) { index.rename_tree(from,to); }
++        self.sync_inode_rename(branch_name,from,to,source_meta.is_dir());
+         if victim.is_some() {
+-            if let Err(error) = remove_entry(&backup) {
+-                log::warn!("retained published rename backup {:?}: {}", backup, error);
++            let cleanup=if retained {remove_entry(&backup)} else {remove_charged(&backup,&self.quota)};
++            if let Err(error)=cleanup {
++                if retained{if let Some(object)=victim_object{object.lock().orphan_charge=None;}}
++                log::warn!("retained rename backup {:?}: {}",backup,error);
+             }
+         }
+-        Ok(victim_bytes)
++        if let Some(marker)=&marker{self.finish_operation(marker);}Ok(victim_bytes)
+     }
+ 
+     pub fn remove_entry(&self, branch_name: &str, path: &str, directory: bool) -> Result<()> {
+-        self.remove_entry_retained(branch_name, path, directory, false).map(|_| ())
+-    }
+-
+-    pub(crate) fn remove_entry_retained(&self, branch_name: &str, path: &str, directory: bool, retained: bool) -> Result<u64> {
+-        let branches = self.branches.write();
+-        let visible = self.resolve_path_locked(&branches, branch_name, path)?
+-            .ok_or_else(|| std::io::Error::from_raw_os_error(libc::ENOENT))?;
+-        let metadata = visible.symlink_metadata()?;
+-        if metadata.is_dir() != directory {
+-            return Err(std::io::Error::from_raw_os_error(if directory {libc::ENOTDIR} else {libc::EISDIR}).into());
+-        }
++        self.remove_entry_retained(branch_name,path,directory,false).map(|_|())
++    }
++    pub(crate) fn remove_entry_retained(&self,branch:&str,path:&str,directory:bool,retained:bool) -> Result<u64> {self.remove_entry_retained_from(branch,path,directory,retained,None)}
++    pub(crate) fn remove_entry_retained_from(&self,branch_name:&str,path:&str,directory:bool,_retained:bool,origin:Option<&Arc<MountSession>>) -> Result<u64> {
++        let _operation=self.mutation.lock();self.check_healthy()?;self.validate_origin(origin)?;
++        self.check_access(branch_name,path,origin,false)?;
++        self.prepare_content_from(branch_name,path,origin)?;
++        let branches=self.branches.write();
++        let visible=self.resolve_path_locked(&branches,branch_name,path)?.ok_or_else(||std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        let meta=visible.symlink_metadata()?;
++        if meta.is_dir()!=directory { return Err(std::io::Error::from_raw_os_error(if directory {libc::ENOTDIR}else{libc::EISDIR}).into()); }
+         if directory {
+-            for name in self.collect_dir_names_locked(&branches, branch_name, path)? {
+-                if self.resolve_path_locked(&branches, branch_name, &format!("{}/{}", path, name))?.is_some() {
+-                    return Err(std::io::Error::from_raw_os_error(libc::ENOTEMPTY).into());
+-                }
++            for name in self.collect_dir_names_locked(&branches,branch_name,path)? {
++                if self.resolve_path_locked(&branches,branch_name,&format!("{path}/{name}"))?.is_some() { return Err(std::io::Error::from_raw_os_error(libc::ENOTEMPTY).into()); }
+             }
+         }
+-        let branch = branches.get(branch_name).unwrap();
+-        let delta = branch.delta_path(path);
+-        let backup = branch.files_dir.parent().unwrap().join(format!(".removed-{}", uuid::Uuid::new_v4()));
+-        let old = delta.symlink_metadata().is_ok();
+-        if old { fs::rename(&delta, &backup)?; }
+-        if let Err(error) = branch.add_tombstone(path) {
+-            if old { fs::rename(&backup, &delta)?; }
++        let branch=branches.get(branch_name).unwrap(); let delta=branch.delta_path(path);
++        let backup=branch.files_dir.parent().unwrap().join(format!(".removed-{}",uuid::Uuid::new_v4()));
++        Self::check_operation_marker(&self.storage_path)?;
++        let old=delta.symlink_metadata().is_ok();
++        if old {fs::rename(&delta,&backup)?;}
++        if let Err(error)=branch.add_tombstone(path) {
++            if old { if let Err(e)=fs::rename(&backup,&delta) { return Err(self.rollback_failed(e)); } }
+             return Err(error);
+         }
++        let bytes=if old && !directory {meta.len()}else{0};
++        let object=self.named_content(branch_name,path);
++        let retained=self.detach_name(branch_name,path,bytes);
++        if let Some(index)=self.links.write().get_mut(branch_name) { index.remove_tree(path); }
++        self.sync_inode_remove(branch_name,path);
+         if old {
+-            if !directory && !retained { self.quota.sub(metadata.len()); }
+-            if let Err(error) = remove_entry(&backup) { log::warn!("retained namespace backup {:?}: {}", backup, error); }
++            let cleanup=if retained {remove_entry(&backup)} else {remove_charged(&backup,&self.quota)};
++            if let Err(error)=cleanup {
++                if retained { if let Some(object)=object { object.lock().orphan_charge=None; } }
++                log::warn!("retained namespace backup {:?}: {}",backup,error);
++            }
+         }
+-        Ok(if old && !directory { metadata.len() } else { 0 })
++        Ok(bytes)
+     }
+ 
+     /// Returns true if no other branch has `parent == name`.
+@@ -1022,253 +1544,147 @@ impl BranchManager {
+         !branches.values().any(|b| b.parent.as_deref() == Some(name))
+     }
+ 
+-    /// Commit a leaf branch into its immediate parent.
+-    /// Returns the parent branch name on success.
+-    pub fn commit(&self, branch_name: &str) -> Result<String> {
+-        let start = Instant::now();
+-        if branch_name == "main" {
+-            return Err(BranchError::CannotOperateOnMain);
+-        }
+-
+-        let mut branches = self.branches.write();
+-
+-        let branch = branches
+-            .get(branch_name)
+-            .ok_or_else(|| BranchError::NotFound(branch_name.to_string()))?;
+-
+-        if !Self::is_leaf(branch_name, &branches) {
+-            return Err(BranchError::NotALeaf(branch_name.to_string()));
+-        }
+-
+-        let parent_name = branch
+-            .parent
+-            .clone()
+-            .ok_or_else(|| BranchError::NotFound(branch_name.to_string()))?;
+-
+-        let child_version_at_fork = branch.parent_version_at_fork;
+-
+-        // First-wins conflict detection: check that the parent hasn't had
+-        // another sibling committed since this branch was forked.
+-        {
+-            let parent = branches
+-                .get(&parent_name)
+-                .ok_or_else(|| BranchError::NotFound(parent_name.to_string()))?;
+-            let current_parent_version = parent.commit_count.load(Ordering::SeqCst);
+-            if current_parent_version != child_version_at_fork {
+-                return Err(BranchError::Conflict(branch_name.to_string()));
++    /// Transfer charges only for actual pinned objects whose last named owner retires.
++    fn retire_names(&self, branch: &str, names: &[String]) -> RetainedObjects {
++        let mut retained=HashMap::new(); let mut objects:HashMap<usize,(Arc<Mutex<Content>>,Vec<String>)>=HashMap::new();
++        for name in names {
++            if let Some(object)=self.contents.lock().remove(&(branch.into(),name.clone())).and_then(|w|w.upgrade()) {
++                let entry=objects.entry(Arc::as_ptr(&object) as usize).or_insert_with(||(object,Vec::new()));entry.1.push(name.clone());
+             }
+         }
+-
+-        let child_tombstones = branch.get_tombstones();
+-        let child_files_dir = branch.files_dir.clone();
+-
+-        if parent_name == "main" {
+-            // Direct child of main: apply to the base filesystem atomically.
+-            //
+-            // Phase 1 (rollback-able): stage tombstone deletions (rename the
+-            // base entries aside) and copy every delta file to a temp sibling.
+-            // Deletions are staged before copies so a path whose type changed
+-            // (e.g. a directory replaced by a file) is cleared before its
+-            // replacement is staged. No base data is destroyed yet: any error
+-            // here propagates, `staged` is dropped (temps removed, trashed
+-            // entries restored), and the branch + its delta are preserved for
+-            // retry or abort — never a false success or a partial mutation.
+-            let mut staged = StagedMerge::new();
+-            for path in &child_tombstones {
+-                let full_path = self.base_path.join(path.trim_start_matches('/'));
+-                staged.stage_delete(&full_path)?;
+-            }
+-            self.walk_files(&child_files_dir, "", &mut |rel_path, src_path| {
+-                staged.stage_copy(rel_path, src_path, &self.base_path)
+-            })?;
+-
+-            // Phase 2 (near-infallible): publish the copies and discard the
+-            // trashed deletions.
+-            let total_bytes = staged.bytes;
+-            let committed_paths = staged.commit()?;
+-            let num_files = committed_paths.len() as u64;
+-
+-            // Remove main's delta for committed/tombstoned paths so base
+-            // takes precedence.  Without this, main's pre-existing delta
+-            // (written before branching) would overshadow the updated base.
+-            if let Some(main_branch) = branches.get("main") {
+-                let main_files_dir = &main_branch.files_dir;
+-                for rel_path in committed_paths.iter().chain(&child_tombstones) {
+-                    let main_delta = main_files_dir.join(rel_path.trim_start_matches('/'));
+-                    let _ = remove_entry(&main_delta);
++        for (object,removed) in objects.values() {
++            let mut c=object.lock();
++            for name in removed { c.names.remove(name); }
++            if c.names.is_empty() && (c.delta || branch!="main") {
++                if let Some(meta)=c.pinned_metadata() {
++                    c.orphan_charge=Some(meta.len());retained.insert((meta.dev(),meta.ino()),object.clone());
+                 }
+             }
+-
+-            // Increment parent's commit_count (first-wins bookkeeping)
+-            if let Some(main_branch) = branches.get("main") {
+-                main_branch.commit_count.fetch_add(1, Ordering::SeqCst);
+-            }
+-
+-            // Remove branch
+-            branches.remove(branch_name);
+-            let branch_dir = self.storage_path.join("branches").join(branch_name);
+-            if branch_dir.exists() {
+-                fs::remove_dir_all(&branch_dir)?;
+-            }
+-
+-            self.epoch.fetch_add(1, Ordering::SeqCst);
+-
+-            drop(branches);
+-            self.invalidate_all_mounts();
+-
+-            let elapsed = start.elapsed();
+-            log::debug!(
+-                "[BENCH] commit '{}' to base: {:?} ({} us), {} deletions, {} files, {} bytes",
+-                branch_name,
+-                elapsed,
+-                elapsed.as_micros(),
+-                child_tombstones.len(),
+-                num_files,
+-                total_bytes
+-            );
+-        } else {
+-            // Nested branch: merge delta into parent's delta
+-            let parent = branches
+-                .get(&parent_name)
+-                .ok_or_else(|| BranchError::NotFound(parent_name.to_string()))?;
+-
+-            let parent_files_dir = parent.files_dir.clone();
+-            let mut parent_tombstones = parent.get_tombstones();
+-
+-            // Phase 1 (rollback-able): stage the merge into the parent's delta
+-            // directory. For each child tombstone, stage the deletion of any
+-            // matching parent-delta entry (renamed aside) and record the
+-            // tombstone; then copy every child delta file to a temp sibling.
+-            // Deletions are staged before copies so a type change at a path
+-            // (e.g. a directory replaced by a file) is cleared first. Any error
+-            // here drops `staged`, restoring the parent's delta untouched.
+-            let mut staged = StagedMerge::new();
+-            for tombstone in &child_tombstones {
+-                let parent_delta = parent_files_dir.join(tombstone.trim_start_matches('/'));
+-                staged.stage_delete(&parent_delta)?;
+-                parent_tombstones.insert(tombstone.clone());
+-            }
+-            self.walk_files(&child_files_dir, "", &mut |rel_path, src_path| {
+-                staged.stage_copy(rel_path, src_path, &parent_files_dir)
+-            })?;
+-
+-            // Phase 2 (near-infallible): publish the copies into the parent's
+-            // delta directory and discard the trashed deletions.
+-            let copied_paths = staged.commit()?;
+-
+-            // A path that now has a delta file is no longer deleted.
+-            for path in &copied_paths {
+-                parent_tombstones.remove(path);
+-            }
+-
+-            // Write updated tombstones to parent
+-            parent.set_tombstones(parent_tombstones)?;
+-
+-            // Increment parent's commit_count (first-wins bookkeeping)
+-            parent.commit_count.fetch_add(1, Ordering::SeqCst);
+-
+-            // Remove child branch
+-            branches.remove(branch_name);
+-            let branch_dir = self.storage_path.join("branches").join(branch_name);
+-            if branch_dir.exists() {
+-                fs::remove_dir_all(&branch_dir)?;
+-            }
+-
+-            self.epoch.fetch_add(1, Ordering::SeqCst);
+-
+-            let affected = vec![branch_name.to_string(), parent_name.clone()];
+-            drop(branches);
+-            self.invalidate_branches(&affected);
+-
+-            let elapsed = start.elapsed();
+-            log::debug!(
+-                "[BENCH] commit '{}' into parent '{}': {:?} ({} us)",
+-                branch_name,
+-                parent_name,
+-                elapsed,
+-                elapsed.as_micros(),
+-            );
+         }
+-
+-        Ok(parent_name)
++        retained
+     }
+-
+-    /// Abort a leaf branch, discarding only that branch.
+-    /// Returns the parent branch name on success.
+-    pub fn abort(&self, branch_name: &str) -> Result<String> {
+-        let start = Instant::now();
+-        if branch_name == "main" {
+-            return Err(BranchError::CannotOperateOnMain);
++    fn discard_branch_storage(&self, branch: &Branch, retained: &RetainedObjects) {
++        for path in [&branch.files_dir,&branch.inherited_dir] {
++            if let Err(error)=remove_charged_except(path,&self.quota,retained) {
++                for remaining in [&branch.files_dir,&branch.inherited_dir]{keep_retained_backing_charge(remaining,retained);}
++                log::warn!("retained branch backing {:?}: {}",path,error);return;
++            }
+         }
+-
+-        let mut branches = self.branches.write();
+-
+-        let branch = branches
+-            .get(branch_name)
+-            .ok_or_else(|| BranchError::NotFound(branch_name.to_string()))?;
+-
+-        if !Self::is_leaf(branch_name, &branches) {
+-            return Err(BranchError::NotALeaf(branch_name.to_string()));
++        if let Err(error)=fs::remove_dir_all(self.storage_path.join("branches").join(&branch.name)) { log::warn!("retained branch metadata '{}': {}",branch.name,error); }
++    }
++    /// Commit a leaf branch into its immediate parent. No parent-view rescan occurs.
++    pub fn commit(&self,branch:&str) -> Result<String> {self.commit_from(branch,None)}
++    pub(crate) fn commit_from(&self,branch_name:&str,origin:Option<&Arc<MountSession>>) -> Result<String> {
++        let _operation=self.mutation.lock();self.check_healthy()?;self.validate_origin(origin)?;
++        if branch_name=="main" {return Err(BranchError::CannotOperateOnMain);}
++        let mut branches=self.branches.write();
++        let child=branches.get(branch_name).ok_or_else(||BranchError::NotFound(branch_name.into()))?;
++        if !Self::is_leaf(branch_name,&branches) {return Err(BranchError::NotALeaf(branch_name.into()));}
++        let parent_name=child.parent.clone().ok_or_else(||BranchError::NotFound(branch_name.into()))?;
++        let parent=branches.get(&parent_name).ok_or_else(||BranchError::NotFound(parent_name.clone()))?;
++        if parent.commit_count.load(Ordering::SeqCst)!=child.parent_version_at_fork {return Err(BranchError::Conflict(branch_name.into()));}
++        if !self.passthrough_mounts.lock().is_empty() && self.links.read().get(branch_name).is_some_and(LinkIndex::has_groups) {
++            return Err(std::io::Error::from_raw_os_error(libc::EOPNOTSUPP).into());
+         }
+-
+-        let parent_name = branch
+-            .parent
+-            .clone()
+-            .ok_or_else(|| BranchError::NotFound(branch_name.to_string()))?;
+-
+-        // Remove only this branch
+-        branches.remove(branch_name);
+-        let branch_dir = self.storage_path.join("branches").join(branch_name);
+-        if branch_dir.exists() {
+-            fs::remove_dir_all(&branch_dir)?;
++        let child_state=child.namespace.read().clone();
++        let root=if parent_name=="main" {self.base_path.clone()}else{parent.files_dir.clone()};
++        let mut deletions:Vec<_>=child_state.deleted.iter().chain(child_state.opaque_dirs.iter()).cloned().collect();
++        deletions.sort_by_key(String::len);deletions.dedup();
++        // Collect the existing delta traversal once, before any staging side effect.
++        fn collect_delta(child:&Branch,path:&str,plan:&mut Vec<(String,PathBuf,bool)>) -> Result<()> {
++            let mut entries:Vec<_>=fs::read_dir(child.delta_path(path))?.collect::<std::io::Result<Vec<_>>>()?;
++            entries.sort_by_key(|entry|entry.file_name());
++            for entry in entries {
++                let relative=format!("{}/{}",path.trim_end_matches('/'),entry.file_name().to_string_lossy());
++                if child.is_deleted(&relative){continue;}
++                let source=entry.path();let directory=entry.file_type()?.is_dir();
++                plan.push((relative.clone(),source,directory));
++                if directory{collect_delta(child,&relative,plan)?;}
++            }Ok(())
+         }
+-
+-        // Invalidate kernel cache for this branch only
+-        drop(branches);
+-        self.invalidate_branches(&[branch_name.to_string()]);
+-
+-        let elapsed = start.elapsed();
+-        log::debug!(
+-            "[BENCH] abort '{}': {:?} ({} us)",
+-            branch_name,
+-            elapsed,
+-            elapsed.as_micros()
+-        );
+-
+-        Ok(parent_name)
+-    }
+-
+-    fn walk_files<F>(&self, dir: &Path, prefix: &str, f: &mut F) -> Result<()>
+-    where
+-        F: FnMut(&str, &Path) -> Result<()>,
+-    {
+-        if !dir.exists() {
+-            return Ok(());
++        let mut plan=Vec::new();collect_delta(child,"/",&mut plan)?;
++        self.check_branch_access(branch_name,origin)?;
++        for path in &deletions{self.check_tree_access(&parent_name,path,origin)?;}
++        for (path,_,_) in &plan{self.check_access(&parent_name,path,origin,false)?;}
++        let mut staged=StagedMerge::managed(self,parent_name!="main")?;
++        for path in &deletions {
++            staged.stage_delete(&root.join(path.trim_start_matches('/')))?;
++            if parent_name=="main"{staged.stage_delete_charged(&parent.delta_path(path),true)?;}
+         }
+-
+-        for entry in fs::read_dir(dir)? {
+-            let entry = entry?;
+-            let path = entry.path();
+-            let name = entry.file_name().to_string_lossy().to_string();
+-            let rel_path = if prefix.is_empty() {
+-                format!("/{}", name)
+-            } else {
+-                format!("{}/{}", prefix, name)
+-            };
+-
+-            let is_dir = path
+-                .symlink_metadata()
+-                .map(|m| m.file_type().is_dir())
+-                .unwrap_or(false);
+-            if is_dir {
+-                self.walk_files(&path, &rel_path, f)?;
+-            } else {
+-                f(&rel_path, &path)?;
++        let mut copied_files=Vec::new();let mut copied_dirs=Vec::new();let mut identities=Vec::new();
++        for (relative,source,directory) in plan {
++            if directory{staged.stage_directory(&relative,&source,&root)?;copied_dirs.push(relative);}
++            else {
++                if parent_name=="main"{staged.stage_delete_charged(&parent.delta_path(&relative),true)?;}
++                let object=self.named_content(branch_name,&relative);let _content=object.as_ref().map(|object|object.lock());
++                let meta=source.symlink_metadata()?;staged.stage_copy(&relative,&source,&root)?;
++                let protected=self.access_for_path(branch_name,&relative).is_some_and(|access|access.protected.load(Ordering::Relaxed));
++                identities.push((relative.clone(),meta.is_file().then_some((meta.dev(),meta.ino())),protected));copied_files.push(relative);
+             }
+         }
++        let current_namespace=parent.namespace.read();
++        let mut next=current_namespace.clone();
++        if parent_name=="main" {
++            for path in &deletions {next.deleted.retain(|p|!at_or_below(p,path));next.opaque_dirs.retain(|p|!at_or_below(p,path));}
++        } else {
++            next.deleted.extend(child_state.deleted.iter().cloned()); next.opaque_dirs.extend(child_state.opaque_dirs.iter().cloned());
++        }
++        for path in copied_files.iter().chain(&copied_dirs) {next.deleted.remove(path);}
++        let namespace_changed=next!=*current_namespace;
++        drop(current_namespace);
++        let child_names:Vec<_>=self.links.read().get(branch_name).map(|i|i.names.keys().cloned().collect()).unwrap_or_default();
++        let parent_touched:Vec<_>=self.links.read().get(&parent_name).map(|index| {
++            let mut touched=HashSet::new();
++            for path in &deletions {touched.extend(index.names_under(path));}
++            for path in copied_files.iter().chain(&copied_dirs) {if index.names.contains_key(path){touched.insert(path.clone());}}
++            touched.into_iter().collect()
++        }).unwrap_or_default();
++        let mut child_retained=HashMap::new();
++        staged.commit_with_after(||if namespace_changed{parent.persist_namespace(&next)}else{Ok(())}, |staged| {
++            *parent.namespace.write()=next.clone();
++            staged.retained=self.retire_names(&parent_name,&parent_touched);
++            child_retained=self.retire_names(branch_name,&child_names);
++            let mut indexes=self.links.write();
++            let index=indexes.entry(parent_name.clone()).or_default();
++            for path in &deletions {index.remove_tree(path);}
++            for path in &copied_dirs {index.remove(path);}
++            let mut groups=HashMap::new();
++            for (path,identity,protected) in &identities {
++                index.remove(path);
++                if let Some(identity)=identity {
++                    let id=index.insert(path,groups.get(identity).copied());groups.insert(*identity,id);
++                    if *protected{index.groups[&id].access.protected.store(true,Ordering::Relaxed);}
++                }
++            }
++            indexes.remove(branch_name);
++            for path in &parent_touched{self.sync_inode_remove(&parent_name,path);}
++            parent.commit_count.fetch_add(1,Ordering::SeqCst);
++        })?;
++        let child=branches.remove(branch_name).unwrap();
++        self.discard_branch_storage(&child,&child_retained);
++        self.epoch.fetch_add(1,Ordering::SeqCst);
++        drop(branches);self.invalidate_all_mounts();
++        Ok(parent_name)
++    }
+ 
+-        Ok(())
++    pub fn abort(&self,branch:&str) -> Result<String> {self.abort_from(branch,None)}
++    pub(crate) fn abort_from(&self,branch_name:&str,origin:Option<&Arc<MountSession>>) -> Result<String> {
++        let _operation=self.mutation.lock();self.check_healthy()?;self.validate_origin(origin)?;
++        Self::check_operation_marker(&self.storage_path)?;
++        if branch_name=="main" {return Err(BranchError::CannotOperateOnMain);}
++        let mut branches=self.branches.write();
++        let branch=branches.get(branch_name).ok_or_else(||BranchError::NotFound(branch_name.into()))?;
++        if !Self::is_leaf(branch_name,&branches) {return Err(BranchError::NotALeaf(branch_name.into()));}
++        let parent=branch.parent.clone().ok_or_else(||BranchError::NotFound(branch_name.into()))?;
++        self.check_branch_access(branch_name,origin)?;
++        let names:Vec<_>=self.links.read().get(branch_name).map(|i|i.names.keys().cloned().collect()).unwrap_or_default();
++        let retained=self.retire_names(branch_name,&names);
++        let branch=branches.remove(branch_name).unwrap();self.links.write().remove(branch_name);
++        self.discard_branch_storage(&branch,&retained);
++        drop(branches);self.invalidate_branches(&[branch_name.into()]);Ok(parent)
+     }
++
++
+ }
+ 
+ #[cfg(test)]
+@@ -1642,3 +2058,171 @@ mod candidate_namespace_tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ }
++
++#[cfg(test)]
++mod hardlink_publication_tests {
++    use super::*;
++
++    #[test]
++    fn hardlink_metadata_copy_failure_retains_or_refunds_actual_ownership() {
++        use std::os::unix::fs::PermissionsExt;
++        use std::os::unix::process::CommandExt;
++        if let Some(root)=std::env::var_os("BRANCHFS_METADATA_FAULT_ROOT") {
++            let root=PathBuf::from(root);let base=root.join("base");
++            let manager=BranchManager::new(root.join("store"),base.clone(),root.join("workspace"),None).unwrap();
++            // Copy bytes succeeds; preserving the root-owned source's uid fails with EPERM.
++            assert!(manager.create_branch("failed-snapshot","main").is_err());
++            assert_eq!(manager.quota.used_bytes.load(Ordering::SeqCst),0);
++            assert!(!manager.storage_path.join("branches/failed-snapshot").exists());
++            let destination=root.join("destination");fs::create_dir(&destination).unwrap();
++            let mut staged=StagedMerge::managed(&manager,true).unwrap();
++            assert!(staged.stage_copy("/file",&base.join("file"),&destination).is_err());
++            assert_eq!(manager.quota.used_bytes.load(Ordering::SeqCst),6);
++            assert_eq!(fs::read(&staged.copies[0].0).unwrap(),b"parent");
++            staged.rollback().unwrap();
++            assert_eq!(manager.quota.used_bytes.load(Ordering::SeqCst),0);
++            assert!(!manager.storage_path.join(".branchfs-operation").exists());
++            let mut obstructed=StagedMerge::managed(&manager,true).unwrap();
++            assert!(obstructed.stage_copy("/file",&base.join("file"),&destination).is_err());
++            fs::set_permissions(&destination,fs::Permissions::from_mode(0o555)).unwrap();
++            assert!(obstructed.rollback().is_err());
++            assert_eq!(manager.quota.used_bytes.load(Ordering::SeqCst),6);
++            assert_eq!(fs::read(&obstructed.copies[0].0).unwrap(),b"parent");
++            assert!(manager.storage_path.join(".branchfs-operation").exists());
++            assert!(manager.check_healthy().is_err());
++            drop(obstructed);
++            assert!(manager.storage_path.join(".branchfs-operation").exists());
++            assert!(BranchManager::new(manager.storage_path.clone(),base,root.join("again"),None).is_err());
++            fs::set_permissions(&destination,fs::Permissions::from_mode(0o755)).unwrap();
++            return;
++        }
++        if unsafe{libc::geteuid()}!=0 {eprintln!("requires root to launch a restricted metadata-failure subprocess");return;}
++        let root=std::env::temp_dir().join(format!("branchfs-copy-fault-{}",uuid::Uuid::new_v4()));
++        fs::create_dir_all(root.join("base")).unwrap();fs::set_permissions(&root,fs::Permissions::from_mode(0o777)).unwrap();
++        fs::set_permissions(root.join("base"),fs::Permissions::from_mode(0o755)).unwrap();
++        fs::write(root.join("base/file"),b"parent").unwrap();fs::set_permissions(root.join("base/file"),fs::Permissions::from_mode(0o644)).unwrap();
++        let child_binary=root.join("metadata-fault-test");fs::copy(std::env::current_exe().unwrap(),&child_binary).unwrap();
++        fs::set_permissions(&child_binary,fs::Permissions::from_mode(0o755)).unwrap();
++        let status=std::process::Command::new(child_binary)
++            .args(["--exact","branch::hardlink_publication_tests::hardlink_metadata_copy_failure_retains_or_refunds_actual_ownership","--nocapture"])
++            .env("BRANCHFS_METADATA_FAULT_ROOT",&root).uid(65534).gid(65534).status().unwrap();
++        fs::remove_dir_all(root).unwrap();assert!(status.success());
++    }
++
++    #[test]
++    fn hardlink_failed_rollback_poison_rejects_already_open_handles() {
++        use crate::open_handles::OpenFiles;
++        let root=std::env::temp_dir().join(format!("branchfs-poison-{}",uuid::Uuid::new_v4()));
++        let base=root.join("base");fs::create_dir_all(&base).unwrap();fs::write(base.join("file"),b"parent").unwrap();
++        let manager=Arc::new(BranchManager::new(root.join("store"),base,root.join("workspace"),None).unwrap());
++        let mount=root.join("mount");manager.set_mount_branch(&mount,"main");
++        let mut files=OpenFiles::new(manager.clone(),mount);
++        let handle=files.open(7,"main","/file",libc::O_RDWR).unwrap();
++        files.write(handle,7,0,b"change").unwrap();
++        let delta=manager.with_branch("main",|b|Ok(b.delta_path("/file"))).unwrap();
++        let mut staged=StagedMerge::managed(&manager,true).unwrap();staged.stage_delete(&delta).unwrap();
++        // A real directory obstruction makes restoration of the saved file fail.
++        fs::create_dir(&delta).unwrap();fs::write(delta.join("obstruction"),b"keep").unwrap();
++        assert!(staged.rollback().is_err());
++        assert_eq!(files.read(handle,7,0,20).unwrap_err().raw_os_error(),Some(libc::EIO));
++        assert_eq!(files.write(handle,7,0,b"bad").unwrap_err().raw_os_error(),Some(libc::EIO));
++        assert_eq!(files.metadata(handle,7).unwrap_err().raw_os_error(),Some(libc::EIO));
++        assert_eq!(files.truncate(handle,7,0).unwrap_err().raw_os_error(),Some(libc::EIO));
++        assert_eq!(files.setattr(handle,7,Some(0o600),None,None,None,None).unwrap_err().raw_os_error(),Some(libc::EIO));
++        assert_eq!(files.release(handle,7).unwrap_err().raw_os_error(),Some(libc::EIO));
++        assert!(manager.resolve_path("main","/file").is_err());
++        assert!(manager.storage_path.join(".branchfs-operation").is_file());
++        drop(files);drop(manager);fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn hardlink_commit_preserves_unchanged_namespace_sidecar() {
++        let root=std::env::temp_dir().join(format!("branchfs-namespace-no-rewrite-{}",uuid::Uuid::new_v4()));
++        let base=root.join("base");fs::create_dir_all(&base).unwrap();
++        fs::write(base.join("file"),b"base").unwrap();fs::write(base.join("unrelated"),b"hidden").unwrap();
++        let manager=BranchManager::new(root.join("store"),base.clone(),root.join("workspace"),None).unwrap();
++        let delta=manager.ensure_delta("main","/file").unwrap();fs::write(&delta,b"main").unwrap();
++        manager.remove_entry("main","/unrelated",false).unwrap();
++        let namespace=root.join("store/branches/main/namespace.json");
++        let pinned=File::open(&namespace).unwrap();let original=pinned.metadata().unwrap();
++        let bytes=fs::read(&namespace).unwrap();let epoch=manager.get_epoch();
++        manager.create_branch("child","main").unwrap();
++        let child=manager.ensure_delta("child","/file").unwrap();fs::write(child,b"next").unwrap();
++        manager.commit("child").unwrap();
++        assert_eq!(fs::read(base.join("file")).unwrap(),b"next");assert!(!delta.exists());
++        assert!(manager.resolve_path("main","/unrelated").unwrap().is_none());
++        assert!(!manager.is_branch_valid("child"));assert_eq!(manager.quota.used(),0);
++        assert!(manager.get_epoch()>epoch);
++        assert_eq!(manager.with_branch("main",|branch|Ok(branch.commit_count.load(Ordering::SeqCst))).unwrap(),1);
++        assert!(!manager.storage_path.join(".branchfs-operation").exists());
++        let current=fs::metadata(&namespace).unwrap();
++        assert_eq!((current.dev(),current.ino()),(original.dev(),original.ino()),"unchanged namespace sidecar was rewritten");
++        assert_eq!(fs::read(namespace).unwrap(),bytes);
++        drop(pinned);fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn hardlink_failed_commit_namespace_restores_base_and_main_delta() {
++        let root=std::env::temp_dir().join(format!("branchfs-commit-rollback-{}",uuid::Uuid::new_v4()));
++        let base=root.join("base");fs::create_dir_all(&base).unwrap();fs::write(base.join("a"),b"base").unwrap();
++        fs::hard_link(base.join("a"),base.join("b")).unwrap();
++        fs::write(base.join("revive"),b"old!").unwrap();
++        let manager=BranchManager::new(root.join("store"),base.clone(),root.join("workspace"),None).unwrap();
++        let delta=manager.ensure_delta("main","/a").unwrap();fs::write(&delta,b"main").unwrap();
++        manager.remove_entry("main","/revive",false).unwrap();
++        manager.create_branch("child","main").unwrap();
++        let child=manager.ensure_delta("child","/b").unwrap();fs::write(child,b"test").unwrap();
++        let revived=manager.create_entry("child","/revive",EntryKind::File,0o600,unsafe{libc::geteuid()},unsafe{libc::getegid()}).unwrap();
++        fs::write(revived,b"new!").unwrap();
++        let before=manager.quota.used();
++        let original=fs::metadata(base.join("a")).unwrap();let main=fs::metadata(&delta).unwrap();
++        let namespace=manager.storage_path.join("branches/main/namespace.json");
++        fs::remove_file(&namespace).unwrap();fs::create_dir(&namespace).unwrap();
++        assert!(manager.commit("child").is_err());
++        assert_eq!(fs::read(base.join("a")).unwrap(),b"base");assert_eq!(fs::read(base.join("b")).unwrap(),b"base");
++        assert_eq!(fs::read(manager.resolve_path("main","/a").unwrap().unwrap()).unwrap(),b"main");
++        assert_eq!(fs::read(manager.resolve_path("main","/b").unwrap().unwrap()).unwrap(),b"main");
++        assert!(manager.is_branch_valid("child"));assert_eq!(manager.quota.used(),before);
++        assert!(!manager.storage_path.join(".branchfs-operation").exists());
++        for path in [base.join("a"),base.join("b")] {
++            let meta=fs::metadata(path).unwrap();assert_eq!((meta.dev(),meta.ino(),meta.nlink()),(original.dev(),original.ino(),2));
++        }
++        for path in ["/a","/b"] {
++            let meta=fs::metadata(manager.resolve_path("main",path).unwrap().unwrap()).unwrap();
++            assert_eq!((meta.dev(),meta.ino(),meta.nlink()),(main.dev(),main.ino(),2));
++        }
++        assert_eq!(fs::read(base.join("revive")).unwrap(),b"old!");
++        assert!(manager.resolve_path("main","/revive").unwrap().is_none());
++        assert_eq!(fs::read(manager.resolve_path("child","/revive").unwrap().unwrap()).unwrap(),b"new!");
++        fs::remove_dir(&namespace).unwrap();
++        manager.with_branch("main",|branch|branch.persist_namespace(&branch.namespace.read())).unwrap();
++        manager.commit("child").unwrap();
++        assert_eq!(fs::read(base.join("a")).unwrap(),b"test");assert_eq!(fs::read(base.join("b")).unwrap(),b"test");
++        assert_eq!(fs::read(manager.resolve_path("main","/revive").unwrap().unwrap()).unwrap(),b"new!");
++        assert!(!manager.is_branch_valid("child"));assert_eq!(manager.quota.used(),0);
++        assert!(!manager.with_branch("main",|branch|Ok(branch.is_deleted("/revive"))).unwrap());
++        let loaded=Branch::new("main",None,&manager.storage_path,0).unwrap();assert!(!loaded.is_deleted("/revive"));
++        assert_eq!(*loaded.namespace.read(),manager.with_branch("main",|branch|Ok(branch.namespace.read().clone())).unwrap());
++        assert!(!manager.storage_path.join(".branchfs-operation").exists());
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn hardlink_failed_merge_restores_already_published_destination() {
++        let root = std::env::temp_dir().join(format!("branchfs-merge-{}", uuid::Uuid::new_v4()));
++        fs::create_dir_all(root.join("source")).unwrap();
++        fs::create_dir(root.join("destination")).unwrap();
++        fs::write(root.join("source/a"), b"new-a").unwrap();
++        fs::write(root.join("source/b"), b"new-b").unwrap();
++        fs::write(root.join("destination/a"), b"old-a").unwrap();
++        fs::write(root.join("destination/b"), b"old-b").unwrap();
++        let mut merge = StagedMerge::new();
++        merge.stage_copy("/a", &root.join("source/a"), &root.join("destination")).unwrap();
++        merge.stage_copy("/b", &root.join("source/b"), &root.join("destination")).unwrap();
++        fs::remove_file(commit_side_path(&root.join("destination/b"), "tmp")).unwrap();
++        assert!(merge.commit().is_err());
++        assert_eq!(fs::read(root.join("destination/a")).unwrap(), b"old-a");
++        assert_eq!(fs::read(root.join("destination/b")).unwrap(), b"old-b");
++        fs::remove_dir_all(root).unwrap();
++    }
++}
+diff --git a/src/daemon.rs b/src/daemon.rs
+index 0ed0dec..b6bb84d 100644
+--- a/src/daemon.rs
++++ b/src/daemon.rs
+@@ -105,6 +105,7 @@ impl Daemon {
+         _workspace_path: PathBuf,
+         max_storage: Option<u64>,
+     ) -> Result<Self> {
++        BranchManager::check_operation_marker(&storage_path)?;
+         let socket_path = storage_path.join("daemon.sock");
+ 
+         // Clean up branches from previous daemon run for fresh state
+@@ -155,7 +156,10 @@ impl Daemon {
+         passthrough: bool,
+         allow_other: bool,
+     ) -> Result<()> {
++        let mut mounts=self.mounts.lock();
++        if mounts.contains_key(mountpoint){return Err(std::io::Error::from_raw_os_error(libc::EBUSY).into());}
+         // Register the mount branch *before* creating BranchFs so get_branch_name() works
++        self.manager.admit_mount(mountpoint,passthrough)?;
+         self.manager.set_mount_branch(mountpoint, branch_name);
+ 
+         let fs = BranchFs::new(self.manager.clone(), mountpoint.to_path_buf(), passthrough);
+@@ -183,47 +187,32 @@ impl Daemon {
+ 
+         let mount_info = MountInfo { session };
+ 
+-        self.mounts
+-            .lock()
+-            .insert(mountpoint.to_path_buf(), mount_info);
++        mounts.insert(mountpoint.to_path_buf(),mount_info);
+ 
+         Ok(())
+     }
+ 
+     pub fn unmount(&self, mountpoint: &Path) -> Result<()> {
+-        let should_shutdown = {
+-            let mut mounts = self.mounts.lock();
+-            if mounts.remove(mountpoint).is_some() {
+-                log::info!("Unmounted {:?}", mountpoint);
+-                // The BackgroundSession drop will handle FUSE cleanup
+-                mounts.is_empty()
+-            } else {
+-                return Err(crate::error::BranchError::MountNotFound(format!(
+-                    "{:?}",
+-                    mountpoint
+-                )));
+-            }
++        let (mount,should_shutdown)={
++            let mut mounts=self.mounts.lock();
++            let mount=mounts.remove(mountpoint).ok_or_else(||crate::error::BranchError::MountNotFound(format!("{:?}",mountpoint)))?;
++            (mount,mounts.is_empty())
+         };
+-
++        // fuser 0.16 Drop only detaches; join waits until this actual session ends.
++        // No manager/mount-map lock may span the FUSE thread's final callbacks.
++        mount.session.join();
+         self.manager.unregister_mount(mountpoint);
+-
+-        if should_shutdown {
+-            log::info!("All mounts removed, daemon will exit");
+-            self.shutdown.store(true, Ordering::SeqCst);
+-        }
+-
++        log::info!("Unmounted and joined {:?}",mountpoint);
++        if should_shutdown {self.shutdown.store(true,Ordering::SeqCst);}
+         Ok(())
+     }
+ 
+     fn cleanup_all_mounts(&self) {
+-        let mut mounts = self.mounts.lock();
+-        let mountpoints: Vec<PathBuf> = mounts.keys().cloned().collect();
+-        for mountpoint in &mountpoints {
+-            if mounts.remove(mountpoint).is_some() {
+-                self.manager.unregister_mount(mountpoint);
+-                // BackgroundSession dropped here → FUSE unmount
+-                log::info!("Cleaned up mount at {:?}", mountpoint);
+-            }
++        let mounts:Vec<_>=self.mounts.lock().drain().collect();
++        for (mountpoint,mount) in mounts {
++            mount.session.join();
++            self.manager.unregister_mount(&mountpoint);
++            log::info!("Cleaned up joined session at {:?}",mountpoint);
+         }
+     }
+ 
+diff --git a/src/fs.rs b/src/fs.rs
+index 5728ba7..849df3a 100644
+--- a/src/fs.rs
++++ b/src/fs.rs
+@@ -114,7 +114,7 @@ impl WriteFileCache {
+ pub struct BranchFs {
+     pub(crate) manager: Arc<BranchManager>,
+     open_files: OpenFiles,
+-    pub(crate) inodes: InodeManager,
++    pub(crate) inodes: Arc<InodeManager>,
+     pub(crate) mountpoint: PathBuf,
+     pub(crate) current_epoch: AtomicU64,
+     /// Per-branch ctl inode numbers: branch_name → ino
+@@ -137,10 +137,12 @@ pub struct BranchFs {
+ impl BranchFs {
+     pub fn new(manager: Arc<BranchManager>, mountpoint: PathBuf, passthrough: bool) -> Self {
+         let current_epoch = manager.get_epoch();
++        let inodes=Arc::new(InodeManager::new());
++        manager.register_inode_table(&mountpoint,&inodes);
+         Self {
+             open_files: OpenFiles::new(manager.clone(), mountpoint.clone()),
+             manager,
+-            inodes: InodeManager::new(),
++            inodes,
+             mountpoint,
+             current_epoch: AtomicU64::new(current_epoch),
+             branch_ctl_inodes: RwLock::new(HashMap::new()),
+@@ -156,6 +158,7 @@ impl BranchFs {
+         }
+     }
+ 
++    pub(crate) fn origin(&self) -> Option<&Arc<crate::branch::MountSession>> {self.open_files.origin()}
+     pub(crate) fn get_branch_name(&self) -> String {
+         self.manager
+             .get_mount_branch(&self.mountpoint)
+@@ -169,14 +172,15 @@ impl BranchFs {
+     }
+ 
+     /// Switch to a different branch (used after commit/abort to switch to parent)
+-    pub(crate) fn switch_to_branch(&self, new_branch: &str) {
++    pub(crate) fn switch_to_branch(&self, new_branch: &str) -> crate::error::Result<()> {
+         self.manager
+-            .switch_mount_branch(&self.mountpoint, new_branch);
++            .switch_mount_branch(&self.mountpoint, new_branch)?;
+         self.current_epoch
+             .store(self.manager.get_epoch(), Ordering::SeqCst);
+         // Clear inode cache since we're on a different branch now
+         self.inodes.clear();
+         // Note: read_cache is invalidated automatically via epoch mismatch
++        Ok(())
+     }
+ 
+     fn apply_setattr(
+@@ -294,6 +298,7 @@ impl Filesystem for BranchFs {
+     }
+ 
+     fn lookup(&mut self, _req: &Request, parent: u64, name: &OsStr, reply: ReplyEntry) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         let name_str = name.to_string_lossy();
+ 
+         let parent_path = match self.inodes.get_path(parent) {
+@@ -343,7 +348,7 @@ impl Filesystem for BranchFs {
+                 .symlink_metadata()
+                 .map(|m| m.is_dir())
+                 .unwrap_or(false);
+-            let ino = self.inodes.get_or_create(&path, is_dir);
++            let ino = self.inode_for_name(&path, is_dir);
+             match self.make_attr(ino, &resolved) {
+                 Some(attr) => reply.entry(&TTL, &attr, 0),
+                 None => reply.error(libc::ENOENT),
+@@ -397,8 +402,8 @@ impl Filesystem for BranchFs {
+                 .symlink_metadata()
+                 .map(|m| m.is_dir())
+                 .unwrap_or(false);
+-            let ino = self.inodes.get_or_create(&inode_path, is_dir);
+-            match self.make_attr(ino, &resolved) {
++            let ino = self.inode_for_name(&inode_path, is_dir);
++            match self.make_attr_for_branch(ino,&resolved,&branch,&child_rel) {
+                 Some(attr) => reply.entry(&TTL, &attr, 0),
+                 None => reply.error(libc::ENOENT),
+             }
+@@ -421,7 +426,7 @@ impl Filesystem for BranchFs {
+                 .symlink_metadata()
+                 .map(|m| m.is_dir())
+                 .unwrap_or(false);
+-            let ino = self.inodes.get_or_create(&path, is_dir);
++            let ino = self.inode_for_name(&path, is_dir);
+             match self.make_attr(ino, &resolved) {
+                 Some(attr) => reply.entry(&TTL, &attr, 0),
+                 None => reply.error(libc::ENOENT),
+@@ -430,6 +435,7 @@ impl Filesystem for BranchFs {
+     }
+ 
+     fn getattr(&mut self, _req: &Request, ino: u64, fh: Option<u64>, reply: ReplyAttr) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         // Root ctl file
+         if ino == CTL_INO {
+             reply.attr(&TTL, &self.ctl_file_attr(CTL_INO));
+@@ -496,7 +502,7 @@ impl Filesystem for BranchFs {
+                         return;
+                     }
+                 };
+-                match self.make_attr(ino, &resolved) {
++                match self.make_attr_for_branch(ino,&resolved,branch,rel_path) {
+                     Some(attr) => reply.attr(&TTL, &attr),
+                     None => reply.error(libc::ENOENT),
+                 }
+@@ -539,6 +545,7 @@ impl Filesystem for BranchFs {
+         _lock: Option<u64>,
+         reply: ReplyData,
+     ) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         // Reading root ctl file returns the current branch name
+         if ino == CTL_INO {
+             let branch = self.get_branch_name();
+@@ -680,6 +687,7 @@ impl Filesystem for BranchFs {
+         _lock_owner: Option<u64>,
+         reply: ReplyWrite,
+     ) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         // Invalidate read cache — COW will redirect to delta, so the cached
+         // read fd (pointing to base) becomes wrong.
+         self.open_cache.invalidate_ino(ino);
+@@ -705,7 +713,9 @@ impl Filesystem for BranchFs {
+         }
+ 
+         if !self.passthrough_enabled {
+-            match self.open_files.write(fh, ino, offset, data) { Ok(n) => reply.written(n as u32), Err(e) => reply.error(Self::io_errno(e)) }
++            match self.open_files.write(fh, ino, offset, data) {
++                Ok(n)=>reply.written(n as u32),Err(e)=>reply.error(Self::io_errno(e)),
++            }
+             return;
+         }
+ 
+@@ -830,6 +840,7 @@ impl Filesystem for BranchFs {
+         offset: i64,
+         mut reply: ReplyDirectory,
+     ) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         let path = match self.inodes.get_path(ino) {
+             Some(p) => p,
+             None => {
+@@ -959,12 +970,13 @@ impl Filesystem for BranchFs {
+ 
+ 
+     fn create(&mut self, req: &Request, parent: u64, name: &OsStr, mode: u32, umask: u32, flags: i32, reply: fuser::ReplyCreate) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         let (branch, path, inode_path) = match self.entry_context(parent, name) {
+             Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+         match self.manager.create_entry(&branch, &path, EntryKind::File, mode & !umask, req.uid(), req.gid()) {
+             Ok(delta) => {
+-                let ino = self.inodes.get_or_create(&inode_path, false);
++                let ino = self.inode_for_name(&inode_path, false);
+                 let fh = if self.passthrough_enabled { 0 } else {
+                     match self.open_files.open(ino, &branch, &path, flags) { Ok(fh) => fh, Err(e) => { reply.error(Self::io_errno(e)); return; } }
+                 };
+@@ -975,10 +987,12 @@ impl Filesystem for BranchFs {
+     }
+ 
+     fn unlink(&mut self, _req: &Request, parent: u64, name: &OsStr, reply: ReplyEmpty) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         self.remove_namespace_entry(parent, name, false, reply);
+     }
+ 
+     fn rmdir(&mut self, _req: &Request, parent: u64, name: &OsStr, reply: ReplyEmpty) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         self.remove_namespace_entry(parent, name, true, reply);
+     }
+ 
+@@ -992,6 +1006,7 @@ impl Filesystem for BranchFs {
+         flags: u32,
+         reply: ReplyEmpty,
+     ) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         if let Err(e) = crate::platform::check_rename_flags(flags) {
+             reply.error(e);
+             return;
+@@ -1029,7 +1044,7 @@ impl Filesystem for BranchFs {
+             }
+         };
+ 
+-        let (src_branch, src_parent_rel, src_prefix, src_is_root) =
++        let (src_branch, src_parent_rel, _src_prefix, src_is_root) =
+             match resolve_parent(&parent_path) {
+                 Some(t) => t,
+                 None => {
+@@ -1037,7 +1052,7 @@ impl Filesystem for BranchFs {
+                     return;
+                 }
+             };
+-        let (dst_branch, dst_parent_rel, dst_prefix, dst_is_root) =
++        let (dst_branch, dst_parent_rel, _dst_prefix, dst_is_root) =
+             match resolve_parent(&newparent_path) {
+                 Some(t) => t,
+                 None => {
+@@ -1058,7 +1073,7 @@ impl Filesystem for BranchFs {
+         }
+ 
+         // Both must be the same kind (both root or both same branch)
+-        if src_is_root != dst_is_root || (!src_is_root && src_branch != dst_branch) {
++        if source_branch!=destination_branch {
+             reply.error(libc::EXDEV);
+             return;
+         }
+@@ -1097,96 +1112,33 @@ impl Filesystem for BranchFs {
+             return;
+         }
+ 
+-        let mut retained_victim = false;
+-        if !self.passthrough_enabled {
+-            if let Err(e) = self.open_files.prepare_namespace(&branch, &src_rel) {reply.error(Self::io_errno(e));return;}
+-            retained_victim = match self.open_files.prepare_namespace(&branch,&dst_rel) {Ok(value)=>value,Err(e)=>{reply.error(Self::io_errno(e));return;}};
++        match self.manager.rename_entry_from(&branch,&src_rel,&dst_rel,false,self.origin()) {
++            Ok(_) => reply.ok(),Err(error)=>reply.error(Self::namespace_errno(error)),
+         }
++    }
+ 
+-        // COW source into delta
+-        let src_delta = match self.ensure_cow_for_branch(&branch, &src_rel) {
+-            Ok(p) => p,
+-            Err(_) => {
+-                reply.error(libc::EIO);
+-                return;
+-            }
++    fn link(&mut self, _req:&Request, ino:u64, newparent:u64, newname:&OsStr, reply:ReplyEntry) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
++        let source_name=match self.inodes.get_path(ino) {Some(p)=>p,None=>{reply.error(libc::ENOENT);return;}};
++        let (source_branch,source_path)=match classify_path(&source_name) {
++            PathContext::RootPath(path)=>(self.get_branch_name(),path),
++            PathContext::BranchPath(branch,path)=>(branch,path),
++            _=>{reply.error(libc::EPERM);return;}
+         };
+-
+-        let dst_delta = self.get_delta_path_for_branch(&branch, &dst_rel);
+-        if self.manager.materialize_visible_parents(&branch, &dst_rel).is_err() {
+-            reply.error(libc::EIO);
+-            return;
+-        }
+-
+-        let regular = src_delta.symlink_metadata().is_ok_and(|m| m.is_file())
+-            && !dst_delta.symlink_metadata().is_ok_and(|m| m.is_dir());
+-        if !self.passthrough_enabled && regular {
+-            if let Err(e) = self.open_files.refresh_named(&branch,&src_rel) {reply.error(Self::io_errno(e));return;}
+-            let victim_bytes = match self.manager.rename_entry(&branch,&src_rel,&dst_rel,retained_victim) {
+-                Ok(bytes) => bytes, Err(e) => {reply.error(Self::namespace_errno(e));return;}
+-            };
+-            self.open_files.renamed(&branch,&src_rel,&dst_rel,victim_bytes);
+-            for (from,to) in self.file_names(&branch,&src_rel).into_iter().zip(self.file_names(&branch,&dst_rel)) {
+-                self.inodes.rename_name(&from,&to);
+-            }
+-            reply.ok(); return;
+-        }
+-
+-        // If destination already exists, remove its delta so rename can overwrite
+-        let dst_existed = self.resolve_for_branch(&branch, &dst_rel).is_some();
+-        if dst_existed {
+-            let _ = self.manager.with_branch(&branch, |b| {
+-                let d = b.delta_path(&dst_rel);
+-                if d.exists() {
+-                    if d.is_dir() {
+-                        let _ = std::fs::remove_dir_all(&d);
+-                    } else {
+-                        let _ = std::fs::remove_file(&d);
+-                    }
+-                }
+-                Ok(())
+-            });
+-        }
+-
+-        // Move within the delta layer (same filesystem, always succeeds)
+-        if std::fs::rename(&src_delta, &dst_delta).is_err() {
+-            reply.error(libc::EIO);
+-            return;
+-        }
+-
+-        // Update tombstones: mark src deleted, revive dst, tombstone old dst
+-        let result = self.manager.with_branch(&branch, |b| {
+-            b.add_tombstone(&src_rel)?;
+-            if dst_existed {
+-                b.add_tombstone(&dst_rel)?;
++        let (branch,path,inode_path)=match self.entry_context(newparent,newname) {Ok(x)=>x,Err(e)=>{reply.error(e);return;}};
++        if branch!=source_branch {reply.error(libc::EXDEV);return;}
++        if self.passthrough_enabled {reply.error(libc::EOPNOTSUPP);return;}
++        match self.manager.link_entry_from(&branch,&source_path,&path,self.origin()) {
++            Ok(backing)=>{
++                let ino=self.inode_for_name(&inode_path,false);
++                match self.make_attr(ino,&backing) {Some(attr)=>reply.entry(&TTL,&attr,0),None=>reply.error(libc::EIO)}
+             }
+-            b.remove_tombstone(&dst_rel)?;
+-            Ok(())
+-        });
+-        if result.is_err() {
+-            reply.error(libc::EIO);
+-            return;
++            Err(error)=>reply.error(Self::namespace_errno(error)),
+         }
+-
+-        if src_is_root && self.is_stale() {
+-            reply.error(libc::ESTALE);
+-            return;
+-        }
+-
+-        // Update inode cache
+-        let src_inode_path = format!("{}{}", src_prefix, src_rel);
+-        let dst_inode_path = format!("{}{}", dst_prefix, dst_rel);
+-        let is_dir = dst_delta.is_dir();
+-        self.inodes.remove(&src_inode_path);
+-        self.inodes.remove(&dst_inode_path);
+-        let new_ino = self.inodes.get_or_create(&dst_inode_path, is_dir);
+-        self.open_cache.invalidate_ino(new_ino);
+-        self.write_cache.invalidate_ino(new_ino);
+-
+-        reply.ok();
+     }
+ 
+     fn open(&mut self, _req: &Request, ino: u64, flags: i32, reply: ReplyOpen) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         // Control file is always openable (no epoch check)
+         if ino == CTL_INO {
+             reply.opened(0, 0);
+@@ -1203,7 +1155,9 @@ impl Filesystem for BranchFs {
+             match self.ordinary_target(ino).and_then(|(branch, path)| {
+                 self.manager.register_opened_inode(&branch, ino);
+                 self.open_files.open(ino, &branch, &path, flags)
+-            }) { Ok(fh) => reply.opened(fh, 0), Err(e) => reply.error(Self::io_errno(e)) }
++            }) {
++                Ok(fh)=>reply.opened(fh,0),Err(e)=>reply.error(Self::io_errno(e)),
++            }
+             return;
+         }
+ 
+@@ -1305,6 +1259,7 @@ impl Filesystem for BranchFs {
+         _flags: Option<u32>,
+         reply: ReplyAttr,
+     ) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         // Truncation triggers COW — invalidate cached fds
+         if size.is_some() {
+             self.open_cache.invalidate_ino(ino);
+@@ -1330,8 +1285,8 @@ impl Filesystem for BranchFs {
+         if !self.passthrough_enabled {
+             let target = if fh.is_some() { None } else { self.ordinary_regular_target(ino) };
+             if fh.is_some() || target.is_some() {
+-                let result = self.setattr_regular(ino, fh, size, mode, uid, gid, atime, mtime);
+-                match result {Ok(attr) => reply.attr(&TTL,&attr), Err(e) => reply.error(Self::io_errno(e))}
++                let result=self.setattr_regular(ino,fh,size,mode,uid,gid,atime,mtime);
++                match result {Ok(attr)=>reply.attr(&TTL,&attr),Err(error)=>reply.error(Self::io_errno(error))}
+                 return;
+             }
+         }
+@@ -1466,6 +1421,7 @@ impl Filesystem for BranchFs {
+         _out_size: u32,
+         reply: ReplyIoctl,
+     ) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         // Resolve ino to the branch name this ctl fd refers to.
+         let branch_name = if ino == CTL_INO {
+             self.get_branch_name()
+@@ -1493,13 +1449,13 @@ impl Filesystem for BranchFs {
+                     }
+                     Err(e) => {
+                         log::error!("create branch failed: {}", e);
+-                        reply.error(libc::EIO);
++                        reply.error(Self::control_errno(&e));
+                     }
+                 }
+             }
+             FS_IOC_BRANCH_COMMIT => {
+                 log::info!("ioctl: COMMIT branch '{}'", branch_name);
+-                match self.manager.commit(&branch_name) {
++                match self.manager.commit_from(&branch_name,self.origin()) {
+                     Ok(_parent) => {
+                         self.inodes.clear_prefix(&format!("/@{}", branch_name));
+                         self.current_epoch
+@@ -1513,13 +1469,13 @@ impl Filesystem for BranchFs {
+                     }
+                     Err(e) => {
+                         log::error!("commit failed: {}", e);
+-                        reply.error(libc::EIO);
++                        reply.error(Self::control_errno(&e));
+                     }
+                 }
+             }
+             FS_IOC_BRANCH_ABORT => {
+                 log::info!("ioctl: ABORT branch '{}'", branch_name);
+-                match self.manager.abort(&branch_name) {
++                match self.manager.abort_from(&branch_name,self.origin()) {
+                     Ok(_parent) => {
+                         self.inodes.clear_prefix(&format!("/@{}", branch_name));
+                         self.current_epoch
+@@ -1529,7 +1485,7 @@ impl Filesystem for BranchFs {
+                     }
+                     Err(e) => {
+                         log::error!("abort failed: {}", e);
+-                        reply.error(libc::EIO);
++                        reply.error(Self::control_errno(&e));
+                     }
+                 }
+             }
+@@ -1542,6 +1498,7 @@ impl Filesystem for BranchFs {
+ 
+ 
+     fn mkdir(&mut self, req: &Request, parent: u64, name: &OsStr, mode: u32, umask: u32, reply: ReplyEntry) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         let (branch, path, inode_path) = match self.entry_context(parent, name) {
+             Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+@@ -1555,6 +1512,7 @@ impl Filesystem for BranchFs {
+     }
+ 
+     fn readlink(&mut self, _req: &Request, ino: u64, reply: ReplyData) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         let resolved = match self.classify_ino(ino) {
+             Some(PathContext::BranchPath(branch, rel_path)) => {
+                 if !self.manager.is_branch_valid(&branch) {
+@@ -1595,17 +1553,19 @@ impl Filesystem for BranchFs {
+     }
+ 
+     fn access(&mut self, _req: &Request, _ino: u64, _mask: i32, reply: ReplyEmpty) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         crate::platform::handle_access(reply);
+     }
+ 
+ 
+     fn symlink(&mut self, req: &Request, parent: u64, name: &OsStr, target: &Path, reply: ReplyEntry) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         let (branch, path, inode_path) = match self.entry_context(parent, name) {
+             Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+         match self.manager.create_entry(&branch, &path, EntryKind::Symlink(target.to_path_buf()), 0o777, req.uid(), req.gid()) {
+             Ok(delta) => {
+-                let ino = self.inodes.get_or_create(&inode_path, false);
++                let ino = self.inode_for_name(&inode_path, false);
+                 match self.make_attr(ino, &delta) { Some(attr) => reply.entry(&TTL, &attr, 0), None => reply.error(libc::EIO) }
+             }
+             Err(error) => reply.error(Self::namespace_errno(error)),
+@@ -1613,6 +1573,7 @@ impl Filesystem for BranchFs {
+     }
+ 
+     fn statfs(&mut self, _req: &Request, _ino: u64, reply: ReplyStatfs) {
++        if self.manager.check_healthy().is_err() {reply.error(libc::EIO);return;}
+         let block_size = 4096u32;
+         let quota = &self.manager.quota;
+ 
+@@ -1676,6 +1637,65 @@ mod tests {
+         Arc::new(BranchManager::new(storage, base, work, None).unwrap())
+     }
+ 
++    #[test]
++    fn hardlink_singleton_lookup_has_one_inode_for_actual_branch_views() {
++        let root=std::env::temp_dir().join(format!("branchfs-canonical-view-{}",uuid::Uuid::new_v4()));
++        let base=root.join("base");std::fs::create_dir_all(&base).unwrap();std::fs::write(base.join("file"),b"parent").unwrap();
++        let manager=Arc::new(BranchManager::new(root.join("store"),base,root.join("work"),None).unwrap());
++        let mount=root.join("mount");manager.set_mount_branch(&mount,"main");
++        let fs=BranchFs::new(manager.clone(),mount,false);
++        let root_ino=fs.inode_for_name("/file",false);
++        assert_eq!(root_ino,fs.inode_for_name("/@main/file",false));
++        assert_eq!(fs.inodes.get_path(root_ino).as_deref(),Some("/@main/file"));
++        manager.link_entry("main","/file","/alias").unwrap();
++        assert_eq!(root_ino,fs.inode_for_name("/alias",false));
++        assert_eq!(root_ino,fs.inode_for_name("/@main/alias",false));
++        manager.create_branch("child","main").unwrap();
++        assert_ne!(root_ino,fs.inode_for_name("/@child/file",false));
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn hardlink_commit_rebuilds_inode_names_after_group_split() {
++        let root=std::env::temp_dir().join(format!("branchfs-inode-split-{}",uuid::Uuid::new_v4()));
++        let base=root.join("base");std::fs::create_dir_all(&base).unwrap();std::fs::write(base.join("a"),b"parent").unwrap();
++        std::fs::hard_link(base.join("a"),base.join("b")).unwrap();
++        let manager=Arc::new(BranchManager::new(root.join("store"),base,root.join("work"),None).unwrap());
++        let mount=root.join("mount");manager.set_mount_branch(&mount,"main");
++        let mut fs=BranchFs::new(manager.clone(),mount,false);
++        let original=fs.inode_for_name("/a",false);assert_eq!(fs.inode_for_name("/b",false),original);
++        manager.create_branch("child","main").unwrap();manager.remove_entry("child","/b",false).unwrap();
++        manager.create_entry("child","/b",EntryKind::File,0o600,unsafe{libc::geteuid()},unsafe{libc::getegid()}).unwrap();
++        let child_mount=root.join("child-mount");manager.set_mount_branch(&child_mount,"child");
++        let mut child_files=OpenFiles::new(manager.clone(),child_mount);
++        let writer=child_files.open(20,"child","/b",libc::O_RDWR).unwrap();child_files.write(writer,20,0,b"new").unwrap();child_files.release(writer,20).unwrap();
++        manager.commit("child").unwrap();fs.current_epoch.store(manager.get_epoch(),Ordering::SeqCst);
++        let replacement=fs.inode_for_name("/b",false);
++        assert_ne!(replacement,fs.inode_for_name("/a",false));
++        let (branch,path)=fs.ordinary_target(replacement).unwrap();assert_eq!(path,"/b");
++        let reader=fs.open_files.open(replacement,&branch,&path,libc::O_RDONLY).unwrap();
++        assert_eq!(fs.open_files.read(reader,replacement,0,20).unwrap(),b"new");
++        fs.open_files.release(reader,replacement).unwrap();std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn hardlink_partial_setattr_error_records_the_actual_mutation() {
++        let root=std::env::temp_dir().join(format!("branchfs-partial-setattr-{}",uuid::Uuid::new_v4()));
++        let base=root.join("base");std::fs::create_dir_all(&base).unwrap();std::fs::write(base.join("file"),b"parent").unwrap();
++        let manager=Arc::new(BranchManager::new(root.join("store"),base,root.join("work"),None).unwrap());
++        let mount=root.join("mount");manager.set_mount_branch(&mount,"main");
++        let mut fs=BranchFs::new(manager.clone(),mount,false);let ino=fs.inode_for_name("/file",false);
++        let invalid=TimeOrNow::SpecificTime(UNIX_EPOCH-std::time::Duration::from_secs(1));
++        let result=fs.setattr_regular(ino,None,Some(2),Some(0o640),None,None,None,Some(invalid));
++        assert_eq!(result.unwrap_err().raw_os_error(),Some(libc::EINVAL));
++        let backing=manager.resolve_path("main","/file").unwrap().unwrap();
++        let meta=backing.metadata().unwrap();
++        use std::os::unix::fs::PermissionsExt;
++        assert_eq!(meta.len(),2);assert_eq!(meta.permissions().mode() & 0o777,0o640);
++        assert_eq!(std::fs::read(backing).unwrap(),b"pa");
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
+     #[test]
+     fn candidate_nested_scoped_package_names_are_ordinary_entries() {
+         let manager = test_manager();
+@@ -1746,10 +1766,10 @@ mod tests {
+ impl BranchFs {
+     fn setattr_regular(&mut self, ino: u64, fh: Option<u64>, size: Option<u64>, mode: Option<u32>, uid: Option<u32>, gid: Option<u32>, atime: Option<TimeOrNow>, mtime: Option<TimeOrNow>) -> std::io::Result<fuser::FileAttr> {
+         let temporary = fh.is_none();
+-        let opened = match fh { Some(fh) => fh, None => {
+-            let (branch,path) = self.ordinary_target(ino)?;
+-            self.open_files.open(ino, &branch, &path, if size.is_some() {libc::O_WRONLY} else {libc::O_RDONLY})?
+-        }};
++        let opened=match fh {
++            Some(fh)=>fh,
++            None=>self.ordinary_target(ino).and_then(|(branch,path)|self.open_files.open(ino,&branch,&path,if size.is_some(){libc::O_WRONLY}else{libc::O_RDONLY}))?,
++        };
+         let result = (|| -> std::io::Result<_> {
+             if let Some(size) = size { self.open_files.truncate(opened, ino, size)?; }
+             if mode.is_some() || uid.is_some() || gid.is_some() || atime.is_some() || mtime.is_some() {
+@@ -1783,12 +1803,6 @@ impl BranchFs {
+         let (metadata, ino, nlink) = self.open_files.metadata(fh, ino)?;
+         let mut attr = self.attr_from_metadata(ino, &metadata); attr.nlink = nlink; Ok(attr)
+     }
+-    fn file_names(&self, branch: &str, path: &str) -> Vec<String> {
+-        let mut names = vec![format!("/@{}{}",branch,path)];
+-        if self.get_branch_name() == branch { names.push(path.into()); }
+-        names
+-    }
+-
+     fn namespace_errno(error: BranchError) -> i32 {
+         match error { BranchError::Io(error) => error.raw_os_error().unwrap_or(libc::EIO), BranchError::NotFound(_) => libc::ENOENT, _ => libc::EIO }
+     }
+@@ -1808,19 +1822,11 @@ impl BranchFs {
+     }
+ 
+     fn remove_namespace_entry(&mut self, parent: u64, name: &OsStr, directory: bool, reply: ReplyEmpty) {
+-        let (branch, path, inode_path) = match self.entry_context(parent, name) {
++        let (branch, path, _inode_path) = match self.entry_context(parent, name) {
+             Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+-        let retained = if !self.passthrough_enabled && !directory {
+-            match self.open_files.prepare_namespace(&branch, &path) { Ok(value) => value, Err(e) => { reply.error(Self::io_errno(e)); return; } }
+-        } else { false };
+-        match self.manager.remove_entry_retained(&branch, &path, directory, retained) {
+-            Ok(bytes) => {
+-                if !self.passthrough_enabled { self.open_files.unlinked(&branch, &path, bytes); }
+-                self.inodes.remove(&inode_path);
+-                for alias in self.file_names(&branch, &path) { self.inodes.remove(&alias); }
+-                reply.ok();
+-            }
++        match self.manager.remove_entry_retained_from(&branch,&path,directory,false,self.origin()) {
++            Ok(_)=>reply.ok(),
+             Err(error) => reply.error(Self::namespace_errno(error)),
+         }
+     }
+@@ -1857,7 +1863,8 @@ mod fd_dispatch_tests {
+         fs.open_files.release(fh, ino).unwrap();
+         assert_eq!(fs.open_attr_for_inode(ino).unwrap_err().raw_os_error(), Some(libc::ENOENT));
+         assert_eq!(fs.open_attr_for_inode(u64::MAX).unwrap_err().raw_os_error(), Some(libc::ENOENT));
+-        manager.set_mount_branch(&mount, "main");
++        // Selection changes preserve this FUSE session but stale its old handles.
++        manager.switch_mount_branch(&mount, "main").unwrap();
+         assert_eq!(fs.open_attr_for_inode(new_ino).unwrap_err().raw_os_error(), Some(libc::ESTALE));
+         let current_fh = fs.open_files.open(new_ino, "main", "/file", libc::O_RDWR).unwrap();
+         let retained = fs.open_files.prepare_namespace("main", "/file").unwrap();
+diff --git a/src/fs_ctl.rs b/src/fs_ctl.rs
+index 33b2b91..e876648 100644
+--- a/src/fs_ctl.rs
++++ b/src/fs_ctl.rs
+@@ -6,6 +6,14 @@ use crate::error::BranchError;
+ use crate::fs::BranchFs;
+ 
+ impl BranchFs {
++    pub(crate) fn control_errno(error: &BranchError) -> i32 {
++        match error {
++            BranchError::Io(error)=>error.raw_os_error().unwrap_or(libc::EIO),
++            BranchError::Conflict(_)=>libc::ESTALE,
++            _=>libc::EIO,
++        }
++    }
++
+     /// Get or create the ctl inode number for a branch.
+     pub(crate) fn get_or_create_branch_ctl_ino(&self, branch: &str) -> u64 {
+         {
+@@ -56,7 +64,7 @@ impl BranchFs {
+                 reply.error(libc::ENOENT);
+                 return;
+             }
+-            self.switch_to_branch(new_branch);
++            if let Err(error)=self.switch_to_branch(new_branch) {reply.error(Self::control_errno(&error));return;}
+             log::info!("Switched to branch '{}'", new_branch);
+             reply.written(data.len() as u32);
+         } else if cmd_lower == "create" || cmd_lower.starts_with("create:") {
+@@ -79,14 +87,14 @@ impl BranchFs {
+                 }
+                 Err(e) => {
+                     log::error!("create branch failed: {}", e);
+-                    reply.error(libc::EIO);
++                    reply.error(Self::control_errno(&e));
+                 }
+             }
+         } else if cmd_lower == "commit" {
+             let branch = self.get_branch_name();
+             self.finalize_branch_op(
+                 &branch,
+-                self.manager.commit(&branch),
++                self.manager.commit_from(&branch,self.origin()),
+                 "commit",
+                 data.len() as u32,
+                 reply,
+@@ -95,7 +103,7 @@ impl BranchFs {
+             let branch = self.get_branch_name();
+             self.finalize_branch_op(
+                 &branch,
+-                self.manager.abort(&branch),
++                self.manager.abort_from(&branch,self.origin()),
+                 "abort",
+                 data.len() as u32,
+                 reply,
+@@ -120,7 +128,7 @@ impl BranchFs {
+         if cmd_lower == "commit" {
+             self.finalize_branch_op(
+                 branch,
+-                self.manager.commit(branch),
++                self.manager.commit_from(branch,self.origin()),
+                 "commit",
+                 data.len() as u32,
+                 reply,
+@@ -128,7 +136,7 @@ impl BranchFs {
+         } else if cmd_lower == "abort" {
+             self.finalize_branch_op(
+                 branch,
+-                self.manager.abort(branch),
++                self.manager.abort_from(branch,self.origin()),
+                 "abort",
+                 data.len() as u32,
+                 reply,
+@@ -152,7 +160,7 @@ impl BranchFs {
+                 }
+                 Err(e) => {
+                     log::error!("create branch failed: {}", e);
+-                    reply.error(libc::EIO);
++                    reply.error(Self::control_errno(&e));
+                 }
+             }
+         } else {
+@@ -178,7 +186,7 @@ impl BranchFs {
+                 // Only switch the mount if the operated branch is the current mount branch
+                 let current = self.get_branch_name();
+                 if current == branch {
+-                    self.manager.switch_mount_branch(&self.mountpoint, &parent);
++                    if let Err(error)=self.manager.switch_mount_branch(&self.mountpoint, &parent) {log::error!("branch switch failed: {}",error);reply.error(Self::control_errno(&error));return;}
+                     log::info!(
+                         "Branch ctl {} succeeded for '{}', switched to '{}'",
+                         op,
+@@ -201,8 +209,25 @@ impl BranchFs {
+             }
+             Err(e) => {
+                 log::error!("Branch ctl command failed: {}", e);
+-                reply.error(libc::EIO);
++                reply.error(Self::control_errno(&e));
+             }
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn hardlink_control_errors_preserve_os_errno_and_fallback_to_eio() {
++        for code in [libc::EOPNOTSUPP,libc::ENOSPC,libc::EACCES,libc::ESTALE] {
++            let error=BranchError::Io(std::io::Error::from_raw_os_error(code));
++            assert_eq!(BranchFs::control_errno(&error),code);
++        }
++        assert_eq!(BranchFs::control_errno(&BranchError::Conflict("child".into())),libc::ESTALE);
++        let error=BranchError::Io(std::io::Error::new(std::io::ErrorKind::Other,"no raw errno"));
++        assert_eq!(BranchFs::control_errno(&error),libc::EIO);
++        assert_eq!(BranchFs::control_errno(&BranchError::Invalid("unknown control failure".into())),libc::EIO);
++    }
++}
+diff --git a/src/fs_helpers.rs b/src/fs_helpers.rs
+index 465c9ba..05daf8a 100644
+--- a/src/fs_helpers.rs
++++ b/src/fs_helpers.rs
+@@ -7,6 +7,19 @@ use fuser::{FileAttr, FileType};
+ use crate::fs::{BranchFs, BLOCK_SIZE};
+ 
+ impl BranchFs {
++    pub(crate) fn inode_for_name(&self, path:&str, is_dir:bool) -> u64 {
++        if let Some(ino)=self.inodes.get_ino(path){return ino;}
++        if is_dir{return self.inodes.get_or_create(path,true);}
++        let (branch,relative)=match crate::fs_path::classify_path(path) {
++            crate::fs_path::PathContext::RootPath(relative)=>(self.get_branch_name(),relative),
++            crate::fs_path::PathContext::BranchPath(branch,relative)=>(branch,relative),
++            _=>return self.inodes.get_or_create(path,false),
++        };
++        let Some(aliases)=self.manager.regular_aliases(&branch,&relative)else{return self.inodes.get_or_create(path,false);};
++        let mut names:Vec<_>=aliases.iter().map(|name|format!("/@{}{}",branch,name)).collect();names.sort();
++        if self.get_branch_name()==branch{names.extend(aliases);}
++        self.inodes.bind_aliases(&names,false)
++    }
+     pub(crate) fn resolve(&self, path: &str) -> Option<std::path::PathBuf> {
+         self.manager
+             .resolve_path(&self.get_branch_name(), path)
+@@ -22,27 +35,34 @@ impl BranchFs {
+         self.manager.resolve_path(branch, path).ok()?
+     }
+ 
+-    pub(crate) fn get_delta_path_for_branch(
+-        &self,
+-        branch: &str,
+-        rel_path: &str,
+-    ) -> std::path::PathBuf {
+-        self.manager
+-            .with_branch(branch, |b| Ok(b.delta_path(rel_path)))
+-            .unwrap()
+-    }
+-
+     pub(crate) fn ensure_cow(&self, rel_path: &str) -> std::io::Result<std::path::PathBuf> {
+         self.ensure_cow_for_branch(&self.get_branch_name(), rel_path)
+     }
+ 
+     pub(crate) fn ensure_cow_for_branch(&self, branch: &str, rel_path: &str) -> std::io::Result<std::path::PathBuf> {
+-        self.manager.ensure_delta(branch, rel_path)
++        self.manager.ensure_delta_from(branch,rel_path,self.origin())
++    }
++
++    pub(crate) fn make_attr_for_branch(&self, ino:u64, backing:&Path, branch:&str, relative:&str) -> Option<FileAttr> {
++        let meta=std::fs::symlink_metadata(backing).ok()?;
++        let mut attr=self.attr_from_metadata(ino,&meta);
++        if meta.is_file(){attr.nlink=self.manager.visible_nlink(branch,relative);}
++        Some(attr)
+     }
+ 
+     pub(crate) fn make_attr(&self, ino: u64, path: &Path) -> Option<FileAttr> {
+         let meta = std::fs::symlink_metadata(path).ok()?;
+-        Some(self.attr_from_metadata(ino, &meta))
++        let mut attr=self.attr_from_metadata(ino,&meta);
++        if meta.is_file() {
++            if let Some(path)=self.inodes.get_path(ino) {
++                let context=match crate::fs_path::classify_path(&path) {
++                    crate::fs_path::PathContext::RootPath(relative)=>Some((self.get_branch_name(),relative)),
++                    crate::fs_path::PathContext::BranchPath(branch,relative)=>Some((branch,relative)),_=>None,
++                };
++                if let Some((branch,path))=context {attr.nlink=self.manager.visible_nlink(&branch,&path);}
++            }
++        }
++        Some(attr)
+     }
+ 
+     pub(crate) fn attr_from_metadata(&self, ino: u64, meta: &std::fs::Metadata) -> FileAttr {
+@@ -167,7 +187,7 @@ impl BranchFs {
+                 .map(|m| m.file_type().is_symlink())
+                 .unwrap_or(false);
+             let is_dir = !is_symlink && ft.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+-            let child_ino = self.inodes.get_or_create(&inode_path, is_dir);
++            let child_ino = self.inode_for_name(&inode_path, is_dir);
+             let kind = if is_symlink {
+                 FileType::Symlink
+             } else if is_dir {
+diff --git a/src/inode.rs b/src/inode.rs
+index 9cf8ffb..19eb762 100644
+--- a/src/inode.rs
++++ b/src/inode.rs
+@@ -1,4 +1,4 @@
+-use std::collections::HashMap;
++use std::collections::{HashMap, HashSet};
+ use std::sync::atomic::{AtomicU64, Ordering};
+ 
+ use parking_lot::RwLock;
+@@ -10,6 +10,7 @@ pub struct InodeInfo {
+     pub ino: u64,
+     pub path: String,
+     pub is_dir: bool,
++    aliases: HashSet<String>,
+ }
+ 
+ pub struct InodeManager {
+@@ -30,6 +31,7 @@ impl InodeManager {
+                 ino: ROOT_INO,
+                 path: "/".to_string(),
+                 is_dir: true,
++                aliases: HashSet::from(["/".into()]),
+             },
+         );
+ 
+@@ -63,6 +65,7 @@ impl InodeManager {
+                 ino,
+                 path: path.to_string(),
+                 is_dir,
++                aliases: HashSet::from([path.into()]),
+             },
+         );
+ 
+@@ -81,24 +84,53 @@ impl InodeManager {
+         self.ino_to_info.read().get(&ino).cloned()
+     }
+ 
+-    pub fn remove(&self, path: &str) {
+-        let mut path_map = self.path_to_ino.write();
+-        let mut info_map = self.ino_to_info.write();
+-
+-        if let Some(ino) = path_map.remove(path) {
+-            info_map.remove(&ino);
++    fn representative(aliases:&HashSet<String>) -> Option<String> {
++        aliases.iter().filter(|name|name.starts_with("/@")).min().or_else(||aliases.iter().min()).cloned()
++    }
++    pub(crate) fn bind_aliases(&self, aliases: &[String], is_dir: bool) -> u64 {
++        let mut names=self.path_to_ino.write(); let mut infos=self.ino_to_info.write();
++        let ino=aliases.iter().find_map(|p|names.get(p).copied()).unwrap_or_else(||self.next_ino.fetch_add(1,Ordering::SeqCst));
++        let info=infos.entry(ino).or_insert_with(||InodeInfo {ino,path:aliases[0].clone(),is_dir,aliases:HashSet::new()});
++        for name in aliases { names.insert(name.clone(),ino);info.aliases.insert(name.clone()); }
++        if !is_dir {info.path=Self::representative(&info.aliases).unwrap();}
++        ino
++    }
++    fn remove_locked(names: &mut HashMap<String,u64>, infos: &mut HashMap<u64,InodeInfo>, path: &str) {
++        if let Some(ino)=names.remove(path) {
++            if let Some(info)=infos.get_mut(&ino) {
++                info.aliases.remove(path);
++                if let Some(next)=Self::representative(&info.aliases) {if info.path==path {info.path=next;}}
++                else {infos.remove(&ino);}
++            }
++        }
++    }
++    pub fn remove(&self, path: &str) {Self::remove_locked(&mut self.path_to_ino.write(),&mut self.ino_to_info.write(),path);}
++    fn move_locked(names:&mut HashMap<String,u64>,infos:&mut HashMap<u64,InodeInfo>,from:&str,to:&str) {
++        if names.get(from).is_some() && names.get(from)==names.get(to) {return;}
++        Self::remove_locked(names,infos,to);
++        if let Some(ino)=names.remove(from) {
++            names.insert(to.into(),ino);
++            if let Some(info)=infos.get_mut(&ino) {info.aliases.remove(from);info.aliases.insert(to.into());if info.path==from {info.path=to.into();}}
+         }
+     }
+-
+-    /// Move a namespace name while preserving the source's logical inode.
+     pub(crate) fn rename_name(&self, from: &str, to: &str) {
+-        if from == to { return; }
+-        let mut names = self.path_to_ino.write();
+-        let mut infos = self.ino_to_info.write();
+-        if let Some(victim) = names.remove(to) { infos.remove(&victim); }
+-        if let Some(ino) = names.remove(from) {
+-            if let Some(info) = infos.get_mut(&ino) { info.path = to.into(); }
+-            names.insert(to.into(), ino);
++        if from==to{return;}
++        Self::move_locked(&mut self.path_to_ino.write(),&mut self.ino_to_info.write(),from,to);
++    }
++    pub(crate) fn rename_tree(&self, from: &str, to: &str) {
++        if from==to{return;}
++        let within=|path:&str,root:&str|path==root || path.strip_prefix(root).is_some_and(|tail|tail.starts_with('/'));
++        let mut names=self.path_to_ino.write();let mut infos=self.ino_to_info.write();
++        if names.get(from).is_some() && names.get(from)==names.get(to) {return;}
++        let regular=names.get(from).and_then(|ino|infos.get(ino)).is_some_and(|info|!info.is_dir);
++        if regular {Self::move_locked(&mut names,&mut infos,from,to);return;}
++        let moved:Vec<_>=names.iter().filter(|(p,_)|within(p,from)).map(|(p,id)|(p.clone(),*id)).collect();
++        let removed:Vec<_>=names.keys().filter(|p|within(p,to)).cloned().collect();
++        for path in removed {Self::remove_locked(&mut names,&mut infos,&path);}
++        for (path,_) in &moved {names.remove(path);}
++        for (path,ino) in moved {
++            let target=format!("{}{}",to,&path[from.len()..]);names.insert(target.clone(),ino);
++            if let Some(info)=infos.get_mut(&ino) {info.aliases.remove(&path);info.aliases.insert(target.clone());if info.path==path {info.path=target;}}
+         }
+     }
+ 
+@@ -119,7 +151,7 @@ impl InodeManager {
+ 
+         for path in to_remove {
+             if let Some(ino) = path_map.remove(&path) {
+-                info_map.remove(&ino);
++                if let Some(info)=info_map.get_mut(&ino) {info.aliases.remove(&path);if let Some(next)=Self::representative(&info.aliases){info.path=next;}else{info_map.remove(&ino);}}
+             }
+         }
+     }
+@@ -140,6 +172,7 @@ impl InodeManager {
+                 ino: ROOT_INO,
+                 path: "/".to_string(),
+                 is_dir: true,
++                aliases: HashSet::from(["/".into()]),
+             },
+         );
+ 
+diff --git a/src/open_handles.rs b/src/open_handles.rs
+index 60a9ee9..acaa863 100644
+--- a/src/open_handles.rs
++++ b/src/open_handles.rs
+@@ -1,128 +1,142 @@
+-//! Ordinary non-passthrough handles. Names select content; open handles own its lifetime.
+-use std::collections::HashMap;
++//! File descriptions are shared across mounts; each handle keeps its mount binding.
++use std::collections::{HashMap, HashSet};
+ use std::fs::{self, File, Metadata, OpenOptions};
+ use std::io;
+ use std::os::unix::fs::FileExt;
+ use std::path::{Path, PathBuf};
+ use std::sync::Arc;
+-use crate::branch::BranchManager;
++use parking_lot::Mutex;
++use crate::branch::{AccessState, BranchManager, MountSession, StorageQuota};
+ 
+ fn errno(code: i32) -> io::Error { io::Error::from_raw_os_error(code) }
+ 
+ #[derive(Clone, Copy, PartialEq, Eq)]
+ struct Binding { epoch: u64, selection: u64 }
+-struct Handle { object: u64, ino: u64, flags: i32 }
+-struct Content {
+-    branch: String,
+-    name: Option<String>,
+-    binding: Binding,
++struct Handle { object: Arc<Mutex<Content>>, ino: u64, flags: i32, binding: Binding, branch_generation:u64, access:Arc<AccessState> }
++
++pub(crate) struct Content {
++    pub(crate) branch: String,
++    pub(crate) access: Arc<AccessState>,
++    pub(crate) names: HashSet<String>,
+     read: Option<File>,
+     write: Option<File>,
+-    delta: bool,
+-    references: usize,
+-    writers: usize,
+-    // Only a successfully unlinked/overwritten, already charged delta owns this.
+-    orphan_charge: Option<u64>,
++    pub(crate) delta: bool,
++    pub(crate) writers: usize,
++    pub(crate) orphan_charge: Option<u64>,
++    quota: Arc<StorageQuota>,
++}
++
++impl Content {
++    fn closed(&mut self, flags:i32, session:Option<&Arc<MountSession>>) {
++        if flags & libc::O_ACCMODE!=libc::O_RDONLY {
++            self.writers-=1;if let Some(session)=session{self.access.closed_writer(session.id());}
++        }
++    }
++    pub(crate) fn pinned_metadata(&self) -> Option<Metadata> { self.write.as_ref().or(self.read.as_ref()).and_then(|f|f.metadata().ok()) }
++    pub(crate) fn new(branch: &str, names: HashSet<String>, delta: bool, quota: Arc<StorageQuota>, access: Arc<AccessState>) -> Self {
++        Self { branch: branch.into(), access, names, read: None, write: None, delta, writers: 0, orphan_charge: None, quota }
++    }
++    fn backing(&self, manager: &BranchManager) -> io::Result<PathBuf> {
++        let name = self.names.iter().next().ok_or_else(|| errno(libc::EOPNOTSUPP))?;
++        manager.resolve_path(&self.branch, name).map_err(|_| errno(libc::ENOENT))?.ok_or_else(|| errno(libc::ENOENT))
++    }
++    pub(crate) fn pin_write(&mut self, path: &Path) -> io::Result<()> {
++        if self.write.is_none() { self.write=Some(OpenOptions::new().write(true).open(path)?); } Ok(())
++    }
++    pub(crate) fn pin_read(&mut self, path: &Path) -> io::Result<()> {
++        if self.read.is_none() { self.read = Some(File::open(path)?); }
++        Ok(())
++    }
++    pub(crate) fn refresh(&mut self, path: &Path) -> io::Result<()> {
++        // Open replacements first, so a permission/I/O failure leaves both old pins intact.
++        let read = if self.read.is_some() { Some(File::open(path)?) } else { None };
++        let write = if self.write.is_some() { Some(OpenOptions::new().write(true).open(path)?) } else { None };
++        self.read = read; self.write = write; self.delta = true;
++        Ok(())
++    }
++}
++impl Drop for Content {
++    fn drop(&mut self) { if let Some(bytes) = self.orphan_charge { self.quota.sub(bytes); } }
+ }
+ 
+ pub(crate) struct OpenFiles {
+     manager: Arc<BranchManager>,
+     mount: PathBuf,
++    session: Option<Arc<MountSession>>,
+     next: u64,
+     handles: HashMap<u64, Handle>,
+-    contents: HashMap<u64, Content>,
+-    names: HashMap<(String, String), u64>,
+ }
+ 
+ impl OpenFiles {
+     pub(crate) fn new(manager: Arc<BranchManager>, mount: PathBuf) -> Self {
+-        Self { manager, mount, next: 1, handles: HashMap::new(), contents: HashMap::new(), names: HashMap::new() }
++        let session=manager.mount_session(&mount);
++        Self { manager, mount, session, next: 1, handles: HashMap::new() }
+     }
++    pub(crate) fn origin(&self) -> Option<&Arc<MountSession>> {self.session.as_ref()}
+     fn binding(&self) -> io::Result<Binding> {
+-        let (_, selection) = self.manager.get_mount_selection(&self.mount).ok_or_else(|| errno(libc::ESTALE))?;
++        self.manager.check_healthy()?;
++        let session=self.session.as_ref().filter(|session|session.active()).ok_or_else(||errno(libc::ESTALE))?;
++        let (selection,current)=self.manager.get_mount_binding(&self.mount).ok_or_else(||errno(libc::ESTALE))?;
++        if current!=session.id(){return Err(errno(libc::ESTALE));}
+         Ok(Binding { epoch: self.manager.get_epoch(), selection })
+     }
+-    fn valid(&self, content: &Content) -> bool {
+-        self.manager.is_branch_valid(&content.branch) && self.binding().ok() == Some(content.binding)
++    fn valid(&self, handle: &Handle) -> bool {
++        if self.binding().ok() != Some(handle.binding) { return false; }
++        let branch=handle.object.lock().branch.clone();self.manager.branch_generation(&branch)==Some(handle.branch_generation)
+     }
+     fn handle(&self, fh: u64, ino: u64) -> io::Result<&Handle> {
+-        let h = self.handles.get(&fh).filter(|h| h.ino == ino).ok_or_else(|| errno(libc::EBADF))?;
+-        if !self.valid(&self.contents[&h.object]) { return Err(errno(libc::ESTALE)); }
+-        Ok(h)
++        self.manager.check_healthy()?;
++        let handle = self.handles.get(&fh).filter(|h| h.ino == ino).ok_or_else(|| errno(libc::EBADF))?;
++        if !self.valid(handle) { return Err(errno(libc::ESTALE)); }
++        Ok(handle)
+     }
+     pub(crate) fn handle_for_inode(&self, ino: u64) -> io::Result<u64> {
++        self.manager.check_healthy()?;
+         let mut matching = false;
+         for (fh, handle) in &self.handles {
+-            if handle.ino == ino {
+-                matching = true;
+-                if self.valid(&self.contents[&handle.object]) { return Ok(*fh); }
+-            }
++            if handle.ino == ino { matching = true; if self.valid(handle) { return Ok(*fh); } }
+         }
+         Err(errno(if matching { libc::ESTALE } else { libc::ENOENT }))
+     }
+-    fn named_id(&self, branch: &str, path: &str) -> Option<u64> {
+-        let id = *self.names.get(&(branch.into(), path.into()))?;
+-        self.valid(&self.contents[&id]).then_some(id)
+-    }
+-    fn backing(manager: &BranchManager, content: &Content) -> io::Result<PathBuf> {
+-        let name = content.name.as_ref().ok_or_else(|| errno(libc::ENOENT))?;
+-        manager.resolve_path(&content.branch, name)
+-            .map_err(|e| match e { crate::error::BranchError::Io(e) => e, _ => errno(libc::ENOENT) })?
+-            .ok_or_else(|| errno(libc::ENOENT))
+-    }
+-    fn pin_read(manager: &BranchManager, content: &mut Content) -> io::Result<()> {
+-        if content.read.is_none() { content.read = Some(File::open(Self::backing(manager, content)?)?); }
+-        Ok(())
+-    }
+-    fn refresh(content: &mut Content, delta: &Path) -> io::Result<()> {
+-        // Acquire replacements before changing either channel. Never open with O_CREAT.
+-        let read = if content.read.is_some() { Some(File::open(delta)?) } else { None };
+-        let write = if content.write.is_some() { Some(OpenOptions::new().write(true).open(delta)?) } else { None };
+-        content.read = read; content.write = write; content.delta = true;
+-        Ok(())
+-    }
+-    fn writable(manager: &BranchManager, content: &mut Content) -> io::Result<()> {
+-        if !content.delta {
+-            let name = content.name.as_ref().ok_or_else(|| errno(libc::EOPNOTSUPP))?;
+-            let delta = manager.ensure_delta(&content.branch, name)?;
+-            Self::refresh(content, &delta)?;
+-        }
+-        if content.write.is_none() {
+-            content.write = Some(OpenOptions::new().write(true).open(Self::backing(manager, content)?)?);
++    fn writable(&self, object: &Arc<Mutex<Content>>) -> io::Result<()> {
++        if object.lock().write.is_some() { return Ok(()); }
++        let _operation=self.manager.mutation.lock();
++        // Never enter namespace/copy-up while holding Content: publication refreshes it.
++        let copy = {
++            let c = object.lock();
++            if c.delta { None } else {
++                Some((c.branch.clone(), c.names.iter().next().cloned().ok_or_else(|| errno(libc::EOPNOTSUPP))?))
++            }
++        };
++        if let Some((branch, name)) = copy { self.manager.ensure_delta_from(&branch,&name,self.session.as_ref())?; }
++        let mut c = object.lock();
++        if c.write.is_none() {
++            let path = c.backing(&self.manager)?;
++            c.write = Some(OpenOptions::new().write(true).open(path)?);
+         }
+         Ok(())
+     }
+     pub(crate) fn open(&mut self, ino: u64, branch: &str, path: &str, flags: i32) -> io::Result<u64> {
++        let manager = self.manager.clone(); let _operation = manager.mutation.lock();
+         let mode = flags & libc::O_ACCMODE;
+         if mode != libc::O_RDONLY && mode != libc::O_WRONLY && mode != libc::O_RDWR { return Err(errno(libc::EINVAL)); }
+         if flags & libc::O_TRUNC != 0 && mode == libc::O_RDONLY { return Err(errno(libc::EBADF)); }
+         let binding = self.binding()?;
+-        if !self.manager.is_branch_valid(branch) { return Err(errno(libc::ESTALE)); }
+-        let fh = self.next; self.next = self.next.checked_add(1).ok_or_else(|| errno(libc::EMFILE))?;
+-        let key = (branch.to_string(), path.to_string());
+-        let id = if let Some(id) = self.named_id(branch, path) { id } else {
+-            let resolved = self.manager.resolve_path(branch, path)
+-                .map_err(|_| errno(libc::ENOENT))?.ok_or_else(|| errno(libc::ENOENT))?;
+-            if !resolved.symlink_metadata()?.is_file() { return Err(errno(libc::EINVAL)); }
+-            let delta = self.manager.with_branch(branch, |b| Ok(b.delta_path(path))).map_err(|_| errno(libc::ESTALE))?;
+-            self.contents.insert(fh, Content { branch: branch.into(), name: Some(path.into()), binding,
+-                read: None, write: None, delta: resolved == delta, references: 0, writers: 0, orphan_charge: None });
+-            self.names.insert(key, fh); fh
+-        };
+-        // Pure write-only open does not require read permission or copy up.
+-        if mode != libc::O_WRONLY {
+-            if let Err(error) = Self::pin_read(&self.manager, self.contents.get_mut(&id).unwrap()) {
+-                if self.contents[&id].references == 0 {
+-                    self.contents.remove(&id); self.names.remove(&(branch.into(), path.into()));
+-                }
+-                return Err(error);
++        let branch_generation=manager.branch_generation(branch).ok_or_else(||errno(libc::ESTALE))?;
++        let object = manager.shared_content(branch, path)?;
++        let access={
++            let mut c = object.lock();
++            if mode != libc::O_WRONLY && c.read.is_none() {
++                let resolved = c.backing(&manager)?; c.pin_read(&resolved)?;
+             }
+-        }
+-        let content = self.contents.get_mut(&id).unwrap();
+-        content.references += 1; if mode != libc::O_RDONLY { content.writers += 1; }
+-        self.handles.insert(fh, Handle { object: id, ino, flags });
++            c.access.opened(self.session.as_ref().unwrap(),mode!=libc::O_RDONLY)?;
++            if mode != libc::O_RDONLY { c.writers += 1; }
++            c.access.clone()
++        };
++        let fh = self.next; self.next = self.next.checked_add(1).ok_or_else(|| errno(libc::EMFILE))?;
++        self.handles.insert(fh,Handle {object,ino,flags,binding,branch_generation,access});
+         if flags & libc::O_TRUNC != 0 {
+-            if let Err(e) = self.truncate(fh, ino, 0) { let _ = self.release(fh, ino); return Err(e); }
++            if let Err(error) = self.truncate(fh, ino, 0) { let _ = self.release(fh, ino); return Err(error); }
+         }
+         Ok(fh)
+     }
+@@ -130,60 +144,64 @@ impl OpenFiles {
+         let h = self.handle(fh, ino)?;
+         if h.flags & libc::O_ACCMODE == libc::O_WRONLY { return Err(errno(libc::EBADF)); }
+         if offset < 0 { return Err(errno(libc::EINVAL)); }
+-        let id = h.object; let content = self.contents.get_mut(&id).unwrap();
+-        Self::pin_read(&self.manager, content)?;
++        let c = h.object.lock();
+         let mut data = vec![0; size as usize];
+-        let n = content.read.as_ref().unwrap().read_at(&mut data, offset as u64)?;
++        let n = c.read.as_ref().ok_or_else(|| errno(libc::EBADF))?.read_at(&mut data, offset as u64)?;
+         data.truncate(n); Ok(data)
+     }
+     pub(crate) fn write(&mut self, fh: u64, ino: u64, offset: i64, data: &[u8]) -> io::Result<usize> {
+         let h = self.handle(fh, ino)?;
+         if h.flags & libc::O_ACCMODE == libc::O_RDONLY { return Err(errno(libc::EBADF)); }
+         if offset < 0 { return Err(errno(libc::EINVAL)); }
+-        let (id, append) = (h.object, h.flags & libc::O_APPEND != 0);
+-        let c = self.contents.get_mut(&id).unwrap(); Self::writable(&self.manager, c)?;
+-        let file = c.write.as_ref().unwrap(); let old = file.metadata()?.len();
+-        let at = if append { old } else { offset as u64 };
++        let _permit=h.access.reserve_mutation(self.session.as_ref().unwrap(),false)?;
++        self.writable(&h.object)?;
++        let mut c = h.object.lock(); let file = c.write.as_ref().unwrap();
++        let old = file.metadata()?.len();
++        let at = if h.flags & libc::O_APPEND != 0 { old } else { offset as u64 };
+         let end = at.checked_add(data.len() as u64).ok_or_else(|| errno(libc::EFBIG))?;
+-        self.manager.quota.check(end.saturating_sub(old)).map_err(errno)?;
+-        let n = file.write_at(data, at)?;
++        let reserved = end.saturating_sub(old); self.manager.quota.reserve(reserved).map_err(errno)?;
++        let n = match file.write_at(data, at) { Ok(n) => n, Err(e) => { self.manager.quota.sub(reserved); return Err(e); } };
+         let growth = if n == 0 { 0 } else { (at + n as u64).saturating_sub(old) };
+-        self.manager.quota.add(growth);
++        self.manager.quota.sub(reserved - growth);
+         if let Some(charge) = &mut c.orphan_charge { *charge += growth; }
+         Ok(n)
+     }
+     pub(crate) fn truncate(&mut self, fh: u64, ino: u64, size: u64) -> io::Result<()> {
+         let h = self.handle(fh, ino)?;
+         if h.flags & libc::O_ACCMODE == libc::O_RDONLY { return Err(errno(libc::EBADF)); }
+-        let id = h.object; let c = self.contents.get_mut(&id).unwrap(); Self::writable(&self.manager, c)?;
+-        let file = c.write.as_ref().unwrap(); let old = file.metadata()?.len();
+-        self.manager.quota.check(size.saturating_sub(old)).map_err(errno)?;
+-        file.set_len(size)?;
+-        if size > old { self.manager.quota.add(size-old); } else { self.manager.quota.sub(old-size); }
++        let _permit=h.access.reserve_mutation(self.session.as_ref().unwrap(),false)?;
++        self.writable(&h.object)?;
++        let mut c = h.object.lock(); let file = c.write.as_ref().unwrap(); let old = file.metadata()?.len();
++        let growth = size.saturating_sub(old); self.manager.quota.reserve(growth).map_err(errno)?;
++        if let Err(error) = file.set_len(size) { self.manager.quota.sub(growth); return Err(error); }
++        self.manager.quota.sub(old.saturating_sub(size));
+         if let Some(charge) = &mut c.orphan_charge { *charge = size; }
+         Ok(())
+     }
+     pub(crate) fn metadata(&self, fh: u64, ino: u64) -> io::Result<(Metadata, u64, u32)> {
+-        let h = self.handle(fh, ino)?; let c = &self.contents[&h.object];
++        let h = self.handle(fh, ino)?;
++        let slow={let c=h.object.lock(); c.write.is_none() && c.read.is_none()};
++        let _operation=slow.then(||self.manager.mutation.lock());
++        let c = h.object.lock();
+         let meta = if let Some(file) = c.write.as_ref().or(c.read.as_ref()) { file.metadata()? }
+-            else { fs::metadata(Self::backing(&self.manager, c)?)? };
+-        Ok((meta, h.ino, if c.name.is_some() { 1 } else { 0 }))
++            else { fs::metadata(c.backing(&self.manager)?)? };
++        Ok((meta, h.ino, c.names.len() as u32))
+     }
+     pub(crate) fn setattr(&mut self, fh: u64, ino: u64, mode: Option<u32>, uid: Option<u32>, gid: Option<u32>, atime: Option<fuser::TimeOrNow>, mtime: Option<fuser::TimeOrNow>) -> io::Result<()> {
+-        let id = self.handle(fh, ino)?.object;
+-        let c = self.contents.get_mut(&id).unwrap();
+-        // Metadata operations are legal on a readonly handle. Never write the
+-        // inherited source, but an owned delta can use either retained pin.
+-        if !c.delta || (c.read.is_none() && c.write.is_none()) {
+-            Self::writable(&self.manager, c)?;
+-        }
+-        let file = c.write.as_ref().or(c.read.as_ref()).unwrap();
++        let h = self.handle(fh, ino)?;
++        let _permit=h.access.reserve_mutation(self.session.as_ref().unwrap(),true)?;
++        let needs_pin = { let c = h.object.lock(); !c.delta || (c.read.is_none() && c.write.is_none()) };
++        if needs_pin { self.writable(&h.object)?; }
++        let c = h.object.lock();
+         use std::os::fd::AsRawFd;
+         use std::os::unix::fs::PermissionsExt;
+         if uid.is_some() || gid.is_some() {
++            let file=c.write.as_ref().or(c.read.as_ref()).unwrap();
+             if unsafe { libc::fchown(file.as_raw_fd(), uid.unwrap_or(u32::MAX), gid.unwrap_or(u32::MAX)) } != 0 { return Err(io::Error::last_os_error()); }
+         }
+-        if let Some(mode) = mode { file.set_permissions(fs::Permissions::from_mode(mode))?; }
++        if let Some(mode) = mode {
++            c.write.as_ref().or(c.read.as_ref()).unwrap().set_permissions(fs::Permissions::from_mode(mode))?;
++        }
+         if atime.is_some() || mtime.is_some() {
+             fn time(t: Option<fuser::TimeOrNow>) -> io::Result<libc::timespec> {
+                 Ok(match t {
+@@ -196,60 +214,33 @@ impl OpenFiles {
+                 })
+             }
+             let times = [time(atime)?, time(mtime)?];
++            let file=c.write.as_ref().or(c.read.as_ref()).unwrap();
+             if unsafe { libc::futimens(file.as_raw_fd(), times.as_ptr()) } != 0 { return Err(io::Error::last_os_error()); }
+         }
+         Ok(())
+     }
+     pub(crate) fn release(&mut self, fh: u64, ino: u64) -> io::Result<()> {
+         if self.handles.get(&fh).map(|h| h.ino) != Some(ino) { return Err(errno(libc::EBADF)); }
+-        let h = self.handles.remove(&fh).unwrap(); let c = self.contents.get_mut(&h.object).unwrap();
+-        c.references -= 1; if h.flags & libc::O_ACCMODE != libc::O_RDONLY { c.writers -= 1; }
+-        if c.references == 0 {
+-            let c = self.contents.remove(&h.object).unwrap();
+-            if let Some(name) = c.name { let key = (c.branch, name); if self.names.get(&key) == Some(&h.object) { self.names.remove(&key); } }
+-            if let Some(bytes) = c.orphan_charge { self.manager.quota.sub(bytes); }
+-        }
+-        Ok(())
++        let h = self.handles.remove(&fh).unwrap();
++        h.object.lock().closed(h.flags,self.session.as_ref());
++        drop(h); // Last owner releases the orphan charge, including across mounts.
++        self.manager.check_healthy()
+     }
+-    // Pin before the namespace loses a name; charge still belongs to named delta.
++    #[cfg(test)]
+     pub(crate) fn prepare_namespace(&mut self, branch: &str, path: &str) -> io::Result<bool> {
+-        if let Some(id) = self.named_id(branch, path) {
+-            let c = self.contents.get_mut(&id).unwrap();
+-            if c.writers > 0 { Self::writable(&self.manager, c)?; } else { Self::pin_read(&self.manager, c)?; }
+-            return Ok(c.delta);
+-        }
+-        Ok(false)
+-    }
+-    pub(crate) fn refresh_named(&mut self, branch: &str, path: &str) -> io::Result<()> {
+-        if let Some(id) = self.named_id(branch, path) {
+-            let c = self.contents.get_mut(&id).unwrap();
+-            let delta = self.manager.with_branch(branch, |b| Ok(b.delta_path(path))).map_err(|_| errno(libc::ESTALE))?;
+-            Self::refresh(c, &delta)?;
+-        }
+-        Ok(())
+-    }
+-    pub(crate) fn unlinked(&mut self, branch: &str, path: &str, delta_bytes: u64) {
+-        if let Some(id) = self.named_id(branch, path) {
+-            self.names.remove(&(branch.into(), path.into()));
+-            let c = self.contents.get_mut(&id).unwrap(); c.name = None;
+-            if c.delta { c.orphan_charge = Some(delta_bytes); }
+-        }
+-    }
+-    pub(crate) fn renamed(&mut self, branch: &str, from: &str, to: &str, victim_bytes: u64) {
+-        if from == to { return; }
+-        self.unlinked(branch, to, victim_bytes);
+-        if let Some(id) = self.named_id(branch, from) {
+-            self.names.remove(&(branch.into(), from.into()));
+-            self.contents.get_mut(&id).unwrap().name = Some(to.into());
+-            self.names.insert((branch.into(), to.into()), id);
+-        }
+-    }
++        self.manager.prepare_content_from(branch,path,self.session.as_ref())
++    }
++    #[cfg(test)]
++    pub(crate) fn refresh_named(&mut self, _branch: &str, _path: &str) -> io::Result<()> { self.manager.check_healthy() }
++    #[cfg(test)]
++    pub(crate) fn unlinked(&mut self, _branch: &str, _path: &str, _delta_bytes: u64) {}
++    #[cfg(test)]
++    pub(crate) fn renamed(&mut self, _branch: &str, _from: &str, _to: &str, _victim_bytes: u64) {}
+ }
++
+ impl Drop for OpenFiles {
+     fn drop(&mut self) {
+-        for c in self.contents.values_mut() {
+-            if let Some(bytes) = c.orphan_charge.take() { self.manager.quota.sub(bytes); }
+-        }
++        for (_,handle) in self.handles.drain(){handle.object.lock().closed(handle.flags,self.session.as_ref());}
+     }
+ }
+ 
+@@ -275,6 +266,372 @@ mod tests {
+     }
+     impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.root); } }
+ 
++    fn linked_fixture() -> Fixture {
++        let root = std::env::temp_dir().join(format!("branchfs-links-{}", uuid::Uuid::new_v4()));
++        let base = root.join("base"); fs::create_dir_all(base.join("directory")).unwrap();
++        fs::write(base.join("file"), b"parent").unwrap();
++        fs::hard_link(base.join("file"), base.join("directory/alias")).unwrap();
++        fs::write(base.join("independent"), b"parent").unwrap();
++        let manager = Arc::new(BranchManager::new(root.join("store"), base, root.join("workspace"), Some(4096)).unwrap());
++        let mount = root.join("mount"); manager.set_mount_branch(&mount, "main");
++        let files = OpenFiles::new(manager.clone(), mount);
++        Fixture { root, manager, files }
++    }
++
++    #[test]
++    fn hardlink_crossmount_protected_write_is_explicitly_rejected() {
++        let mut f=linked_fixture();
++        let reader=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.read(reader,7,0,20).unwrap(),b"parent");
++        let mount=f.root.join("second-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);
++        assert_eq!(other.open(9,"main","/directory/alias",libc::O_RDWR).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        assert_eq!(f.manager.quota.used(),0);assert!(!f.delta("/file").exists());
++        assert_eq!(f.files.read(reader,7,0,20).unwrap(),b"parent");
++    }
++
++    #[test]
++    fn hardlink_closed_foreign_cache_history_blocks_writer() {
++        let mut f=linked_fixture();
++        let reader=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.read(reader,7,0,20).unwrap(),b"parent");f.files.release(reader,7).unwrap();
++        let mount=f.root.join("second-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);
++        assert_eq!(other.open(9,"main","/directory/alias",libc::O_RDWR).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        assert_eq!(f.manager.quota.used(),0);assert!(!f.delta("/file").exists());
++    }
++
++    #[test]
++    fn hardlink_foreign_readonly_open_waits_for_writer_close_then_blocks_new_writes() {
++        let mut f=linked_fixture();
++        let writer=f.files.open(7,"main","/file",libc::O_RDWR).unwrap();
++        let mount=f.root.join("second-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);
++        assert_eq!(other.open(9,"main","/directory/alias",libc::O_RDONLY).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        f.files.release(writer,7).unwrap();
++        let reader=other.open(9,"main","/directory/alias",libc::O_RDONLY).unwrap();
++        assert_eq!(other.read(reader,9,0,20).unwrap(),b"parent");other.release(reader,9).unwrap();
++        assert_eq!(f.files.open(7,"main","/file",libc::O_RDWR).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        assert_eq!(other.open(9,"main","/directory/alias",libc::O_RDWR).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        assert_eq!(f.manager.quota.used(),0);
++    }
++
++    #[test]
++    fn hardlink_singleton_upgrade_rejects_closed_multimount_history_before_copyup() {
++        let mut f=Fixture::new();
++        let first=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.read(first,7,0,20).unwrap(),b"parent");f.files.release(first,7).unwrap();
++        let mount=f.root.join("second-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);
++        let second=other.open(9,"main","/file",libc::O_RDONLY).unwrap();
++        assert_eq!(other.read(second,9,0,20).unwrap(),b"parent");other.release(second,9).unwrap();
++        let error=f.manager.link_entry("main","/file","/new-alias").unwrap_err();
++        assert!(matches!(error,crate::error::BranchError::Io(ref e) if e.raw_os_error()==Some(libc::EOPNOTSUPP)));
++        assert!(!f.delta("/file").exists());assert_eq!(f.manager.quota.used(),0);
++        assert!(f.manager.resolve_path("main","/new-alias").unwrap().is_none());
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(),b"parent");
++    }
++
++    #[test]
++    fn hardlink_protection_stays_after_link_count_returns_to_one() {
++        let mut f=linked_fixture();
++        f.manager.remove_entry_retained_from("main","/directory/alias",false,false,f.files.origin()).unwrap();
++        let reader=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.metadata(reader,7).unwrap().2,1);f.files.release(reader,7).unwrap();
++        let mount=f.root.join("second-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);
++        assert_eq!(other.open(9,"main","/file",libc::O_RDWR).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        assert_eq!(f.manager.quota.used(),0);
++    }
++
++    #[test]
++    fn hardlink_finished_session_path_reuse_gets_new_incarnation() {
++        let mut f=linked_fixture();
++        let old=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();
++        assert_eq!(f.files.read(old,7,0,20).unwrap(),b"parent");f.files.release(old,7).unwrap();
++        let mount=f.files.mount.clone();f.manager.unregister_mount(&mount);f.manager.set_mount_branch(&mount,"main");
++        let mut replacement=OpenFiles::new(f.manager.clone(),mount);
++        let writer=replacement.open(9,"main","/file",libc::O_RDWR).unwrap();replacement.write(writer,9,0,b"change").unwrap();
++        assert_eq!(f.files.open(7,"main","/file",libc::O_RDONLY).unwrap_err().raw_os_error(),Some(libc::ESTALE));
++        assert_eq!(replacement.read(writer,9,0,20).unwrap(),b"change");
++    }
++
++    #[test]
++    fn hardlink_recovery_marker_rejects_startup_before_touching_branches() {
++        let f = linked_fixture();
++        fs::write(f.manager.storage_path.join(".branchfs-operation"), b"interrupted publication").unwrap();
++        let sentinel = f.manager.storage_path.join("branches/sentinel");
++        fs::write(&sentinel, b"retain").unwrap();
++        assert!(BranchManager::new(f.manager.storage_path.clone(), f.manager.base_path.clone(), f.root.join("again"), None).is_err());
++        assert_eq!(fs::read(sentinel).unwrap(), b"retain");
++    }
++
++    #[test]
++    fn hardlink_nested_commit_and_abort_release_distinct_snapshots() {
++        use std::os::unix::fs::MetadataExt;
++        let f = linked_fixture();
++        f.manager.create_branch("parent", "main").unwrap();
++        f.manager.create_branch("child", "parent").unwrap();
++        assert_eq!(f.manager.quota.used(), 24);
++        let changed = f.manager.ensure_delta("child", "/file").unwrap();
++        fs::write(changed, b"nested").unwrap();
++        assert_eq!(f.manager.quota.used(), 30);
++        f.manager.commit("child").unwrap();
++        let a = f.manager.resolve_path("parent", "/file").unwrap().unwrap();
++        let b = f.manager.resolve_path("parent", "/directory/alias").unwrap().unwrap();
++        assert_eq!(a.metadata().unwrap().ino(), b.metadata().unwrap().ino());
++        assert_eq!(fs::read(b).unwrap(), b"nested");
++        assert_eq!(f.manager.quota.used(), 18);
++        f.manager.abort("parent").unwrap();
++        assert_eq!(f.manager.quota.used(), 0);
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
++    }
++
++    #[test]
++    fn hardlink_writer_counts_release_and_drop_without_forgetting_history() {
++        let mut f=linked_fixture();
++        let first=f.files.open(7,"main","/file",libc::O_RDWR).unwrap();
++        let _same=f.files.open(7,"main","/directory/alias",libc::O_RDWR).unwrap();
++        let mount=f.root.join("other-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);
++        assert_eq!(other.open(9,"main","/directory/alias",libc::O_RDONLY).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        f.files.release(first,7).unwrap();
++        assert_eq!(other.open(9,"main","/directory/alias",libc::O_RDONLY).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        let replacement=OpenFiles::new(f.manager.clone(),f.files.mount.clone());
++        drop(std::mem::replace(&mut f.files,replacement));
++        let reader=other.open(9,"main","/directory/alias",libc::O_RDONLY).unwrap();other.release(reader,9).unwrap();
++        assert_eq!(f.files.open(7,"main","/file",libc::O_RDWR).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++    }
++
++    #[test]
++    fn hardlink_metadata_reservation_blocks_foreign_ro_until_drop() {
++        let mut f=linked_fixture();
++        let reader=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();
++        f.files.release(reader,7).unwrap();
++        let mount=f.root.join("other-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);
++        let access=f.manager.access_for_path("main","/file").unwrap();
++        let permit=access.reserve_mutation(f.files.origin().unwrap(),true).unwrap();
++        assert_eq!(other.open(9,"main","/directory/alias",libc::O_RDONLY).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        drop(permit);
++        let peer=other.open(9,"main","/directory/alias",libc::O_RDONLY).unwrap();
++        assert_eq!(other.read(peer,9,0,20).unwrap(),b"parent");other.release(peer,9).unwrap();
++        assert_eq!(f.files.open(7,"main","/file",libc::O_RDWR).unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        assert_eq!(f.manager.quota.used(),0);
++    }
++
++    #[test]
++    fn hardlink_abort_retains_snapshot_charge_until_last_stale_fd_closes() {
++        let mut f=linked_fixture();f.manager.create_branch("child","main").unwrap();
++        let reader=f.files.open(7,"child","/directory/alias",libc::O_RDONLY).unwrap();
++        assert_eq!(f.manager.quota.used(),12);
++        f.manager.abort_from("child",f.files.origin()).unwrap();assert_eq!(f.manager.quota.used(),6);
++        assert_eq!(f.files.read(reader,7,0,20).unwrap_err().raw_os_error(),Some(libc::ESTALE));
++        f.files.release(reader,7).unwrap();assert_eq!(f.manager.quota.used(),0);
++    }
++
++    #[test]
++    fn hardlink_untouched_stale_fd_keeps_same_backing_owner_after_commit() {
++        let mut f=linked_fixture();f.manager.ensure_delta("main","/file").unwrap();
++        let reader=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();
++        f.manager.create_branch("child","main").unwrap();f.manager.commit("child").unwrap();
++        f.manager.remove_entry_retained_from("main","/file",false,false,f.files.origin()).unwrap();
++        f.manager.remove_entry_retained_from("main","/directory/alias",false,false,f.files.origin()).unwrap();
++        assert_eq!(f.manager.quota.used(),6);
++        f.files.release(reader,7).unwrap();assert_eq!(f.manager.quota.used(),0);
++    }
++
++    #[test]
++    fn hardlink_aborted_branch_name_reuse_does_not_revive_old_fd() {
++        let mut f=linked_fixture();f.manager.create_branch("child","main").unwrap();
++        let old=f.files.open(7,"child","/file",libc::O_RDONLY).unwrap();
++        f.manager.abort_from("child",f.files.origin()).unwrap();f.manager.create_branch("child","main").unwrap();
++        assert_eq!(f.files.read(old,7,0,20).unwrap_err().raw_os_error(),Some(libc::ESTALE));
++        f.files.release(old,7).unwrap();assert_eq!(f.manager.quota.used(),12);
++        f.manager.abort("child").unwrap();assert_eq!(f.manager.quota.used(),0);
++    }
++
++    #[test]
++    fn hardlink_unscoped_manager_mutation_cannot_bypass_closed_history() {
++        let mut f=linked_fixture();
++        let reader=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();f.files.release(reader,7).unwrap();
++        assert_eq!(f.manager.ensure_delta("main","/file").unwrap_err().raw_os_error(),Some(libc::EOPNOTSUPP));
++        for error in [f.manager.remove_entry("main","/file",false).unwrap_err(),
++            f.manager.rename_entry("main","/file","/renamed",false).unwrap_err(),
++            f.manager.rename_entry("main","/directory","/moved",false).unwrap_err(),
++            f.manager.link_entry("main","/file","/new-alias").unwrap_err()] {
++            assert!(matches!(error,crate::error::BranchError::Io(ref e) if e.raw_os_error()==Some(libc::EOPNOTSUPP)));
++        }
++        assert_eq!(f.manager.quota.used(),0);assert!(!f.delta("/file").exists());assert!(!f.delta("/directory").exists());
++        assert!(f.manager.resolve_path("main","/file").unwrap().is_some());
++        assert!(f.manager.resolve_path("main","/renamed").unwrap().is_none());
++        assert!(!f.manager.storage_path.join(".branchfs-operation").exists());
++    }
++
++    #[test]
++    fn hardlink_commit_checks_parent_protected_history_before_staging() {
++        let mut f=linked_fixture();
++        let reader=f.files.open(7,"main","/file",libc::O_RDONLY).unwrap();f.files.release(reader,7).unwrap();
++        f.manager.create_branch("child","main").unwrap();
++        let path=f.manager.ensure_delta("child","/file").unwrap();fs::write(path,b"child!").unwrap();
++        let before=f.manager.quota.used();
++        let epoch=f.manager.get_epoch();let binding=f.manager.get_mount_binding(&f.files.mount);
++        let error=f.manager.commit("child").unwrap_err();
++        assert!(matches!(error,crate::error::BranchError::Io(ref e) if e.raw_os_error()==Some(libc::EOPNOTSUPP)));
++        assert_eq!(crate::fs::BranchFs::control_errno(&error),libc::EOPNOTSUPP);
++        let foreign=f.root.join("foreign-control");f.manager.set_mount_branch(&foreign,"main");
++        let origin=f.manager.mount_session(&foreign).unwrap();
++        let error=f.manager.commit_from("child",Some(&origin)).unwrap_err();
++        assert_eq!(crate::fs::BranchFs::control_errno(&error),libc::EOPNOTSUPP);
++        assert_eq!(f.manager.quota.used(),before);assert!(f.manager.is_branch_valid("child"));
++        assert_eq!(f.manager.get_epoch(),epoch);assert_eq!(f.manager.get_mount_binding(&f.files.mount),binding);
++        assert_eq!(f.manager.get_mount_branch(&foreign).as_deref(),Some("main"));
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(),b"parent");
++        let child=f.manager.resolve_path("child","/directory/alias").unwrap().unwrap();
++        assert_eq!(fs::read(child).unwrap(),b"child!");assert_eq!(f.manager.visible_nlink("child","/file"),2);
++        assert!(!f.manager.storage_path.join(".branchfs-operation").exists());
++        f.manager.commit_from("child",f.files.origin()).unwrap();
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(),b"child!");
++    }
++
++    #[test]
++    fn hardlink_orphan_keeps_sticky_state_when_name_is_recreated() {
++        let mut f=linked_fixture();let old=f.files.open(7,"main","/file",libc::O_RDWR).unwrap();
++        f.files.write(old,7,0,b"change").unwrap();
++        f.manager.remove_entry_retained_from("main","/file",false,false,f.files.origin()).unwrap();
++        f.manager.remove_entry_retained_from("main","/directory/alias",false,false,f.files.origin()).unwrap();
++        assert!(f.files.handles[&old].access.protected.load(std::sync::atomic::Ordering::Relaxed));
++        assert_eq!(f.files.metadata(old,7).unwrap().2,0);
++        f.manager.create_entry("main","/file",crate::branch::EntryKind::File,0o600,unsafe{libc::geteuid()},unsafe{libc::getegid()}).unwrap();
++        let mount=f.root.join("new-object-mount");f.manager.set_mount_branch(&mount,"main");
++        let mut other=OpenFiles::new(f.manager.clone(),mount);let new=other.open(9,"main","/file",libc::O_RDWR).unwrap();
++        other.write(new,9,0,b"new").unwrap();f.files.write(old,7,0,b"orphan").unwrap();
++        assert_eq!(other.read(new,9,0,20).unwrap(),b"new");assert_eq!(f.files.read(old,7,0,20).unwrap(),b"orphan");
++        f.files.release(old,7).unwrap();other.release(new,9).unwrap();assert_eq!(f.manager.quota.used(),3);
++    }
++
++    #[test]
++    fn hardlink_copyup_is_one_object_and_two_names_before_any_lookup() {
++        use std::os::unix::fs::MetadataExt;
++        let f = linked_fixture();
++        let path = f.manager.ensure_delta("main", "/directory/alias").unwrap();
++        let other = f.manager.resolve_path("main", "/file").unwrap().unwrap();
++        assert_eq!(path.metadata().unwrap().ino(), other.metadata().unwrap().ino());
++        assert_eq!(f.manager.quota.used(), 6);
++        fs::write(path, b"changed").unwrap();
++        assert_eq!(fs::read(other).unwrap(), b"changed");
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
++        assert_eq!(fs::read(f.manager.resolve_path("main", "/independent").unwrap().unwrap()).unwrap(), b"parent");
++    }
++
++    #[test]
++    fn hardlink_preopened_alias_readers_refresh_together() {
++        let mut f = linked_fixture();
++        let first = f.files.open(7, "main", "/file", libc::O_RDONLY).unwrap();
++        let second = f.files.open(7, "main", "/directory/alias", libc::O_RDWR).unwrap();
++        f.files.write(second, 7, 0, b"change").unwrap();
++        assert_eq!(f.files.read(first, 7, 0, 20).unwrap(), b"change");
++        assert_eq!(f.files.metadata(first, 7).unwrap().2, 2);
++        f.files.truncate(second, 7, 3).unwrap();
++        assert_eq!(f.files.read(first, 7, 0, 20).unwrap(), b"cha");
++        assert_eq!(f.manager.quota.used(), 3);
++    }
++
++    #[test]
++    fn hardlink_snapshot_and_commit_preserve_group_without_parent_linkage() {
++        use std::os::unix::fs::MetadataExt;
++        let f = linked_fixture();
++        f.manager.create_branch("child", "main").unwrap();
++        let a = f.manager.resolve_path("child", "/file").unwrap().unwrap();
++        let b = f.manager.resolve_path("child", "/directory/alias").unwrap().unwrap();
++        assert_eq!(a.metadata().unwrap().ino(), b.metadata().unwrap().ino());
++        assert_ne!(a.metadata().unwrap().ino(), f.manager.base_path.join("file").metadata().unwrap().ino());
++        let delta = f.manager.ensure_delta("child", "/file").unwrap();
++        fs::write(delta, b"child!").unwrap();
++        assert_eq!(fs::read(f.manager.resolve_path("child", "/directory/alias").unwrap().unwrap()).unwrap(), b"child!");
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
++        f.manager.commit("child").unwrap();
++        let a = f.manager.resolve_path("main", "/file").unwrap().unwrap();
++        let b = f.manager.resolve_path("main", "/directory/alias").unwrap().unwrap();
++        assert_eq!(a.metadata().unwrap().ino(), b.metadata().unwrap().ino());
++        assert_eq!(fs::read(b).unwrap(), b"child!");
++    }
++
++    #[test]
++    fn hardlink_nonlast_unlink_keeps_charge_and_open_group() {
++        let mut f = linked_fixture();
++        let first = f.files.open(7, "main", "/file", libc::O_RDWR).unwrap();
++        let second = f.files.open(7, "main", "/directory/alias", libc::O_RDONLY).unwrap();
++        f.files.write(first, 7, 0, b"change").unwrap();
++        let retain = f.files.prepare_namespace("main", "/file").unwrap();
++        let bytes = f.manager.remove_entry_retained_from("main","/file",false,retain,f.files.origin()).unwrap();
++        f.files.unlinked("main", "/file", bytes);
++        assert_eq!(f.files.metadata(first, 7).unwrap().2, 1);
++        assert_eq!(f.manager.quota.used(), 6);
++        f.files.release(first, 7).unwrap();
++        assert_eq!(f.files.read(second, 7, 0, 20).unwrap(), b"change");
++        f.files.release(second, 7).unwrap();
++        assert_eq!(f.manager.quota.used(), 6);
++        f.manager.remove_entry_retained_from("main","/directory/alias",false,false,f.files.origin()).unwrap();
++        assert_eq!(f.manager.quota.used(), 0);
++    }
++
++    #[test]
++    fn hardlink_concurrent_copyup_has_one_delta_charge() {
++        use std::os::unix::fs::MetadataExt;
++        let f = linked_fixture();
++        let barrier = Arc::new(std::sync::Barrier::new(3));
++        let threads: Vec<_> = ["/file", "/directory/alias"].into_iter().map(|name| {
++            let manager = f.manager.clone(); let barrier = barrier.clone();
++            std::thread::spawn(move || { barrier.wait(); manager.ensure_delta("main", name).unwrap() })
++        }).collect();
++        barrier.wait();
++        let paths: Vec<_> = threads.into_iter().map(|thread| thread.join().unwrap()).collect();
++        assert_eq!(paths[0].metadata().unwrap().ino(), paths[1].metadata().unwrap().ino());
++        assert_eq!(f.manager.quota.used(), 6);
++    }
++
++    #[test]
++    fn hardlink_snapshot_length_quota_is_per_backing_object() {
++        let f = linked_fixture();
++        f.manager.create_branch("child", "main").unwrap();
++        // One six-byte group and an independent six-byte equal-content file.
++        assert_eq!(f.manager.quota.used(), 12);
++        f.manager.ensure_delta("child", "/file").unwrap();
++        assert_eq!(f.manager.quota.used(), 18);
++        f.manager.abort("child").unwrap();
++        assert_eq!(f.manager.quota.used(), 0);
++    }
++
++    #[test]
++    fn hardlink_directory_rename_preserves_external_alias_and_preopened_fd() {
++        use std::os::unix::fs::MetadataExt;
++        let mut f = linked_fixture();
++        let reader = f.files.open(7, "main", "/directory/alias", libc::O_RDONLY).unwrap();
++        f.manager.ensure_delta("main", "/directory").unwrap();
++        f.files.refresh_named("main", "/directory").unwrap();
++        let bytes = f.manager.rename_entry_from("main","/directory","/moved",false,f.files.origin()).unwrap();
++        f.files.renamed("main", "/directory", "/moved", bytes);
++        assert!(f.manager.resolve_path("main", "/directory/alias").unwrap().is_none());
++        let moved = f.manager.resolve_path("main", "/moved/alias").unwrap().unwrap();
++        let outside = f.manager.resolve_path("main", "/file").unwrap().unwrap();
++        assert_eq!(moved.metadata().unwrap().ino(), outside.metadata().unwrap().ino());
++        let writer = f.files.open(7, "main", "/moved/alias", libc::O_RDWR).unwrap();
++        f.files.write(writer, 7, 0, b"rename").unwrap();
++        assert_eq!(f.files.read(reader, 7, 0, 20).unwrap(), b"rename");
++        assert_eq!(fs::read(outside).unwrap(), b"rename");
++        assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
++    }
++
++    #[test]
++    fn hardlink_same_inode_rename_keeps_both_names() {
++        let f = linked_fixture(); f.manager.ensure_delta("main", "/file").unwrap();
++        assert_eq!(f.manager.rename_entry("main", "/file", "/directory/alias", false).unwrap(), 0);
++        assert!(f.manager.resolve_path("main", "/file").unwrap().is_some());
++        assert!(f.manager.resolve_path("main", "/directory/alias").unwrap().is_some());
++        assert_eq!(f.manager.quota.used(), 6);
++    }
++
+     #[test]
+     fn fd_contract_lazy_open_and_shared_cow() {
+         let mut f = Fixture::new();
+@@ -429,7 +786,7 @@ mod tests {
+         let fh = f.files.open(7, "other", "/file", libc::O_RDWR).unwrap();
+         f.files.write(fh, 7, 0, b"other!").unwrap();
+         assert_eq!(fs::read(f.manager.base_path.join("file")).unwrap(), b"parent");
+-        f.manager.switch_mount_branch(&f.files.mount, "other"); f.manager.switch_mount_branch(&f.files.mount, "main");
++        f.manager.switch_mount_branch(&f.files.mount, "other").unwrap(); f.manager.switch_mount_branch(&f.files.mount, "main").unwrap();
+         assert_eq!(f.files.write(fh, 7, 0, b"bad").unwrap_err().raw_os_error(), Some(libc::ESTALE));
+         f.files.release(fh, 7).unwrap();
+         let other = f.files.open(8, "other", "/file", libc::O_RDWR).unwrap();

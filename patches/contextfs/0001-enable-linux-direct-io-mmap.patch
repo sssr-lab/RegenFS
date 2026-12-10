@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(contextfs): request direct-I/O shared mmap on Linux
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/cas/platform/linux/fuse_adapter.cpp b/src/cas/platform/linux/fuse_adapter.cpp
+index d6066ed..782afeb 100644
+--- a/src/cas/platform/linux/fuse_adapter.cpp
++++ b/src/cas/platform/linux/fuse_adapter.cpp
+@@ -12,6 +12,7 @@
+ #include <algorithm>
+ #include <cerrno>
+ #include <cstdlib>
++#include <cstdio>
+ #include <cstring>
+ #include <ctime>
+ #include <fcntl.h>
+@@ -25,6 +26,19 @@ static Daemon* get_daemon() {
+     return static_cast<Daemon*>(fuse_get_context()->private_data);
+ }
+ 
++// Shared mappings are required even for read-only mmap (for example ACCESS_READ).
++// Keep direct_io on open/create: the capability changes mmap admission only.
++static void* cas_init(struct fuse_conn_info* conn, struct fuse_config*) {
++    if (!(conn->capable & FUSE_CAP_DIRECT_IO_ALLOW_MMAP)) {
++        std::fprintf(stderr,
++                     "agentvfs: Linux shared mmap requires FUSE_CAP_DIRECT_IO_ALLOW_MMAP\n");
++    }
++    // This is required, not an optional optimization. libfuse validates want
++    // against capable and rejects initialization when the kernel lacks it.
++    conn->want |= FUSE_CAP_DIRECT_IO_ALLOW_MMAP;
++    return fuse_get_context()->private_data;
++}
++
+ // Resolve the branch for a path-based FUSE op from the caller's PID. The
+ // returned shared_ptr keeps the BranchContext alive for the op's duration
+ // even if delete_branch races.
+@@ -676,6 +690,7 @@ static int cas_read_buf(const char*, struct fuse_bufvec** out, size_t size,
+ }
+ 
+ static void fill_fuse_ops(struct fuse_operations& ops) {
++    ops.init      = cas_init;
+     ops.getattr   = cas_getattr;
+     ops.open      = cas_open;
+     ops.create    = cas_create;

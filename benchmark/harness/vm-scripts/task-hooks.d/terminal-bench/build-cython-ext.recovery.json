@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:build-cython-ext",
+  "hook": "build-cython-ext.recovery.py",
+  "fault_paths": [
+    ".agentsfs-state/install-0/lib/python3.13/site-packages/pyknotid/spacecurves/chelpers.cpython-313-x86_64-linux-gnu.so",
+    ".agentsfs-state/install-0/lib/python3.13/site-packages/pyknotid/spacecurves/ccomplexity.cpython-313-x86_64-linux-gnu.so",
+    ".agentsfs-state/install-0/lib/python3.13/site-packages/pyknotid/cinvariants.cpython-313-x86_64-linux-gnu.so"
+  ],
+  "approved_regenerable_paths": ["pyknotid/build"],
+  "sandbox_validation": "build-cython-ext.recovery-validation.sh"
+}

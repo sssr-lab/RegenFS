@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] refactor(overlayfs): share sidecar admission and path coverage checks
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index db90c346b..5ce909350 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -558,6 +558,12 @@ static int evidence_validate_writers(struct ovl_agentfs_writer_identity *writers
+ 	return 0;
+ }
+ 
++static bool evidence_pin_covers(const char *pin, u32 scope, const char *path)
++{
++	return !strcmp(pin, path) ||
++		(scope == OVL_AGENTFS_POLICY_SUBTREE && evidence_below(path, pin));
++}
++
+ static bool evidence_pinned(struct agentfs_dynamic_policy *p, const char *path)
+ {
+ 	unsigned int i;
+@@ -565,18 +571,16 @@ static bool evidence_pinned(struct agentfs_dynamic_policy *p, const char *path)
+ 	for (i = 0; i < p->nr_rules; i++) {
+ 		struct agentfs_dynamic_rule *rule = &p->rules[i];
+ 
+-		if (rule->pinned && (!strcmp(path, rule->path) ||
+-		    (rule->scope == OVL_AGENTFS_POLICY_SUBTREE &&
+-		     evidence_below(path, rule->path))))
++		if (rule->pinned && evidence_pin_covers(rule->path, rule->scope, path))
+ 			return true;
+ 	}
+ 	return false;
+ }
+ 
+-static bool evidence_pin_covers(const char *pin, u32 scope, const char *path)
++static bool evidence_admitted_sidecar(const struct agentfs_dynamic_rule *rule)
+ {
+-	return !strcmp(pin, path) ||
+-		(scope == OVL_AGENTFS_POLICY_SUBTREE && evidence_below(path, pin));
++	return !rule->pinned && rule->state == OVL_AGENTFS_POLICY_ADMITTED &&
++		rule->owner == AGENTFS_OWNER_SIDECAR;
+ }
+ 
+ /* The alias group of @path's admitted exact-file sidecar route, or zero.
+@@ -591,10 +595,7 @@ static u16 evidence_route_group(struct agentfs_dynamic_policy *p,
+ 
+ 		if (rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
+ 		    !strcmp(rule->path, path))
+-			return !rule->pinned &&
+-				rule->state == OVL_AGENTFS_POLICY_ADMITTED &&
+-				rule->owner == AGENTFS_OWNER_SIDECAR ?
+-				rule->group : 0;
++			return evidence_admitted_sidecar(rule) ? rule->group : 0;
+ 	}
+ 	return 0;
+ }
+@@ -1905,9 +1906,7 @@ bool agentfs_dynamic_release_route(struct dentry *old, struct dentry *new,
+ 			goto out;
+ 	}
+ 	r = agentfs_evidence_find(ofs, path, false);
+-	if (!route || route->pinned ||
+-	    route->state != OVL_AGENTFS_POLICY_ADMITTED ||
+-	    route->owner != AGENTFS_OWNER_SIDECAR || !r)
++	if (!route || !evidence_admitted_sidecar(route) || !r)
+ 		goto out;
+ 	release->group = route->group;
+ 	release->physical_owner = r->physical_owner;
+@@ -2067,10 +2066,8 @@ static bool evidence_admitted_exact_route(struct agentfs_dynamic_policy *p,
+ 		struct agentfs_dynamic_rule *rule = &p->rules[i];
+ 
+ 		if (!strcmp(rule->path, path))
+-			return !rule->pinned &&
+-				rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
+-				rule->state == OVL_AGENTFS_POLICY_ADMITTED &&
+-				rule->owner == AGENTFS_OWNER_SIDECAR;
++			return rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++				evidence_admitted_sidecar(rule);
+ 	}
+ 	return false;
+ }
+-- 
+2.56.0
+

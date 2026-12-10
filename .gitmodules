@@ -1,0 +1,25 @@
+[submodule "linux-6.12"]
+	path = linux-6.12
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+	shallow = true
+[submodule "benchmark/frontier-swe"]
+	path = benchmark/frontier-swe
+	url = https://github.com/Proximal-Labs/frontier-swe.git
+[submodule "benchmark/swe-marathon"]
+	path = benchmark/swe-marathon
+	url = https://github.com/abundant-ai/swe-marathon.git
+[submodule "baseline/branchfs"]
+	path = baseline/branchfs
+	url = https://github.com/multikernel/branchfs.git
+[submodule "baseline/contextfs"]
+	path = baseline/contextfs
+	url = https://github.com/thustorage/ContextFS.git
+[submodule "baseline/crab"]
+	path = baseline/crab
+	url = https://github.com/open-agent-infra/crab.git
+[submodule "baseline/deltabox"]
+	path = baseline/deltabox
+	url = https://github.com/dongyunpeng-sjtu/deltabox.git
+[submodule "pi"]
+	path = pi
+	url = https://github.com/earendil-works/pi.git

@@ -1,0 +1,16 @@
+{
+  "model": {
+    "provider": "deepseek",
+    "id": "deepseek-flash",
+    "api": "openai-completions",
+    "baseUrl": "https://api.deepseek.com/v1",
+    "apiKeyEnv": "DEEPSEEK_API_KEY",
+    "contextWindow": 1048576,
+    "maxTokens": 393216
+  },
+  "credential_policy": "shared-host-provider-v1",
+  "goal_capture": {
+    "enabled": true,
+    "verifier": false
+  }
+}

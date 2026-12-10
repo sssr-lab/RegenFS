@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "identity": "swe-marathon:vliw-kernel-optimization",
+  "id": "original-ctrf-execution-v1",
+  "entrypoint_sha256": "4ade04b60bd7eabac7ce6f91ea7d08a7feb5d7a41ee33ab9eb40f33566f15363",
+  "report_relative_path": "ctrf.json",
+  "expected_tool": {"name": "pytest", "version": "8.4.1"},
+  "source_provenance": {
+    "invocation": "uvx --with pytest==8.4.1 --with pytest-json-ctrf==0.3.5 pytest --ctrf /logs/verifier/ctrf.json /tests/test_outputs.py -rA -v --tb=short",
+    "bootstrap": "unchanged original pristine asset restoration and apt/curl/uv 0.9.7 bootstrap; original PUBLIC network policy",
+    "scope": "fresh executed original pytest evidence; binary reward preserved separately from optional diagnostic metrics; bootstrap-only zero is unqualified"
+  }
+}

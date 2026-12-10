@@ -1,0 +1,1 @@
+W4 W4S task `w4s-rb-d001`: a tree of 200 files, 201 steps each rewriting one of them, then a restore 1 steps back. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

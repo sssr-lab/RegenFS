@@ -1,0 +1,22 @@
+{
+ "files": {
+  "Cargo.toml": {
+   "sha256": "b48cf8b822b5a80868b25ae81a50490d2ed42b2c5ce81c4e4922c51e060994c6"
+  },
+  "src/lib.rs": {
+   "sha256": "bc96aec517d9a62639c81db69e1d379dcd280b63fd4bf1d9d3b6e340e0fe170f"
+  },
+  "src/main.rs": {
+   "sha256": "0ab9600e2088fbbf30154af6d3d515de46a0d8b2a924b7f9a25124d99db53601"
+  },
+  "util/Cargo.toml": {
+   "sha256": "9780df3fb4c8bd48b946af090d9b6ae7b2530931e3a3098ff087486a6465c665"
+  },
+  "util/src/lib.rs": {
+   "sha256": "c9f5fcdfe5cb923feecdeebbcae390560e059357dfe35effc204ee89b64afd70"
+  }
+ },
+ "present": [
+  "target/debug/e3a"
+ ]
+}

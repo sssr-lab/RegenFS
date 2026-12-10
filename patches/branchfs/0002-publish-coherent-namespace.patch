@@ -1,0 +1,1016 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): publish a coherent namespace for deletes and opaque directories
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/branch.rs b/src/branch.rs
+index cc18a56..221e2a7 100644
+--- a/src/branch.rs
++++ b/src/branch.rs
+@@ -1,6 +1,7 @@
+ use std::collections::{HashMap, HashSet};
+ use std::fs::{self, File};
+ use std::io::{BufRead, BufReader, Write};
++use std::os::unix::fs::MetadataExt;
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+ use std::sync::Arc;
+@@ -220,22 +221,35 @@ fn commit_side_path(target: &Path, tag: &str) -> PathBuf {
+     target.with_file_name(name)
+ }
+ 
++
++#[derive(Clone, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
++struct NamespaceState {
++    deleted: HashSet<String>,
++    opaque_dirs: HashSet<String>,
++}
++
++pub enum EntryKind {
++    File,
++    Directory,
++    Symlink(PathBuf),
++}
++
+ pub struct Branch {
+     pub name: String,
+     pub parent: Option<String>,
+     pub files_dir: PathBuf,
+     pub inherited_dir: PathBuf,
+     pub tombstones_file: PathBuf,
+-    tombstones: RwLock<HashSet<String>>,
+-    /// Number of stale (removed-from-memory-but-still-on-disk) tombstone entries.
+-    /// When this exceeds the live set size, we compact the file.
+-    tombstone_stale: AtomicU64,
+-    /// How many children have been committed (merged) into this branch.
++    namespace_file: PathBuf,
++    namespace: RwLock<NamespaceState>,
+     pub commit_count: AtomicU64,
+-    /// Parent's commit_count at the time this branch was forked.
+     pub parent_version_at_fork: u64,
+ }
+ 
++fn at_or_below(path: &str, ancestor: &str) -> bool {
++    path == ancestor || path.strip_prefix(ancestor).map(|tail| tail.starts_with('/')).unwrap_or(false)
++}
++
+ impl Branch {
+     pub fn new(
+         name: &str,
+@@ -254,7 +268,12 @@ impl Branch {
+             File::create(&tombstones_file)?;
+         }
+ 
+-        let tombstones = Self::load_tombstones(&tombstones_file)?;
++        let namespace_file = branch_dir.join("namespace.json");
++        let namespace = if namespace_file.exists() {
++            serde_json::from_reader(File::open(&namespace_file)?)?
++        } else {
++            NamespaceState { deleted: Self::load_tombstones(&tombstones_file)?, opaque_dirs: HashSet::new() }
++        };
+ 
+         Ok(Self {
+             name: name.to_string(),
+@@ -262,8 +281,8 @@ impl Branch {
+             files_dir,
+             inherited_dir,
+             tombstones_file,
+-            tombstones: RwLock::new(tombstones),
+-            tombstone_stale: AtomicU64::new(0),
++            namespace_file,
++            namespace: RwLock::new(namespace),
+             commit_count: AtomicU64::new(0),
+             parent_version_at_fork,
+         })
+@@ -280,55 +299,55 @@ impl Branch {
+         Ok(set)
+     }
+ 
+-    pub fn is_deleted(&self, path: &str) -> bool {
+-        self.tombstones.read().contains(path)
+-    }
+ 
+-    pub fn add_tombstone(&self, path: &str) -> Result<()> {
+-        let mut tombstones = self.tombstones.write();
+-        if tombstones.insert(path.to_string()) {
+-            let mut file = fs::OpenOptions::new()
+-                .append(true)
+-                .open(&self.tombstones_file)?;
+-            writeln!(file, "{}", path)?;
+-        }
++    pub fn is_deleted(&self, path: &str) -> bool {
++        self.namespace.read().deleted.iter().any(|deleted| at_or_below(path, deleted))
++    }
++
++    fn inherited_hidden(&self, path: &str) -> bool {
++        self.namespace.read().opaque_dirs.iter().any(|dir| path != dir && at_or_below(path, dir))
++    }
++
++    /// Same-store reload durability, not a daemon restart/crash protocol.
++    /// The temporary file is synced before atomic rename. The manager lock
++    /// protects physical staging/publication and all namespace readers.
++    fn persist_namespace(&self, next: &NamespaceState) -> Result<()> {
++        let temporary = self.namespace_file.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
++        let result = (|| -> Result<()> {
++            let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)?;
++            serde_json::to_writer(&mut file, next)?;
++            file.write_all(b"\n")?;
++            file.sync_all()?;
++            fs::rename(&temporary, &self.namespace_file)?;
++            Ok(())
++        })();
++        if result.is_err() { let _ = fs::remove_file(&temporary); }
++        result
++    }
++
++    fn update_namespace(&self, update: impl FnOnce(&mut NamespaceState)) -> Result<()> {
++        let mut state = self.namespace.write();
++        let mut next = state.clone();
++        update(&mut next);
++        self.persist_namespace(&next)?;
++        *state = next;
+         Ok(())
+     }
+ 
+-    pub fn remove_tombstone(&self, path: &str) {
+-        let mut tombstones = self.tombstones.write();
+-        if tombstones.remove(path) {
+-            let stale = self.tombstone_stale.fetch_add(1, Ordering::Relaxed) + 1;
+-            // Compact when stale entries exceed live set size (at least 16 to avoid
+-            // thrashing on tiny sets).
+-            if stale >= tombstones.len().max(16) as u64
+-                && self.rewrite_tombstones(&tombstones).is_ok()
+-            {
+-                self.tombstone_stale.store(0, Ordering::Relaxed);
+-            }
+-        }
++    pub fn add_tombstone(&self, path: &str) -> Result<()> {
++        self.update_namespace(|state| { state.deleted.insert(path.to_string()); })
+     }
+ 
+-    /// Rewrite the tombstones file from the in-memory set (caller holds write lock).
+-    fn rewrite_tombstones(&self, tombstones: &HashSet<String>) -> Result<()> {
+-        let mut file = File::create(&self.tombstones_file)?;
+-        for t in tombstones {
+-            writeln!(file, "{}", t)?;
+-        }
+-        Ok(())
++    pub fn remove_tombstone(&self, path: &str) -> Result<()> {
++        self.update_namespace(|state| { state.deleted.remove(path); })
+     }
+ 
+     pub fn get_tombstones(&self) -> HashSet<String> {
+-        self.tombstones.read().clone()
++        self.namespace.read().deleted.clone()
+     }
+ 
+-    /// Replace the in-memory tombstone set and rewrite the tombstones file.
+     pub fn set_tombstones(&self, new_tombstones: HashSet<String>) -> Result<()> {
+-        let mut tombstones = self.tombstones.write();
+-        *tombstones = new_tombstones;
+-        self.rewrite_tombstones(&tombstones)?;
+-        self.tombstone_stale.store(0, Ordering::Relaxed);
+-        Ok(())
++        self.update_namespace(|state| { state.deleted = new_tombstones; })
+     }
+ 
+     pub fn delta_path(&self, rel_path: &str) -> PathBuf {
+@@ -505,7 +524,7 @@ impl BranchManager {
+     where
+         F: FnOnce(&Branch) -> Result<R>,
+     {
+-        let branches = self.branches.read();
++        let branches = self.branches.write();
+         let branch = branches
+             .get(name)
+             .ok_or_else(|| BranchError::NotFound(name.to_string()))?;
+@@ -699,6 +718,8 @@ impl BranchManager {
+             return Ok(Some(branch.delta_path(rel_path)));
+         }
+ 
++        if branch.inherited_hidden(rel_path) { return Ok(None); }
++
+         let inherited = self.inherited_source_path(branch, rel_path);
+         if inherited.symlink_metadata().is_ok() {
+             Ok(Some(inherited))
+@@ -717,7 +738,11 @@ impl BranchManager {
+             fs::remove_dir_all(dst_root)?;
+         }
+         fs::create_dir_all(dst_root)?;
+-        self.snapshot_visible_dir(branches, source_branch, "/", dst_root)
++        self.snapshot_visible_dir(branches, source_branch, "/", dst_root)?;
++        if let Some(source) = self.resolve_path_locked(branches, source_branch, "/")? {
++            storage::copy_metadata(&source.symlink_metadata()?, dst_root)?;
++        }
++        Ok(())
+     }
+ 
+     fn snapshot_visible_dir(
+@@ -748,8 +773,8 @@ impl BranchManager {
+ 
+             if meta.file_type().is_dir() {
+                 fs::create_dir_all(&dst)?;
+-                fs::set_permissions(&dst, meta.permissions())?;
+                 self.snapshot_visible_dir(branches, source_branch, &child_rel, dst_root)?;
++                storage::copy_metadata(&meta, &dst)?;
+             } else {
+                 storage::copy_entry(&src, &dst)?;
+             }
+@@ -772,6 +797,137 @@ impl BranchManager {
+         self.resolve_path_locked(&branches, branch_name, rel_path)
+     }
+ 
++
++    fn materialize_parents_locked(&self, branches: &HashMap<String, Branch>, branch_name: &str, rel_path: &str) -> Result<Vec<PathBuf>> {
++        let branch = branches.get(branch_name).ok_or_else(|| BranchError::NotFound(branch_name.into()))?;
++        let parent = Path::new(rel_path).parent().unwrap_or(Path::new("/"));
++        let mut logical = String::new();
++        // Validate all parents before changing disk, including root.
++        let mut parents = vec!["/".to_string()];
++        for component in parent.components() {
++            if let std::path::Component::Normal(name) = component {
++                logical.push('/'); logical.push_str(&name.to_string_lossy()); parents.push(logical.clone());
++            }
++        }
++        let mut missing = Vec::new();
++        for path in parents {
++            let visible = self.resolve_path_locked(branches, branch_name, &path)?
++                .ok_or_else(|| std::io::Error::from_raw_os_error(libc::ENOENT))?;
++            let meta = visible.symlink_metadata()?;
++            if !meta.is_dir() { return Err(std::io::Error::from_raw_os_error(libc::ENOTDIR).into()); }
++            let delta = branch.delta_path(&path);
++            if delta.symlink_metadata().is_err() { missing.push((delta, meta)); }
++        }
++        let mut published = Vec::new();
++        let result = (|| -> Result<()> {
++            for (destination, metadata) in missing {
++                let staged = branch.files_dir.parent().unwrap().join(format!(".parent-{}", uuid::Uuid::new_v4()));
++                fs::create_dir(&staged)?;
++                if let Err(error) = storage::copy_metadata(&metadata, &staged).and_then(|_| { fs::rename(&staged, &destination)?; Ok(()) }) {
++                    let _ = fs::remove_dir(&staged); return Err(error);
++                }
++                published.push(destination);
++            }
++            Ok(())
++        })();
++        if result.is_err() { for path in published.iter().rev() { fs::remove_dir(path)?; } }
++        result.map(|_| published)
++    }
++
++    pub fn materialize_visible_parents(&self, branch_name: &str, rel_path: &str) -> Result<()> {
++        let branches = self.branches.write();
++        self.materialize_parents_locked(&branches, branch_name, rel_path).map(|_| ())
++    }
++
++    pub fn create_entry(&self, branch_name: &str, path: &str, kind: EntryKind, mode: u32, uid: u32, gid: u32) -> Result<PathBuf> {
++        let branches = self.branches.write();
++        if self.resolve_path_locked(&branches, branch_name, path)?.is_some() {
++            return Err(std::io::Error::from_raw_os_error(libc::EEXIST).into());
++        }
++        let parents = self.materialize_parents_locked(&branches, branch_name, path)?;
++        let branch = branches.get(branch_name).unwrap();
++        let staged = branch.files_dir.parent().unwrap().join(format!(".entry-{}", uuid::Uuid::new_v4()));
++        let directory = matches!(&kind, EntryKind::Directory);
++        let result = (|| -> Result<PathBuf> {
++            match &kind {
++                EntryKind::File => { fs::OpenOptions::new().write(true).create_new(true).open(&staged)?; }
++                EntryKind::Directory => fs::create_dir(&staged)?,
++                EntryKind::Symlink(target) => std::os::unix::fs::symlink(target, &staged)?,
++            }
++            let parent = Path::new(path).parent().unwrap_or(Path::new("/"));
++            let parent_path = self.resolve_path_locked(&branches, branch_name, &parent.to_string_lossy())?.unwrap();
++            let parent_meta = parent_path.symlink_metadata()?;
++            let setgid = parent_meta.mode() & 0o2000 != 0;
++            let gid = if setgid { parent_meta.gid() } else { gid };
++            let mode = if directory && setgid { mode | 0o2000 } else { mode };
++            storage::set_created_metadata(&staged, mode, uid, gid)?;
++            self.publish_recreated_entry(branch, path, &staged, directory)?;
++            Ok(branch.delta_path(path))
++        })();
++        if result.is_err() {
++            remove_entry(&staged)?;
++            for parent in parents.iter().rev() { fs::remove_dir(parent)?; }
++        }
++        result
++    }
++
++    fn publish_recreated_entry(&self, branch: &Branch, path: &str, staged: &Path, directory: bool) -> Result<()> {
++        let destination = branch.delta_path(path);
++        let mut state = branch.namespace.write();
++        let mut next = state.clone();
++        let recreated = next.deleted.remove(path);
++        if directory && recreated { next.opaque_dirs.insert(path.into()); }
++        // A stale physical deleted entry is staged aside, never destroyed before
++        // both publication and state persistence have succeeded.
++        let backup = branch.files_dir.parent().unwrap().join(format!(".replaced-{}", uuid::Uuid::new_v4()));
++        let old = destination.symlink_metadata().is_ok();
++        if old { fs::rename(&destination, &backup)?; }
++        if let Err(error) = fs::rename(staged, &destination) {
++            if old { fs::rename(&backup, &destination)?; }
++            return Err(error.into());
++        }
++        if let Err(error) = branch.persist_namespace(&next) {
++            fs::rename(&destination, staged)?;
++            if old { fs::rename(&backup, &destination)?; }
++            return Err(error);
++        }
++        *state = next;
++        // Cleanup is outside the publication contract: no error after commit.
++        if old { if let Err(error) = remove_entry(&backup) { log::warn!("retained namespace backup {:?}: {}", backup, error); } }
++        Ok(())
++    }
++
++    pub fn remove_entry(&self, branch_name: &str, path: &str, directory: bool) -> Result<()> {
++        let branches = self.branches.write();
++        let visible = self.resolve_path_locked(&branches, branch_name, path)?
++            .ok_or_else(|| std::io::Error::from_raw_os_error(libc::ENOENT))?;
++        let metadata = visible.symlink_metadata()?;
++        if metadata.is_dir() != directory {
++            return Err(std::io::Error::from_raw_os_error(if directory {libc::ENOTDIR} else {libc::EISDIR}).into());
++        }
++        if directory {
++            for name in self.collect_dir_names_locked(&branches, branch_name, path)? {
++                if self.resolve_path_locked(&branches, branch_name, &format!("{}/{}", path, name))?.is_some() {
++                    return Err(std::io::Error::from_raw_os_error(libc::ENOTEMPTY).into());
++                }
++            }
++        }
++        let branch = branches.get(branch_name).unwrap();
++        let delta = branch.delta_path(path);
++        let backup = branch.files_dir.parent().unwrap().join(format!(".removed-{}", uuid::Uuid::new_v4()));
++        let old = delta.symlink_metadata().is_ok();
++        if old { fs::rename(&delta, &backup)?; }
++        if let Err(error) = branch.add_tombstone(path) {
++            if old { fs::rename(&backup, &delta)?; }
++            return Err(error);
++        }
++        if old {
++            if !directory { self.quota.sub(metadata.len()); }
++            if let Err(error) = remove_entry(&backup) { log::warn!("retained namespace backup {:?}: {}", backup, error); }
++        }
++        Ok(())
++    }
++
+     /// Returns true if no other branch has `parent == name`.
+     fn is_leaf(name: &str, branches: &std::collections::HashMap<String, Branch>) -> bool {
+         !branches.values().any(|b| b.parent.as_deref() == Some(name))
+@@ -1293,3 +1449,107 @@ mod staged_merge_tests {
+         assert_ne!(commit_side_path(&p1, "tmp"), commit_side_path(&p2, "tmp"));
+     }
+ }
++
++#[cfg(test)]
++mod candidate_namespace_tests {
++    use super::*;
++    use std::os::unix::fs::{MetadataExt, PermissionsExt};
++
++    fn manager() -> (PathBuf, BranchManager) {
++        let root = std::env::temp_dir().join(format!("branchfs-namespace-{}", uuid::Uuid::new_v4()));
++        fs::create_dir_all(root.join("base/shared")).unwrap();
++        fs::set_permissions(root.join("base/shared"), fs::Permissions::from_mode(0o1777)).unwrap();
++        fs::create_dir_all(root.join("base/group")).unwrap();
++        // Privileged Linux acceptance exercises a non-daemon owner/group in
++        // this same parent case; unprivileged runs still audit their real IDs.
++        if unsafe { libc::geteuid() } == 0 {
++            use std::os::unix::ffi::OsStrExt;
++            let name = std::ffi::CString::new(root.join("base/group").as_os_str().as_bytes()).unwrap();
++            assert_eq!(unsafe { libc::chown(name.as_ptr(), 1, 1) }, 0);
++        }
++        fs::set_permissions(root.join("base/group"), fs::Permissions::from_mode(0o2750)).unwrap();
++        fs::write(root.join("base/victim"), b"old").unwrap();
++        fs::create_dir_all(root.join("base/d")).unwrap();
++        fs::write(root.join("base/d/old"), b"old").unwrap();
++        let manager = BranchManager::new(root.join("store"), root.join("base"), root.join("work"), None).unwrap();
++        (root, manager)
++    }
++
++    fn create(manager: &BranchManager, path: &str, kind: EntryKind) -> Result<PathBuf> {
++        manager.create_entry("main", path, kind, 0o750, unsafe { libc::geteuid() }, unsafe { libc::getegid() })
++    }
++
++    #[test]
++    fn candidate_parent_metadata_and_existing_delta_are_preserved() {
++        let (root, manager) = manager();
++        for parent in ["shared", "group"] {
++            create(&manager, &format!("/{parent}/child"), EntryKind::File).unwrap();
++            let base = fs::metadata(root.join("base").join(parent)).unwrap();
++            let delta = fs::metadata(root.join("store/branches/main/files").join(parent)).unwrap();
++            assert_eq!((delta.mode() & 0o7777, delta.uid(), delta.gid()), (base.mode() & 0o7777, base.uid(), base.gid()));
++            let child = fs::metadata(root.join("store/branches/main/files").join(parent).join("child")).unwrap();
++            assert_eq!((child.mode() & 0o7777, child.uid(), child.gid()), (0o750, unsafe {libc::geteuid()}, base.gid()));
++        }
++        let delta = root.join("store/branches/main/files/shared");
++        fs::set_permissions(&delta, fs::Permissions::from_mode(0o711)).unwrap();
++        create(&manager, "/shared/second", EntryKind::File).unwrap();
++        assert_eq!(fs::metadata(delta).unwrap().mode() & 0o7777, 0o711);
++        assert!(create(&manager, "/missing/child", EntryKind::File).is_err());
++        assert!(!root.join("store/branches/main/files/missing").exists());
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn candidate_recreate_visibility_opaque_snapshot_and_reload() {
++        let (root, manager) = manager();
++        manager.remove_entry("main", "/victim", false).unwrap();
++        let replacement = create(&manager, "/victim", EntryKind::File).unwrap();
++        fs::write(replacement, b"new").unwrap();
++        manager.remove_entry("main", "/d/old", false).unwrap();
++        manager.remove_entry("main", "/d", true).unwrap();
++        create(&manager, "/d", EntryKind::Directory).unwrap();
++        create(&manager, "/d/new", EntryKind::File).unwrap();
++        assert!(manager.with_branch("main", |branch| Ok(branch.namespace.read().opaque_dirs.contains("/d"))).unwrap());
++        // Opacity independently blocks inherited descendants even when the exact
++        // child deletion marker is removed; unrelated deletions remain intact.
++        manager.with_branch("main", |branch| branch.remove_tombstone("/d/old")).unwrap();
++        assert!(manager.resolve_path("main", "/d/old").unwrap().is_none());
++        assert!(manager.resolve_path("main", "/d/new").unwrap().is_some());
++        manager.with_branch("main", |branch| { branch.add_tombstone("/unrelated")?; Ok(()) }).unwrap();
++        std::os::unix::fs::symlink("victim", root.join("base/link")).unwrap();
++        manager.remove_entry("main", "/link", false).unwrap();
++        create(&manager, "/link", EntryKind::Symlink(PathBuf::from("d/new"))).unwrap();
++        assert_eq!(fs::read_link(manager.resolve_path("main", "/link").unwrap().unwrap()).unwrap(), PathBuf::from("d/new"));
++        let branches = manager.branches.read();
++        manager.snapshot_visible_tree(&branches, "main", &root.join("snapshot")).unwrap();
++        assert!(!root.join("snapshot/d/old").exists());
++        assert!(root.join("snapshot/d/new").exists());
++        for parent in ["shared", "group"] {
++            let a=fs::metadata(root.join("base").join(parent)).unwrap();
++            let b=fs::metadata(root.join("snapshot").join(parent)).unwrap();
++            assert_eq!((a.mode() & 0o7777,a.uid(),a.gid()),(b.mode() & 0o7777,b.uid(),b.gid()));
++        }
++        let loaded = Branch::new("main", None, &root.join("store"), 0).unwrap();
++        assert_eq!(*loaded.namespace.read(), *branches.get("main").unwrap().namespace.read());
++        assert!(loaded.is_deleted("/unrelated"));
++        drop(branches);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn candidate_failed_create_retains_deleted_state_and_hides_old_data() {
++        let (root, manager) = manager();
++        manager.remove_entry("main", "/victim", false).unwrap();
++        // A real namespace-sidecar I/O failure occurs after entry staging.
++        let state_path=root.join("store/branches/main/namespace.json");
++        fs::remove_file(&state_path).unwrap(); fs::create_dir(&state_path).unwrap();
++        assert!(create(&manager, "/victim", EntryKind::File).is_err());
++        assert!(create(&manager, "/shared/child", EntryKind::File).is_err());
++        assert!(!root.join("store/branches/main/files/shared").exists());
++        assert!(manager.resolve_path("main", "/victim").unwrap().is_none());
++        assert!(!root.join("store/branches/main/files/victim").exists());
++        assert_eq!(fs::read(root.join("base/victim")).unwrap(), b"old");
++        assert!(manager.with_branch("main", |b| Ok(b.is_deleted("/victim"))).unwrap());
++        fs::remove_dir_all(root).unwrap();
++    }
++}
+diff --git a/src/fs.rs b/src/fs.rs
+index 0dec230..50ec35e 100644
+--- a/src/fs.rs
++++ b/src/fs.rs
+@@ -13,12 +13,11 @@ use fuser::{
+ };
+ use parking_lot::RwLock;
+ 
+-use crate::branch::BranchManager;
++use crate::branch::{BranchManager, EntryKind};
+ use crate::error::BranchError;
+ use crate::fs_path::{classify_path, PathContext};
+ use crate::inode::{InodeManager, ROOT_INO};
+ use crate::platform::{FS_IOC_BRANCH_ABORT, FS_IOC_BRANCH_COMMIT, FS_IOC_BRANCH_CREATE};
+-use crate::storage;
+ 
+ // Zero TTL forces the kernel to always revalidate with FUSE, ensuring consistent
+ // behavior after branch switches. This is important for speculative execution
+@@ -935,204 +934,26 @@ impl Filesystem for BranchFs {
+         }
+     }
+ 
+-    fn create(
+-        &mut self,
+-        _req: &Request,
+-        parent: u64,
+-        name: &OsStr,
+-        mode: u32,
+-        umask: u32,
+-        _flags: i32,
+-        reply: fuser::ReplyCreate,
+-    ) {
+-        let parent_path = match self.inodes.get_path(parent) {
+-            Some(p) => p,
+-            None => {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-        };
+-
+-        let name_str = name.to_string_lossy();
+ 
+-        let branch_ctx = match classify_path(&parent_path) {
+-            PathContext::BranchDir(b) => Some((b, "/".to_string())),
+-            PathContext::BranchPath(b, rel) => Some((b, rel)),
+-            _ => None,
++    fn create(&mut self, req: &Request, parent: u64, name: &OsStr, mode: u32, umask: u32, _flags: i32, reply: fuser::ReplyCreate) {
++        let (branch, path, inode_path) = match self.entry_context(parent, name) {
++            Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+-
+-        if let Some((branch, parent_rel)) = branch_ctx {
+-            // Creating a file inside a branch dir
+-            if !self.manager.is_branch_valid(&branch) {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-            let rel_path = if parent_rel == "/" {
+-                format!("/{}", name_str)
+-            } else {
+-                format!("{}/{}", parent_rel, name_str)
+-            };
+-            let delta = self.get_delta_path_for_branch(&branch, &rel_path);
+-            if storage::ensure_parent_dirs(&delta).is_err() {
+-                reply.error(libc::EIO);
+-                return;
+-            }
+-            match std::fs::File::create(&delta) {
+-                Ok(_) => {
+-                    use std::os::unix::fs::PermissionsExt;
+-                    let perm = std::fs::Permissions::from_mode(mode & !umask);
+-                    let _ = std::fs::set_permissions(&delta, perm);
+-                    let inode_path = format!("/@{}{}", branch, rel_path);
+-                    let ino = self.inodes.get_or_create(&inode_path, false);
+-                    if let Some(attr) = self.make_attr(ino, &delta) {
+-                        reply.created(&TTL, &attr, 0, 0, 0);
+-                    } else {
+-                        reply.error(libc::EIO);
+-                    }
+-                }
+-                Err(_) => reply.error(libc::EIO),
+-            }
+-        } else {
+-            match classify_path(&parent_path) {
+-                PathContext::BranchCtl(_) | PathContext::RootCtl => {
+-                    reply.error(libc::EPERM);
+-                }
+-                PathContext::RootPath(rp) => {
+-                    // Existing root-path logic
+-                    let path = if rp == "/" {
+-                        format!("/{}", name_str)
+-                    } else {
+-                        format!("{}/{}", rp, name_str)
+-                    };
+-
+-                    let delta = self.get_delta_path(&path);
+-                    if storage::ensure_parent_dirs(&delta).is_err() {
+-                        reply.error(libc::EIO);
+-                        return;
+-                    }
+-
+-                    match std::fs::File::create(&delta) {
+-                        Ok(_) => {
+-                            use std::os::unix::fs::PermissionsExt;
+-                            let perm = std::fs::Permissions::from_mode(mode & !umask);
+-                            let _ = std::fs::set_permissions(&delta, perm);
+-                            if self.is_stale() {
+-                                let _ = std::fs::remove_file(&delta);
+-                                reply.error(libc::ESTALE);
+-                                return;
+-                            }
+-                            let ino = self.inodes.get_or_create(&path, false);
+-                            if let Some(attr) = self.make_attr(ino, &delta) {
+-                                reply.created(&TTL, &attr, 0, 0, 0);
+-                            } else {
+-                                reply.error(libc::EIO);
+-                            }
+-                        }
+-                        Err(_) => reply.error(libc::EIO),
+-                    }
+-                }
+-                _ => {
+-                    reply.error(libc::ENOENT);
+-                }
++        match self.manager.create_entry(&branch, &path, EntryKind::File, mode & !umask, req.uid(), req.gid()) {
++            Ok(delta) => {
++                let ino = self.inodes.get_or_create(&inode_path, false);
++                match self.make_attr(ino, &delta) { Some(attr) => reply.created(&TTL, &attr, 0, 0, 0), None => reply.error(libc::EIO) }
+             }
++            Err(error) => reply.error(Self::namespace_errno(error)),
+         }
+     }
+ 
+     fn unlink(&mut self, _req: &Request, parent: u64, name: &OsStr, reply: ReplyEmpty) {
+-        let parent_path = match self.inodes.get_path(parent) {
+-            Some(p) => p,
+-            None => {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-        };
+-
+-        let name_str = name.to_string_lossy();
+-
+-        let branch_ctx = match classify_path(&parent_path) {
+-            PathContext::BranchDir(b) => Some((b, "/".to_string())),
+-            PathContext::BranchPath(b, rel) => Some((b, rel)),
+-            _ => None,
+-        };
+-
+-        if let Some((branch, parent_rel)) = branch_ctx {
+-            // Can't unlink @child dirs or .branchfs_ctl
+-            if name_str.starts_with('@') || *name_str == *CTL_FILE {
+-                reply.error(libc::EPERM);
+-                return;
+-            }
+-
+-            if !self.manager.is_branch_valid(&branch) {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-
+-            let rel_path = if parent_rel == "/" {
+-                format!("/{}", name_str)
+-            } else {
+-                format!("{}/{}", parent_rel, name_str)
+-            };
+-
+-            let result = self.manager.with_branch(&branch, |b| {
+-                b.add_tombstone(&rel_path)?;
+-                let delta = b.delta_path(&rel_path);
+-                if delta.exists() {
+-                    let freed = delta.symlink_metadata().map(|m| m.len()).unwrap_or(0);
+-                    std::fs::remove_file(&delta)?;
+-                    self.manager.quota.sub(freed);
+-                }
+-                Ok(())
+-            });
+-
+-            if result.is_err() {
+-                reply.error(libc::EIO);
+-                return;
+-            }
+-
+-            let inode_path = format!("/@{}{}", branch, rel_path);
+-            self.inodes.remove(&inode_path);
+-            reply.ok();
+-        } else {
+-            // Root-path unlink (or EPERM for ctl files)
+-            match classify_path(&parent_path) {
+-                PathContext::BranchCtl(_) | PathContext::RootCtl => {
+-                    reply.error(libc::EPERM);
+-                }
+-                PathContext::RootPath(rp) => {
+-                    let path = if rp == "/" {
+-                        format!("/{}", name_str)
+-                    } else {
+-                        format!("{}/{}", rp, name_str)
+-                    };
+-
+-                    let result = self.manager.with_branch(&self.get_branch_name(), |b| {
+-                        b.add_tombstone(&path)?;
+-                        let delta = b.delta_path(&path);
+-                        if delta.exists() {
+-                            let freed = delta.symlink_metadata().map(|m| m.len()).unwrap_or(0);
+-                            std::fs::remove_file(&delta)?;
+-                            self.manager.quota.sub(freed);
+-                        }
+-                        Ok(())
+-                    });
+-
+-                    if result.is_err() || self.is_stale() {
+-                        reply.error(libc::ESTALE);
+-                        return;
+-                    }
+-
+-                    self.inodes.remove(&path);
+-                    reply.ok();
+-                }
+-                _ => {
+-                    reply.error(libc::ENOENT);
+-                }
+-            }
+-        }
++        self.remove_namespace_entry(parent, name, false, reply);
+     }
+ 
+     fn rmdir(&mut self, _req: &Request, parent: u64, name: &OsStr, reply: ReplyEmpty) {
+-        self.unlink(_req, parent, name, reply);
++        self.remove_namespace_entry(parent, name, true, reply);
+     }
+ 
+     fn rename(
+@@ -1249,7 +1070,7 @@ impl Filesystem for BranchFs {
+         };
+ 
+         let dst_delta = self.get_delta_path_for_branch(&branch, &dst_rel);
+-        if storage::ensure_parent_dirs(&dst_delta).is_err() {
++        if self.manager.materialize_visible_parents(&branch, &dst_rel).is_err() {
+             reply.error(libc::EIO);
+             return;
+         }
+@@ -1282,7 +1103,7 @@ impl Filesystem for BranchFs {
+             if dst_existed {
+                 b.add_tombstone(&dst_rel)?;
+             }
+-            b.remove_tombstone(&dst_rel);
++            b.remove_tombstone(&dst_rel)?;
+             Ok(())
+         });
+         if result.is_err() {
+@@ -1641,94 +1462,17 @@ impl Filesystem for BranchFs {
+         }
+     }
+ 
+-    fn mkdir(
+-        &mut self,
+-        _req: &Request,
+-        parent: u64,
+-        name: &OsStr,
+-        mode: u32,
+-        umask: u32,
+-        reply: ReplyEntry,
+-    ) {
+-        let parent_path = match self.inodes.get_path(parent) {
+-            Some(p) => p,
+-            None => {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-        };
+ 
+-        let name_str = name.to_string_lossy();
+-
+-        let branch_ctx = match classify_path(&parent_path) {
+-            PathContext::BranchDir(b) => Some((b, "/".to_string())),
+-            PathContext::BranchPath(b, rel) => Some((b, rel)),
+-            _ => None,
++    fn mkdir(&mut self, req: &Request, parent: u64, name: &OsStr, mode: u32, umask: u32, reply: ReplyEntry) {
++        let (branch, path, inode_path) = match self.entry_context(parent, name) {
++            Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+-
+-        if let Some((branch, parent_rel)) = branch_ctx {
+-            if !self.manager.is_branch_valid(&branch) {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-            let rel_path = if parent_rel == "/" {
+-                format!("/{}", name_str)
+-            } else {
+-                format!("{}/{}", parent_rel, name_str)
+-            };
+-            let delta = self.get_delta_path_for_branch(&branch, &rel_path);
+-            match std::fs::create_dir_all(&delta) {
+-                Ok(_) => {
+-                    use std::os::unix::fs::PermissionsExt;
+-                    let perm = std::fs::Permissions::from_mode(mode & !umask);
+-                    let _ = std::fs::set_permissions(&delta, perm);
+-                    let inode_path = format!("/@{}{}", branch, rel_path);
+-                    let ino = self.inodes.get_or_create(&inode_path, true);
+-                    if let Some(attr) = self.make_attr(ino, &delta) {
+-                        reply.entry(&TTL, &attr, 0);
+-                    } else {
+-                        reply.error(libc::EIO);
+-                    }
+-                }
+-                Err(_) => reply.error(libc::EIO),
+-            }
+-        } else {
+-            match classify_path(&parent_path) {
+-                PathContext::BranchCtl(_) | PathContext::RootCtl => {
+-                    reply.error(libc::EPERM);
+-                }
+-                PathContext::RootPath(rp) => {
+-                    let path = if rp == "/" {
+-                        format!("/{}", name_str)
+-                    } else {
+-                        format!("{}/{}", rp, name_str)
+-                    };
+-
+-                    let delta = self.get_delta_path(&path);
+-                    match std::fs::create_dir_all(&delta) {
+-                        Ok(_) => {
+-                            use std::os::unix::fs::PermissionsExt;
+-                            let perm = std::fs::Permissions::from_mode(mode & !umask);
+-                            let _ = std::fs::set_permissions(&delta, perm);
+-                            if self.is_stale() {
+-                                let _ = std::fs::remove_dir_all(&delta);
+-                                reply.error(libc::ESTALE);
+-                                return;
+-                            }
+-                            let ino = self.inodes.get_or_create(&path, true);
+-                            if let Some(attr) = self.make_attr(ino, &delta) {
+-                                reply.entry(&TTL, &attr, 0);
+-                            } else {
+-                                reply.error(libc::EIO);
+-                            }
+-                        }
+-                        Err(_) => reply.error(libc::EIO),
+-                    }
+-                }
+-                _ => {
+-                    reply.error(libc::ENOENT);
+-                }
++        match self.manager.create_entry(&branch, &path, EntryKind::Directory, mode & !umask, req.uid(), req.gid()) {
++            Ok(delta) => {
++                let ino = self.inodes.get_or_create(&inode_path, true);
++                match self.make_attr(ino, &delta) { Some(attr) => reply.entry(&TTL, &attr, 0), None => reply.error(libc::EIO) }
+             }
++            Err(error) => reply.error(Self::namespace_errno(error)),
+         }
+     }
+ 
+@@ -1776,92 +1520,17 @@ impl Filesystem for BranchFs {
+         crate::platform::handle_access(reply);
+     }
+ 
+-    fn symlink(
+-        &mut self,
+-        _req: &Request,
+-        parent: u64,
+-        link_name: &OsStr,
+-        target: &Path,
+-        reply: ReplyEntry,
+-    ) {
+-        let parent_path = match self.inodes.get_path(parent) {
+-            Some(p) => p,
+-            None => {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-        };
+-
+-        let name_str = link_name.to_string_lossy();
+ 
+-        let branch_ctx = match classify_path(&parent_path) {
+-            PathContext::BranchDir(b) => Some((b, "/".to_string())),
+-            PathContext::BranchPath(b, rel) => Some((b, rel)),
+-            _ => None,
++    fn symlink(&mut self, req: &Request, parent: u64, name: &OsStr, target: &Path, reply: ReplyEntry) {
++        let (branch, path, inode_path) = match self.entry_context(parent, name) {
++            Ok(value) => value, Err(error) => { reply.error(error); return; }
+         };
+-
+-        if let Some((branch, parent_rel)) = branch_ctx {
+-            if !self.manager.is_branch_valid(&branch) {
+-                reply.error(libc::ENOENT);
+-                return;
+-            }
+-            let rel_path = if parent_rel == "/" {
+-                format!("/{}", name_str)
+-            } else {
+-                format!("{}/{}", parent_rel, name_str)
+-            };
+-            let delta = self.get_delta_path_for_branch(&branch, &rel_path);
+-            if storage::ensure_parent_dirs(&delta).is_err() {
+-                reply.error(libc::EIO);
+-                return;
+-            }
+-            match std::os::unix::fs::symlink(target, &delta) {
+-                Ok(()) => {
+-                    let inode_path = format!("/@{}{}", branch, rel_path);
+-                    let ino = self.inodes.get_or_create(&inode_path, false);
+-                    match self.make_attr(ino, &delta) {
+-                        Some(attr) => reply.entry(&TTL, &attr, 0),
+-                        None => reply.error(libc::EIO),
+-                    }
+-                }
+-                Err(_) => reply.error(libc::EIO),
+-            }
+-        } else {
+-            match classify_path(&parent_path) {
+-                PathContext::BranchCtl(_) | PathContext::RootCtl => {
+-                    reply.error(libc::EPERM);
+-                }
+-                PathContext::RootPath(rp) => {
+-                    let path = if rp == "/" {
+-                        format!("/{}", name_str)
+-                    } else {
+-                        format!("{}/{}", rp, name_str)
+-                    };
+-                    let delta = self.get_delta_path(&path);
+-                    if storage::ensure_parent_dirs(&delta).is_err() {
+-                        reply.error(libc::EIO);
+-                        return;
+-                    }
+-                    match std::os::unix::fs::symlink(target, &delta) {
+-                        Ok(()) => {
+-                            if self.is_stale() {
+-                                let _ = std::fs::remove_file(&delta);
+-                                reply.error(libc::ESTALE);
+-                                return;
+-                            }
+-                            let ino = self.inodes.get_or_create(&path, false);
+-                            match self.make_attr(ino, &delta) {
+-                                Some(attr) => reply.entry(&TTL, &attr, 0),
+-                                None => reply.error(libc::EIO),
+-                            }
+-                        }
+-                        Err(_) => reply.error(libc::EIO),
+-                    }
+-                }
+-                _ => {
+-                    reply.error(libc::ENOENT);
+-                }
++        match self.manager.create_entry(&branch, &path, EntryKind::Symlink(target.to_path_buf()), 0o777, req.uid(), req.gid()) {
++            Ok(delta) => {
++                let ino = self.inodes.get_or_create(&inode_path, false);
++                match self.make_attr(ino, &delta) { Some(attr) => reply.entry(&TTL, &attr, 0), None => reply.error(libc::EIO) }
+             }
++            Err(error) => reply.error(Self::namespace_errno(error)),
+         }
+     }
+ 
+@@ -1929,6 +1598,24 @@ mod tests {
+         Arc::new(BranchManager::new(storage, base, work, None).unwrap())
+     }
+ 
++    #[test]
++    fn candidate_nested_scoped_package_names_are_ordinary_entries() {
++        let manager = test_manager();
++        let mountpoint = PathBuf::from("/mnt/candidate-names");
++        manager.set_mount_branch(&mountpoint, "main");
++        let filesystem = BranchFs::new(manager.clone(), mountpoint, false);
++        for prefix in ["/node_modules", "/@main/node_modules"] {
++            let parent = filesystem.inodes.get_or_create(prefix, true);
++            for name in ["@types", ".branchfs_ctl"] {
++                let (_, path, _) = filesystem.entry_context(parent, OsStr::new(name)).unwrap();
++                assert_eq!(path, format!("/node_modules/{}", name));
++            }
++        }
++        assert!(filesystem.entry_context(ROOT_INO, OsStr::new("@virtual")).is_err());
++        assert!(filesystem.entry_context(ROOT_INO, OsStr::new(CTL_FILE)).is_err());
++        std::fs::remove_dir_all(manager.storage_path.parent().unwrap()).unwrap();
++    }
++
+     #[test]
+     fn is_stale_false_when_in_sync() {
+         let mgr = test_manager();
+@@ -1977,3 +1664,33 @@ mod tests {
+         );
+     }
+ }
++
++impl BranchFs {
++    fn namespace_errno(error: BranchError) -> i32 {
++        match error { BranchError::Io(error) => error.raw_os_error().unwrap_or(libc::EIO), BranchError::NotFound(_) => libc::ENOENT, _ => libc::EIO }
++    }
++
++    fn entry_context(&self, parent: u64, name: &OsStr) -> std::result::Result<(String, String, String), i32> {
++        let parent_path = self.inodes.get_path(parent).ok_or(libc::ENOENT)?;
++        let (branch, relative, prefix) = match classify_path(&parent_path) {
++            PathContext::BranchDir(branch) => { let prefix=format!("/@{}", branch); (branch, "/".to_string(), prefix) }
++            PathContext::BranchPath(branch, relative) => { let prefix=format!("/@{}", branch); (branch, relative, prefix) }
++            PathContext::RootPath(relative) => { if self.is_stale() { return Err(libc::ESTALE); } (self.get_branch_name(), relative, String::new()) }
++            _ => return Err(libc::EPERM),
++        };
++        if relative == "/" && (name == OsStr::new(CTL_FILE) || name.as_encoded_bytes().starts_with(b"@")) { return Err(libc::EPERM); }
++        let path = format!("{}/{}", relative.trim_end_matches('/'), name.to_string_lossy());
++        let inode_path = format!("{}{}", prefix, path);
++        Ok((branch, path, inode_path))
++    }
++
++    fn remove_namespace_entry(&mut self, parent: u64, name: &OsStr, directory: bool, reply: ReplyEmpty) {
++        let (branch, path, inode_path) = match self.entry_context(parent, name) {
++            Ok(value) => value, Err(error) => { reply.error(error); return; }
++        };
++        match self.manager.remove_entry(&branch, &path, directory) {
++            Ok(()) => { self.inodes.remove(&inode_path); reply.ok(); }
++            Err(error) => reply.error(Self::namespace_errno(error)),
++        }
++    }
++}
+diff --git a/src/fs_helpers.rs b/src/fs_helpers.rs
+index 8f5ddb7..2b6c93f 100644
+--- a/src/fs_helpers.rs
++++ b/src/fs_helpers.rs
+@@ -23,12 +23,6 @@ impl BranchFs {
+         self.manager.resolve_path(branch, path).ok()?
+     }
+ 
+-    pub(crate) fn get_delta_path(&self, rel_path: &str) -> std::path::PathBuf {
+-        self.manager
+-            .with_branch(&self.get_branch_name(), |b| Ok(b.delta_path(rel_path)))
+-            .unwrap()
+-    }
+-
+     pub(crate) fn get_delta_path_for_branch(
+         &self,
+         branch: &str,
+@@ -48,6 +42,8 @@ impl BranchFs {
+         branch: &str,
+         rel_path: &str,
+     ) -> std::io::Result<std::path::PathBuf> {
++        self.manager.materialize_visible_parents(branch, rel_path)
++            .map_err(|error| std::io::Error::other(error.to_string()))?;
+         let delta = self.get_delta_path_for_branch(branch, rel_path);
+ 
+         if delta.symlink_metadata().is_err() {
+@@ -67,7 +63,7 @@ impl BranchFs {
+             }
+         }
+ 
+-        storage::ensure_parent_dirs(&delta).map_err(|e| std::io::Error::other(e.to_string()))?;
++
+ 
+         Ok(delta)
+     }

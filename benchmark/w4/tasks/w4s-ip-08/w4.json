@@ -1,0 +1,19 @@
+{
+ "agent": 3600,
+ "family": "w4s",
+ "resources": {
+  "cpus": 2,
+  "memory": 4096,
+  "storage": 20480
+ },
+ "restores": [],
+ "scale": {
+  "values": [
+   null,
+   268435456,
+   268435456,
+   268435456
+  ],
+  "variable": "overwrite_bytes"
+ }
+}

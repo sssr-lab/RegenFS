@@ -1,0 +1,44 @@
+{
+ "branches": {
+  "1": {
+   "start": 2,
+   "steps": [
+    {
+     "arguments": {
+      "command": "cat /app/a.txt /app/h.txt"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "one\n",
+    "path": "/app/a.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "ln /app/a.txt /app/h.txt"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "printf \"two\\n\" > /app/h.txt"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

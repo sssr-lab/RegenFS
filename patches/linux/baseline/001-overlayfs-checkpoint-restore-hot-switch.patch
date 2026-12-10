@@ -1,0 +1,2307 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] overlayfs: add checkpoint/restore/hot-switch ioctl support
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/Makefile b/fs/overlayfs/Makefile
+index 5648954f8..ba0ac2927 100644
+--- a/fs/overlayfs/Makefile
++++ b/fs/overlayfs/Makefile
+@@ -6,4 +6,5 @@
+ obj-$(CONFIG_OVERLAY_FS) += overlay.o
+ 
+ overlay-objs := super.o namei.o util.o inode.o file.o dir.o readdir.o \
+-		copy_up.o export.o params.o xattrs.o
++		copy_up.o export.o params.o xattrs.o hot_switch.o checkpoint.o \
++		restore.o
+diff --git a/fs/overlayfs/checkpoint.c b/fs/overlayfs/checkpoint.c
+new file mode 100644
+index 000000000..7f478bd5e
+--- /dev/null
++++ b/fs/overlayfs/checkpoint.c
+@@ -0,0 +1,554 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * AgentFS overlay checkpoint: incremental layer rotation.
++ *
++ * Implements OVL_IOC_CHECKPOINT — freezes the current upper as a new lower
++ * layer and pivots to a fresh empty upper/workdir. Existing lower layers
++ * are not re-resolved, re-mounted, or re-trapped.
++ */
++
++#include <linux/fs.h>
++#include <linux/namei.h>
++#include <linux/xattr.h>
++#include <linux/mount.h>
++#include <linux/slab.h>
++#include <linux/uaccess.h>
++#include <linux/capability.h>
++#include <linux/overflow.h>
++#include <uapi/linux/overlayfs.h>
++#include "overlayfs.h"
++
++#define OVL_MAX_CHECKPOINT_LAYERS 128
++
++/* Prepare workdir: lookup/create "work" subdir and set up traps */
++static struct dentry *ovl_prepare_workdir(struct super_block *sb,
++					  struct path *upperpath,
++					  struct path *workpath,
++					  struct vfsmount *upper_mnt,
++					  struct inode **out_wb_trap,
++					  struct inode **out_wd_trap)
++{
++	struct inode *dir = d_inode(workpath->dentry);
++	struct dentry *workdir;
++	int err;
++
++	*out_wb_trap = NULL;
++	*out_wd_trap = NULL;
++
++	inode_lock_nested(dir, I_MUTEX_PARENT);
++	workdir = lookup_one_len("work", workpath->dentry, 4);
++	if (IS_ERR(workdir)) {
++		inode_unlock(dir);
++		return workdir;
++	}
++
++	if (!workdir->d_inode) {
++		err = vfs_mkdir(mnt_idmap(upper_mnt), dir, workdir, 0);
++		if (err) {
++			dput(workdir);
++			inode_unlock(dir);
++			return ERR_PTR(err);
++		}
++	}
++	inode_unlock(dir);
++
++	err = ovl_setup_trap(sb, workpath->dentry, out_wb_trap,
++			     "checkpoint workbasedir");
++	if (err) {
++		dput(workdir);
++		return ERR_PTR(err);
++	}
++
++	err = ovl_setup_trap(sb, workdir, out_wd_trap, "checkpoint workdir");
++	if (err) {
++		iput(*out_wb_trap);
++		*out_wb_trap = NULL;
++		dput(workdir);
++		return ERR_PTR(err);
++	}
++
++	return workdir;
++}
++
++long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
++			  unsigned long arg)
++{
++	struct super_block *sb = file_inode(file)->i_sb;
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct ovl_ioc_checkpoint __user *uarg;
++	struct ovl_ioc_checkpoint hdr;
++	struct path upperpath = {}, workpath = {}, frozenpath = {};
++	char *payload = NULL;
++	const char *upper_str, *work_str, *frozen_str;
++	struct ovl_layer *new_layers = NULL;
++	struct ovl_entry *new_oe = NULL;
++	struct ovl_entry *old_oe;
++	struct dentry *old_root_upper;
++	struct dentry *new_workdir = NULL;
++	struct inode *new_wb_trap = NULL, *new_wd_trap = NULL;
++	char *new_upperdir_str = NULL, *new_workdir_str = NULL;
++	char **new_lowerdirs = NULL;
++	unsigned int old_numlayer, old_numlower, i;
++	bool new_upper_locked = false, new_work_locked = false;
++	int err;
++
++	if (cmd != OVL_IOC_CHECKPOINT)
++		return -ENOTTY;
++
++	if (file->f_path.dentry != sb->s_root)
++		return -EINVAL;
++
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++
++	/* Reject lower-only or forced-readonly overlays early */
++	if (!OVL_I(d_inode(sb->s_root))->__upperdentry ||
++	    ovl_force_readonly(ofs))
++		return -EROFS;
++
++	uarg = (struct ovl_ioc_checkpoint __user *)arg;
++	if (copy_from_user(&hdr, uarg, sizeof(hdr)))
++		return -EFAULT;
++
++	if (!access_ok(&uarg->generation, sizeof(uarg->generation)))
++		return -EFAULT;
++
++	if (hdr.flags != 0)
++		return -EINVAL;
++
++	if (hdr.upperdir_len == 0 || hdr.workdir_len == 0 ||
++	    hdr.frozen_path_len == 0)
++		return -EINVAL;
++
++	{
++		u32 sum;
++
++		if (check_add_overflow(hdr.upperdir_len, hdr.workdir_len, &sum) ||
++		    check_add_overflow(sum, hdr.frozen_path_len, &sum) ||
++		    sum != hdr.payload_len)
++			return -EINVAL;
++	}
++
++	if (hdr.payload_len > (4096 * 4))
++		return -EINVAL;
++
++	payload = kvmalloc(hdr.payload_len, GFP_KERNEL);
++	if (!payload)
++		return -ENOMEM;
++
++	if (copy_from_user(payload, (char __user *)(uarg + 1), hdr.payload_len)) {
++		err = -EFAULT;
++		goto out_free_payload;
++	}
++
++	upper_str = payload;
++	work_str = upper_str + hdr.upperdir_len;
++	frozen_str = work_str + hdr.workdir_len;
++
++	if (payload[hdr.upperdir_len - 1] != '\0' ||
++	    payload[hdr.upperdir_len + hdr.workdir_len - 1] != '\0' ||
++	    payload[hdr.payload_len - 1] != '\0') {
++		err = -EINVAL;
++		goto out_free_payload;
++	}
++
++	/* Resolve paths */
++	err = kern_path(upper_str, LOOKUP_FOLLOW | LOOKUP_DIRECTORY, &upperpath);
++	if (err) {
++		pr_err("overlayfs: checkpoint: cannot resolve upper '%s'\n",
++		       upper_str);
++		goto out_free_payload;
++	}
++
++	err = kern_path(work_str, LOOKUP_FOLLOW | LOOKUP_DIRECTORY, &workpath);
++	if (err) {
++		pr_err("overlayfs: checkpoint: cannot resolve work '%s'\n",
++		       work_str);
++		goto out_put_paths;
++	}
++
++	err = kern_path(frozen_str, LOOKUP_FOLLOW | LOOKUP_DIRECTORY, &frozenpath);
++	if (err) {
++		pr_err("overlayfs: checkpoint: cannot resolve frozen '%s'\n",
++		       frozen_str);
++		goto out_put_paths;
++	}
++
++	/* === Take lock early — protects reads of ofs->layers state === */
++	mutex_lock(&ofs->switch_lock);
++
++	/* Re-check under lock in case concurrent ioctl changed state */
++	if (!OVL_I(d_inode(sb->s_root))->__upperdentry ||
++	    ovl_force_readonly(ofs)) {
++		err = -EROFS;
++		goto out_unlock;
++	}
++
++	/* Validate: same backing vfsmount for all three user paths */
++	if (upperpath.mnt != workpath.mnt || upperpath.mnt != frozenpath.mnt) {
++		pr_err("overlayfs: checkpoint: paths on different mounts\n");
++		err = -EINVAL;
++		goto out_unlock;
++	}
++
++	/* Reject readonly backing mount */
++	if (__mnt_is_readonly(upperpath.mnt)) {
++		err = -EROFS;
++		goto out_unlock;
++	}
++
++	/* Validate: same superblock as current upper */
++	if (upperpath.dentry->d_sb !=
++	    OVL_I(d_inode(sb->s_root))->__upperdentry->d_sb) {
++		pr_err("overlayfs: checkpoint: paths on different fs\n");
++		err = -EINVAL;
++		goto out_unlock;
++	}
++
++	/* Validate: frozen_path dentry matches current upper */
++	if (frozenpath.dentry != OVL_I(d_inode(sb->s_root))->__upperdentry) {
++		pr_err("overlayfs: checkpoint: frozen path does not match current upper\n");
++		err = -EINVAL;
++		goto out_unlock;
++	}
++
++	/* Validate: upper and work are directories */
++	if (!d_is_dir(upperpath.dentry) || !d_is_dir(workpath.dentry)) {
++		err = -ENOTDIR;
++		goto out_unlock;
++	}
++
++	/* Validate: no overlap between new upper and new work */
++	if (upperpath.dentry == workpath.dentry) {
++		pr_err("overlayfs: checkpoint: upper and work are same dir\n");
++		err = -EINVAL;
++		goto out_unlock;
++	}
++
++	/* Full overlap validation: new upper/work vs each other, current
++	 * upper, current workbasedir, and all retained lower layers */
++	err = ovl_validate_layer_overlap(ofs, upperpath.dentry, workpath.dentry, 1);
++	if (err)
++		goto out_unlock;
++
++	/* Feature gate */
++	if (ofs->config.index) {
++		pr_err("overlayfs: checkpoint: index=on not supported\n");
++		err = -EOPNOTSUPP;
++		goto out_unlock;
++	}
++	if (ofs->config.metacopy) {
++		pr_err("overlayfs: checkpoint: metacopy=on not supported\n");
++		err = -EOPNOTSUPP;
++		goto out_unlock;
++	}
++	if (ofs->config.nfs_export) {
++		pr_err("overlayfs: checkpoint: nfs_export=on not supported\n");
++		err = -EOPNOTSUPP;
++		goto out_unlock;
++	}
++
++	/* Layer count check */
++	if (ofs->numlayer >= OVL_MAX_CHECKPOINT_LAYERS) {
++		pr_err("overlayfs: checkpoint: layer limit reached (%u)\n",
++		       ofs->numlayer);
++		err = -ENOSPC;
++		goto out_unlock;
++	}
++
++	/* Inuse lock preflight */
++	if (!ovl_inuse_trylock(upperpath.dentry)) {
++		pr_err("overlayfs: checkpoint: new upper in use\n");
++		err = -EBUSY;
++		goto out_unlock;
++	}
++	new_upper_locked = true;
++
++	if (!ovl_inuse_trylock(workpath.dentry)) {
++		pr_err("overlayfs: checkpoint: new workbasedir in use\n");
++		err = -EBUSY;
++		goto out_unlock;
++	}
++	new_work_locked = true;
++
++	/* === Pre-allocate new layers array === */
++	old_numlayer = ofs->numlayer;
++	old_numlower = old_numlayer - 1;
++
++	new_layers = kvmalloc_array(old_numlayer + 1, sizeof(struct ovl_layer),
++				    GFP_KERNEL | __GFP_ZERO);
++	if (!new_layers) {
++		err = -ENOMEM;
++		goto out_unlock;
++	}
++
++	/* new_layers[0]: fresh clone for new upper */
++	{
++		struct vfsmount *mnt;
++
++		mnt = clone_private_mount(&upperpath);
++		if (IS_ERR(mnt)) {
++			err = PTR_ERR(mnt);
++			pr_err("overlayfs: checkpoint: failed to clone upper mount\n");
++			goto out_free_layers;
++		}
++		mnt->mnt_flags &= ~(MNT_NOATIME | MNT_NODIRATIME | MNT_RELATIME);
++		new_layers[0].mnt = mnt;
++		new_layers[0].idx = 0;
++		new_layers[0].fsid = 0;
++		new_layers[0].fs = &ofs->fs[0];
++	}
++
++	err = ovl_setup_trap(sb, upperpath.dentry, &new_layers[0].trap,
++			     "checkpoint new upper");
++	if (err)
++		goto out_unmount_new_upper;
++
++	/* new_layers[1]: shallow copy of old upper layer (trap + mnt reused) */
++	new_layers[1] = ofs->layers[0];
++	new_layers[1].idx = 1;
++
++	/* new_layers[2..N]: shallow copy of existing lowers, idx shifted */
++	if (old_numlower > 0)
++		memcpy(&new_layers[2], &ofs->layers[1],
++		       old_numlower * sizeof(struct ovl_layer));
++	for (i = 2; i < old_numlayer + 1; i++)
++		new_layers[i].idx = i;
++
++	/* Pre-allocate new root ovl_entry */
++	new_oe = ovl_alloc_entry(old_numlower + 1);
++	if (!new_oe) {
++		err = -ENOMEM;
++		goto out_free_new_upper_trap;
++	}
++
++	/* Prepare workdir */
++	new_workdir = ovl_prepare_workdir(sb, &upperpath, &workpath,
++					  new_layers[0].mnt,
++					  &new_wb_trap, &new_wd_trap);
++	if (IS_ERR(new_workdir)) {
++		err = PTR_ERR(new_workdir);
++		new_workdir = NULL;
++		goto out_free_oe;
++	}
++
++	/* Pre-allocate config strings */
++	new_upperdir_str = kstrdup(upper_str, GFP_KERNEL);
++	if (!new_upperdir_str) {
++		err = -ENOMEM;
++		goto out_free_workdir;
++	}
++
++	new_workdir_str = kstrdup(work_str, GFP_KERNEL);
++	if (!new_workdir_str) {
++		err = -ENOMEM;
++		goto out_free_workdir;
++	}
++
++	/* Fresh lowerdirs array: [0]=NULL, [1]=frozen, [2..]=old lowers */
++	new_lowerdirs = kvmalloc_array(old_numlayer + 1, sizeof(char *),
++				       GFP_KERNEL | __GFP_ZERO);
++	if (!new_lowerdirs) {
++		err = -ENOMEM;
++		goto out_free_workdir;
++	}
++
++	new_lowerdirs[1] = kstrdup(frozen_str, GFP_KERNEL);
++	if (!new_lowerdirs[1]) {
++		err = -ENOMEM;
++		goto out_free_lowerdirs;
++	}
++
++	for (i = 1; i < old_numlayer; i++) {
++		if (ofs->config.lowerdirs[i]) {
++			new_lowerdirs[i + 1] = kstrdup(ofs->config.lowerdirs[i],
++						       GFP_KERNEL);
++			if (!new_lowerdirs[i + 1]) {
++				err = -ENOMEM;
++				goto out_free_lowerdirs;
++			}
++		}
++	}
++
++	/* Quiescence check */
++	shrink_dcache_sb(sb);
++	err = ovl_check_quiescence(sb);
++	if (err)
++		goto out_free_lowerdirs;
++
++	/* ============ POINT OF NO RETURN ============ */
++
++	/* Publish new layers array */
++	{
++		struct ovl_layer *old_layers_ptr = ofs->layers;
++
++		ofs->layers = new_layers;
++		ofs->numlayer = old_numlayer + 1;
++		new_layers = NULL;
++
++		/* Freeze old upper mount (now at layers[1]) */
++		ofs->layers[1].mnt->mnt_flags |= MNT_READONLY | MNT_NOATIME;
++
++		/* Install new root ovl_entry */
++		{
++			struct ovl_path *lowerstack = ovl_lowerstack(new_oe);
++			struct ovl_entry *prev_oe = OVL_I(d_inode(sb->s_root))->oe;
++			struct ovl_path *prev_ls = ovl_lowerstack(prev_oe);
++
++			lowerstack[0].dentry = dget(frozenpath.dentry);
++			lowerstack[0].layer = &ofs->layers[1];
++
++			for (i = 0; i < old_numlower; i++) {
++				lowerstack[i + 1].dentry = dget(prev_ls[i].dentry);
++				lowerstack[i + 1].layer = &ofs->layers[i + 2];
++			}
++
++			old_oe = prev_oe;
++			OVL_I(d_inode(sb->s_root))->oe = new_oe;
++			new_oe = NULL;
++		}
++
++		/* Set new upper */
++		old_root_upper = OVL_I(d_inode(sb->s_root))->__upperdentry;
++		OVL_I(d_inode(sb->s_root))->__upperdentry = dget(upperpath.dentry);
++
++		/* Inuse lock swap */
++		if (ofs->upperdir_locked) {
++			ovl_inuse_unlock(old_root_upper);
++			ofs->upperdir_locked = false;
++		}
++		ofs->upperdir_locked = true;
++
++		if (ofs->workdir_locked) {
++			ovl_inuse_unlock(ofs->workbasedir);
++			ofs->workdir_locked = false;
++		}
++		ofs->workdir_locked = true;
++
++		/* Install workdir */
++		{
++			struct dentry *old_wb = ofs->workbasedir;
++			struct dentry *old_wd = ofs->workdir;
++
++			iput(ofs->workbasedir_trap);
++			iput(ofs->workdir_trap);
++
++			ofs->workbasedir = dget(workpath.dentry);
++			ofs->workdir = new_workdir;
++			new_workdir = NULL;
++			ofs->workbasedir_trap = new_wb_trap;
++			ofs->workdir_trap = new_wd_trap;
++			new_wb_trap = NULL;
++			new_wd_trap = NULL;
++
++			if (ofs->whiteout) {
++				dput(ofs->whiteout);
++				ofs->whiteout = NULL;
++			}
++
++			dput(old_wb);
++			dput(old_wd);
++		}
++
++		/* Root refresh */
++		ovl_copyattr(d_inode(sb->s_root));
++		{
++			struct inode *root_inode = d_inode(sb->s_root);
++
++			ovl_set_flag(OVL_IMPURE, root_inode);
++			ovl_set_flag(OVL_WHITEOUTS, root_inode);
++			ovl_dir_cache_free(root_inode);
++			ovl_set_dir_cache(root_inode, NULL);
++		}
++		ovl_dentry_clear_flag(OVL_E_OPAQUE, sb->s_root);
++		ovl_dentry_clear_flag(OVL_E_XWHITEOUTS, sb->s_root);
++
++		/* Install config strings */
++		{
++			char *old_upper_cfg = ofs->config.upperdir;
++			char *old_work_cfg = ofs->config.workdir;
++			char **old_lowerdirs_cfg = ofs->config.lowerdirs;
++
++			ofs->config.upperdir = new_upperdir_str;
++			new_upperdir_str = NULL;
++			ofs->config.workdir = new_workdir_str;
++			new_workdir_str = NULL;
++			ofs->config.lowerdirs = new_lowerdirs;
++			new_lowerdirs = NULL;
++
++			kfree(old_upper_cfg);
++			kfree(old_work_cfg);
++			if (old_lowerdirs_cfg) {
++				for (i = 0; i < old_numlayer; i++)
++					kfree(old_lowerdirs_cfg[i]);
++				kvfree(old_lowerdirs_cfg);
++			}
++		}
++
++		shrink_dcache_sb(sb);
++		ofs->stack_gen++;
++		hdr.generation = ofs->stack_gen;
++
++		/* Tag frozen lower with generation for restore lookup.
++		 * Active upper stays at 0 — only frozen layers are targets. */
++		ofs->layers[1].checkpoint_gen = ofs->stack_gen;
++
++		mutex_unlock(&ofs->switch_lock);
++
++		/* Deferred cleanup — outside lock */
++		kvfree(old_layers_ptr);
++		dput(old_root_upper);
++		if (old_oe) {
++			struct ovl_path *ls = ovl_lowerstack(old_oe);
++
++			for (i = 0; i < old_numlower; i++)
++				dput(ls[i].dentry);
++			kfree(old_oe);
++		}
++	}
++
++	/* Write back generation to userspace */
++	if (put_user(hdr.generation, &uarg->generation)) {
++		err = -EFAULT;
++		goto out_put_paths;
++	}
++
++	err = 0;
++	goto out_put_paths;
++
++	/* === Error cleanup (before point-of-no-return) === */
++out_free_lowerdirs:
++	if (new_lowerdirs) {
++		for (i = 0; i < old_numlayer + 1; i++)
++			kfree(new_lowerdirs[i]);
++		kvfree(new_lowerdirs);
++	}
++out_free_workdir:
++	kfree(new_workdir_str);
++	kfree(new_upperdir_str);
++	if (new_workdir)
++		dput(new_workdir);
++	iput(new_wd_trap);
++	iput(new_wb_trap);
++out_free_oe:
++	kfree(new_oe);
++out_free_new_upper_trap:
++	iput(new_layers[0].trap);
++out_unmount_new_upper:
++	kern_unmount(new_layers[0].mnt);
++out_free_layers:
++	kvfree(new_layers);
++out_unlock:
++	if (new_work_locked)
++		ovl_inuse_unlock(workpath.dentry);
++	if (new_upper_locked)
++		ovl_inuse_unlock(upperpath.dentry);
++	mutex_unlock(&ofs->switch_lock);
++out_put_paths:
++	path_put(&frozenpath);
++	path_put(&workpath);
++	path_put(&upperpath);
++out_free_payload:
++	kvfree(payload);
++	return err;
++}
+diff --git a/fs/overlayfs/hot_switch.c b/fs/overlayfs/hot_switch.c
+new file mode 100644
+index 000000000..ea5f976ff
+--- /dev/null
++++ b/fs/overlayfs/hot_switch.c
+@@ -0,0 +1,883 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * AgentFS overlay hot-switch: runtime layer stack replacement.
++ *
++ * Implements OVL_IOC_SWITCH_STACK ioctl for quiesced checkpoint/restore.
++ */
++
++#include <linux/fs.h>
++#include <linux/namei.h>
++#include <linux/xattr.h>
++#include <linux/mount.h>
++#include <linux/slab.h>
++#include <linux/uaccess.h>
++#include <linux/capability.h>
++#include <linux/overflow.h>
++#include <uapi/linux/overlayfs.h>
++#include "overlayfs.h"
++
++struct ovl_switch_config {
++	struct path upperpath;
++	struct path workpath;
++	struct path *lowerpaths;
++	unsigned int nr_lower;
++};
++
++
++static int ovl_parse_lowerdir(const char *lowerdir_str,
++			      struct ovl_switch_config *cfg)
++{
++	char *buf, *p, *next;
++	unsigned int count = 0;
++	int err;
++
++	buf = kstrdup(lowerdir_str, GFP_KERNEL);
++	if (!buf)
++		return -ENOMEM;
++
++	/* Count colons to determine number of layers */
++	for (p = buf; *p; p++) {
++		if (*p == ':')
++			count++;
++	}
++	count++; /* N colons = N+1 paths */
++
++	cfg->lowerpaths = kcalloc(count, sizeof(struct path), GFP_KERNEL);
++	if (!cfg->lowerpaths) {
++		kfree(buf);
++		return -ENOMEM;
++	}
++
++	cfg->nr_lower = 0;
++	p = buf;
++	while (p && *p) {
++		next = strchr(p, ':');
++		if (next)
++			*next++ = '\0';
++
++		if (*p == '\0') {
++			p = next;
++			continue;
++		}
++
++		err = kern_path(p, LOOKUP_FOLLOW | LOOKUP_DIRECTORY,
++				&cfg->lowerpaths[cfg->nr_lower]);
++		if (err) {
++			pr_err("overlayfs: failed to resolve lower path '%s'\n", p);
++			goto out_put;
++		}
++		cfg->nr_lower++;
++		p = next;
++	}
++
++	if (cfg->nr_lower == 0) {
++		err = -EINVAL;
++		goto out_put;
++	}
++
++	kfree(buf);
++	return 0;
++
++out_put:
++	while (cfg->nr_lower--)
++		path_put(&cfg->lowerpaths[cfg->nr_lower]);
++	kfree(cfg->lowerpaths);
++	cfg->lowerpaths = NULL;
++	kfree(buf);
++	return err;
++}
++
++
++/*
++ * Check quiescence: verify no overlay dentries are actively referenced
++ * beyond the mount root itself and the ioctl fd.
++ * Returns 0 if quiesced, -EBUSY otherwise.
++ *
++ * Caller must call shrink_dcache_sb() before this to evict unreferenced
++ * dentries. Any dentry that survives the shrink has an active reference
++ * (open fd, cwd, mmap, etc.) and means the overlay is not quiesced.
++ *
++ * Two checks:
++ *  1. Root has no surviving child dentries (catches open dirs, cwd, etc.)
++ *  2. No non-root overlay inodes exist on the sb inode list beyond traps.
++ */
++int ovl_check_quiescence(struct super_block *sb)
++{
++	struct dentry *root = sb->s_root;
++	struct inode *root_inode = d_inode(root);
++	struct dentry *child;
++	struct inode *inode;
++
++	/* Check 1: no child dentries of root survived the shrink */
++	spin_lock(&root->d_lock);
++	child = d_first_child(root);
++	spin_unlock(&root->d_lock);
++
++	if (child) {
++		pr_err("overlayfs: switch: overlay has active dentries\n");
++		return -EBUSY;
++	}
++
++	/* Check 2: walk s_inodes — only root inode and trap inodes should remain */
++	spin_lock(&sb->s_inode_list_lock);
++	list_for_each_entry(inode, &sb->s_inodes, i_sb_list) {
++		if (inode == root_inode)
++			continue;
++		if (inode->i_state & (I_FREEING | I_WILL_FREE | I_NEW))
++			continue;
++		/* Trap inodes are marked S_DEAD — they're internal bookkeeping */
++		if (inode->i_flags & S_DEAD)
++			continue;
++		spin_unlock(&sb->s_inode_list_lock);
++		pr_err("overlayfs: switch: non-root inode %lu still active\n",
++		       inode->i_ino);
++		return -EBUSY;
++	}
++	spin_unlock(&sb->s_inode_list_lock);
++
++	return 0;
++}
++
++/*
++ * Bulk-clear cached __upperdentry on all live overlay inodes.
++ * After stack switch, stale upper refs would direct writes to the frozen layer.
++ * Two-phase: count under spinlock, allocate, re-walk and collect, then dput.
++ */
++static int ovl_invalidate_upper_cache(struct super_block *sb)
++{
++	struct inode *inode;
++	struct dentry **stale;
++	unsigned int count = 0, idx = 0;
++
++	/* Phase A: count */
++	spin_lock(&sb->s_inode_list_lock);
++	list_for_each_entry(inode, &sb->s_inodes, i_sb_list) {
++		struct ovl_inode *oi = OVL_I(inode);
++
++		if (oi->__upperdentry)
++			count++;
++	}
++	spin_unlock(&sb->s_inode_list_lock);
++
++	if (count == 0)
++		return 0;
++
++	stale = kvmalloc_array(count, sizeof(struct dentry *), GFP_KERNEL);
++	if (!stale)
++		return -ENOMEM;
++
++	/* Phase B: collect and clear */
++	spin_lock(&sb->s_inode_list_lock);
++	list_for_each_entry(inode, &sb->s_inodes, i_sb_list) {
++		struct ovl_inode *oi = OVL_I(inode);
++		struct dentry *upper;
++
++		if (idx >= count)
++			break;
++
++		upper = oi->__upperdentry;
++		if (upper) {
++			smp_store_release(&oi->__upperdentry, NULL);
++			stale[idx++] = upper;
++		}
++	}
++	spin_unlock(&sb->s_inode_list_lock);
++
++	/* Phase C: dput outside lock */
++	while (idx--)
++		dput(stale[idx]);
++
++	kvfree(stale);
++	return 0;
++}
++
++/*
++ * Release trap inodes from a layer stack so they can be reused.
++ * Must be called before building a new stack that reuses the same directories.
++ * On failure rollback, call ovl_restore_traps to re-create them.
++ */
++static void ovl_release_traps(struct ovl_layer *layers, unsigned int numlayer)
++{
++	unsigned int i;
++
++	for (i = 0; i < numlayer; i++) {
++		if (layers[i].trap) {
++			iput(layers[i].trap);
++			layers[i].trap = NULL;
++		}
++	}
++}
++
++/*
++ * Restore trap inodes after a failed switch attempt.
++ * Called when ovl_release_traps was done but the switch cannot complete.
++ * At this point the new stack (and its traps) has been torn down, so there
++ * is no conflict. ENOMEM here is theoretically possible but vanishingly
++ * unlikely (single inode allocation); if it fails, the mount loses trap
++ * protection but remains functional — warn loudly.
++ */
++static void ovl_restore_traps(struct super_block *sb,
++			      struct ovl_layer *layers, unsigned int numlayer)
++{
++	unsigned int i;
++	int err;
++
++	for (i = 0; i < numlayer; i++) {
++		if (layers[i].mnt && !layers[i].trap) {
++			err = ovl_setup_trap(sb, layers[i].mnt->mnt_root,
++					     &layers[i].trap, "restore trap");
++			if (err)
++				pr_warn("overlayfs: switch: failed to restore trap[%u] "
++					"(err=%d), loop protection degraded\n",
++					i, err);
++		}
++	}
++}
++
++/*
++ * Build a new overlay layer stack from resolved paths.
++ * Returns the new layers array (caller must free on error/cleanup).
++ */
++static struct ovl_layer *ovl_build_new_stack(struct super_block *sb,
++					     struct ovl_switch_config *cfg,
++					     unsigned int *out_numlayer)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct ovl_layer *layers;
++	struct vfsmount *mnt;
++	unsigned int i, numlayer;
++	int err;
++
++	/* layers[0] = upper, layers[1..nr_lower] = lowers */
++	numlayer = 1 + cfg->nr_lower;
++	layers = kcalloc(numlayer, sizeof(struct ovl_layer), GFP_KERNEL);
++	if (!layers)
++		return ERR_PTR(-ENOMEM);
++
++	/* Upper layer (idx 0) */
++	mnt = clone_private_mount(&cfg->upperpath);
++	if (IS_ERR(mnt)) {
++		err = PTR_ERR(mnt);
++		pr_err("overlayfs: failed to clone new upper mount\n");
++		goto out_free;
++	}
++	mnt->mnt_flags &= ~(MNT_NOATIME | MNT_NODIRATIME | MNT_RELATIME);
++	layers[0].mnt = mnt;
++	layers[0].idx = 0;
++	layers[0].fsid = 0;
++	layers[0].fs = &ofs->fs[0];
++
++	err = ovl_setup_trap(sb, cfg->upperpath.dentry, &layers[0].trap,
++			     "new upperdir");
++	if (err)
++		goto out_put_upper;
++
++	/* Lower layers */
++	for (i = 0; i < cfg->nr_lower; i++) {
++		mnt = clone_private_mount(&cfg->lowerpaths[i]);
++		if (IS_ERR(mnt)) {
++			err = PTR_ERR(mnt);
++			pr_err("overlayfs: failed to clone lower[%u] mount\n", i);
++			goto out_put_layers;
++		}
++		mnt->mnt_flags |= MNT_READONLY | MNT_NOATIME;
++		layers[i + 1].mnt = mnt;
++		layers[i + 1].idx = i + 1;
++		layers[i + 1].fsid = 0;
++		layers[i + 1].fs = &ofs->fs[0];
++
++		err = ovl_setup_trap(sb, cfg->lowerpaths[i].dentry,
++				     &layers[i + 1].trap, "new lowerdir");
++		if (err) {
++			kern_unmount(layers[i + 1].mnt);
++			goto out_put_layers;
++		}
++	}
++
++	*out_numlayer = numlayer;
++	return layers;
++
++out_put_layers:
++	while (i--) {
++		iput(layers[i + 1].trap);
++		kern_unmount(layers[i + 1].mnt);
++	}
++out_put_upper:
++	iput(layers[0].trap);
++	kern_unmount(layers[0].mnt);
++out_free:
++	kfree(layers);
++	return ERR_PTR(err);
++}
++
++
++/*
++ * Update root inode to point to new stack. Root dentry is never evicted
++ * (held by mount), so it must be explicitly updated.
++ * new_oe must be pre-allocated by caller (infallible once called).
++ */
++static void ovl_switch_root(struct super_block *sb,
++			    struct ovl_layer *new_layers,
++			    unsigned int new_numlayer,
++			    struct ovl_switch_config *cfg,
++			    struct ovl_entry *new_oe,
++			    struct dentry **old_upper_out,
++			    struct ovl_entry **old_oe_out)
++{
++	struct inode *root_inode = d_inode(sb->s_root);
++	struct ovl_inode *root_oi = OVL_I(root_inode);
++	struct ovl_path *lowerstack;
++	unsigned int i;
++
++	lowerstack = ovl_lowerstack(new_oe);
++	for (i = 0; i < new_numlayer - 1; i++) {
++		lowerstack[i].dentry = dget(cfg->lowerpaths[i].dentry);
++		lowerstack[i].layer = &new_layers[i + 1];
++	}
++
++	/* Save old state for deferred cleanup */
++	*old_upper_out = root_oi->__upperdentry;
++	*old_oe_out = root_oi->oe;
++
++	/* Install new state */
++	root_oi->__upperdentry = dget(cfg->upperpath.dentry);
++	root_oi->oe = new_oe;
++}
++
++/*
++ * Free old layer stack (mounts + traps + array).
++ * Called after switch completes.
++ */
++static void ovl_free_old_stack(struct ovl_layer *old_layers,
++			       unsigned int old_numlayer)
++{
++	unsigned int i;
++
++	for (i = 0; i < old_numlayer; i++) {
++		iput(old_layers[i].trap);
++		if (old_layers[i].mnt)
++			kern_unmount(old_layers[i].mnt);
++	}
++	kvfree(old_layers);
++}
++
++/*
++ * Prepare new workdir: resolve "work" subdirectory, create if needed,
++ * and set up trap inodes on both workbasedir and workdir.
++ * This is the fallible phase — must be called BEFORE point-of-no-return.
++ * On success, returns the new workdir dentry (caller must dput on error).
++ * Trap inodes are stored in out_workbasedir_trap and out_workdir_trap;
++ * caller must iput them on error.
++ */
++static struct dentry *ovl_prepare_workdir(struct super_block *sb,
++					  struct ovl_switch_config *cfg,
++					  struct vfsmount *new_upper_mnt,
++					  struct inode **out_workbasedir_trap,
++					  struct inode **out_workdir_trap)
++{
++	struct inode *dir = d_inode(cfg->workpath.dentry);
++	struct dentry *workdir;
++	int err;
++
++	*out_workbasedir_trap = NULL;
++	*out_workdir_trap = NULL;
++
++	inode_lock_nested(dir, I_MUTEX_PARENT);
++	workdir = lookup_one_len("work", cfg->workpath.dentry, 4);
++	if (IS_ERR(workdir)) {
++		inode_unlock(dir);
++		return workdir;
++	}
++
++	if (!workdir->d_inode) {
++		err = vfs_mkdir(mnt_idmap(new_upper_mnt), dir, workdir, 0);
++		if (err) {
++			dput(workdir);
++			inode_unlock(dir);
++			return ERR_PTR(err);
++		}
++	}
++	inode_unlock(dir);
++
++	/* Set up traps — fail here aborts the switch cleanly */
++	err = ovl_setup_trap(sb, cfg->workpath.dentry, out_workbasedir_trap,
++			     "new workbasedir");
++	if (err) {
++		dput(workdir);
++		return ERR_PTR(err);
++	}
++
++	err = ovl_setup_trap(sb, workdir, out_workdir_trap, "new workdir");
++	if (err) {
++		iput(*out_workbasedir_trap);
++		*out_workbasedir_trap = NULL;
++		dput(workdir);
++		return ERR_PTR(err);
++	}
++
++	return workdir;
++}
++
++/*
++ * Install new workdir state (infallible — just pointer swaps).
++ * Called AFTER point-of-no-return with pre-resolved new_workdir and traps.
++ */
++static void ovl_install_workdir(struct super_block *sb,
++				struct ovl_switch_config *cfg,
++				struct dentry *new_workdir,
++				struct inode *new_workbasedir_trap,
++				struct inode *new_workdir_trap,
++				struct dentry **old_workbasedir_out,
++				struct dentry **old_workdir_out)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++
++	/* Save old state */
++	*old_workbasedir_out = ofs->workbasedir;
++	*old_workdir_out = ofs->workdir;
++
++	/* Release old workdir traps */
++	iput(ofs->workbasedir_trap);
++	iput(ofs->workdir_trap);
++
++	/* Install new state — all pre-allocated/pre-resolved */
++	ofs->workbasedir = dget(cfg->workpath.dentry);
++	ofs->workdir = new_workdir;  /* takes ownership of caller's ref */
++	ofs->workbasedir_trap = new_workbasedir_trap;
++	ofs->workdir_trap = new_workdir_trap;
++
++	/* Clear shared whiteout cache — it belongs to old workdir */
++	if (ofs->whiteout) {
++		dput(ofs->whiteout);
++		ofs->whiteout = NULL;
++	}
++}
++
++
++static void ovl_switch_config_cleanup(struct ovl_switch_config *cfg)
++{
++	unsigned int i;
++
++	path_put(&cfg->upperpath);
++	path_put(&cfg->workpath);
++	if (cfg->lowerpaths) {
++		for (i = 0; i < cfg->nr_lower; i++)
++			path_put(&cfg->lowerpaths[i]);
++		kfree(cfg->lowerpaths);
++	}
++}
++
++static int ovl_validate_switch_paths(struct ovl_fs *ofs,
++				     struct ovl_switch_config *cfg)
++{
++	struct super_block *upper_sb = cfg->upperpath.dentry->d_sb;
++	unsigned int i;
++
++	/* Upper and work must be on the same vfsmount (not just same sb) */
++	if (cfg->upperpath.mnt != cfg->workpath.mnt) {
++		pr_err("overlayfs: switch: work and upper on different mounts\n");
++		return -EINVAL;
++	}
++
++	/* Work and upper must be separate subtrees (no nesting) */
++	if (cfg->workpath.dentry != cfg->upperpath.dentry) {
++		struct dentry *trap;
++
++		trap = lock_rename(cfg->workpath.dentry, cfg->upperpath.dentry);
++		if (!IS_ERR(trap))
++			unlock_rename(cfg->workpath.dentry, cfg->upperpath.dentry);
++		if (trap != NULL) {
++			pr_err("overlayfs: switch: work and upper must be separate subtrees\n");
++			return -EINVAL;
++		}
++	} else {
++		pr_err("overlayfs: switch: work and upper cannot be the same directory\n");
++		return -EINVAL;
++	}
++
++	/* All lower paths must be on the same backing filesystem */
++	for (i = 0; i < cfg->nr_lower; i++) {
++		if (cfg->lowerpaths[i].dentry->d_sb != upper_sb) {
++			pr_err("overlayfs: switch: lower[%u] on different fs\n", i);
++			return -EINVAL;
++		}
++	}
++
++	/* Reject if unsupported features enabled on this mount */
++	if (ofs->config.index) {
++		pr_err("overlayfs: switch: index=on not supported\n");
++		return -EOPNOTSUPP;
++	}
++	if (ofs->config.metacopy) {
++		pr_err("overlayfs: switch: metacopy=on not supported\n");
++		return -EOPNOTSUPP;
++	}
++	if (ofs->config.nfs_export) {
++		pr_err("overlayfs: switch: nfs_export=on not supported\n");
++		return -EOPNOTSUPP;
++	}
++
++	/* Upper must be a directory */
++	if (!d_is_dir(cfg->upperpath.dentry)) {
++		pr_err("overlayfs: switch: upperdir is not a directory\n");
++		return -ENOTDIR;
++	}
++
++	/* Work must be a directory */
++	if (!d_is_dir(cfg->workpath.dentry)) {
++		pr_err("overlayfs: switch: workdir is not a directory\n");
++		return -ENOTDIR;
++	}
++
++	return 0;
++}
++
++long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
++			  unsigned long arg)
++{
++	struct super_block *sb = file_inode(file)->i_sb;
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct ovl_ioc_switch_stack __user *uarg;
++	struct ovl_ioc_switch_stack hdr;
++	struct ovl_switch_config cfg = {};
++	struct ovl_layer *new_layers, *old_layers;
++	unsigned int new_numlayer, old_numlayer;
++	struct dentry *old_root_upper;
++	struct ovl_entry *old_root_oe;
++	struct ovl_entry *new_oe = NULL;
++	struct dentry *new_workdir = NULL;
++	struct inode *new_wb_trap = NULL, *new_wd_trap = NULL;
++	char **new_lowerdirs = NULL;
++	char *new_upperdir_str = NULL, *new_workdir_str = NULL;
++	char *payload = NULL;
++	const char *upper_str, *work_str, *lower_str;
++	int err;
++
++	if (cmd != OVL_IOC_SWITCH_STACK)
++		return -ENOTTY;
++
++	/* Must be overlay mount root */
++	if (file->f_path.dentry != sb->s_root)
++		return -EINVAL;
++
++	/* Require CAP_SYS_ADMIN */
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++
++	uarg = (struct ovl_ioc_switch_stack __user *)arg;
++	if (copy_from_user(&hdr, uarg, sizeof(hdr)))
++		return -EFAULT;
++
++	/* Validate header */
++	if (hdr.flags != 0)
++		return -EINVAL;
++
++	if (hdr.payload_len == 0 || hdr.payload_len > (4096 * 4))
++		return -EINVAL;
++
++	if (hdr.upperdir_len == 0 || hdr.workdir_len == 0 ||
++	    hdr.lowerdir_len == 0)
++		return -EINVAL;
++
++	{
++		u32 sum;
++
++		if (check_add_overflow(hdr.upperdir_len, hdr.workdir_len, &sum) ||
++		    check_add_overflow(sum, hdr.lowerdir_len, &sum) ||
++		    sum != hdr.payload_len)
++			return -EINVAL;
++	}
++
++	/* Copy payload (path strings) */
++	payload = kvmalloc(hdr.payload_len, GFP_KERNEL);
++	if (!payload)
++		return -ENOMEM;
++
++	if (copy_from_user(payload, (char __user *)(uarg + 1), hdr.payload_len)) {
++		err = -EFAULT;
++		goto out_free_payload;
++	}
++
++	/* Extract NUL-terminated strings */
++	upper_str = payload;
++	work_str = upper_str + hdr.upperdir_len;
++	lower_str = work_str + hdr.workdir_len;
++
++	/* Verify NUL termination */
++	if (payload[hdr.upperdir_len - 1] != '\0' ||
++	    payload[hdr.upperdir_len + hdr.workdir_len - 1] != '\0' ||
++	    payload[hdr.payload_len - 1] != '\0') {
++		err = -EINVAL;
++		goto out_free_payload;
++	}
++
++	/* Resolve paths */
++	err = kern_path(upper_str, LOOKUP_FOLLOW | LOOKUP_DIRECTORY,
++			&cfg.upperpath);
++	if (err) {
++		pr_err("overlayfs: switch: cannot resolve upper '%s'\n",
++		       upper_str);
++		goto out_free_payload;
++	}
++
++	err = kern_path(work_str, LOOKUP_FOLLOW | LOOKUP_DIRECTORY,
++			&cfg.workpath);
++	if (err) {
++		pr_err("overlayfs: switch: cannot resolve work '%s'\n",
++		       work_str);
++		goto out_cleanup;
++	}
++
++	err = ovl_parse_lowerdir(lower_str, &cfg);
++	if (err)
++		goto out_cleanup;
++
++	/* Validate all paths */
++	err = ovl_validate_switch_paths(ofs, &cfg);
++	if (err)
++		goto out_cleanup;
++
++	/*
++	 * Enforce quiescence: reject switch if any overlay files are open
++	 * or any non-root dentry is actively referenced. This prevents UAF
++	 * on live inodes whose ovl_entry->lowerstack still points to old layers.
++	 */
++	shrink_dcache_sb(sb);
++	err = ovl_check_quiescence(sb);
++	if (err)
++		goto out_cleanup;
++
++	/* Take switch lock — serializes against concurrent switches */
++	mutex_lock(&ofs->switch_lock);
++
++	/*
++	 * Release traps from old layers before building new stack.
++	 * Old directories (e.g. old upper becoming new lower) would conflict
++	 * with ovl_get_trap_inode() if traps are still held.
++	 */
++	ovl_release_traps(ofs->layers, ofs->numlayer);
++
++	/* Build new layer stack */
++	new_layers = ovl_build_new_stack(sb, &cfg, &new_numlayer);
++	if (IS_ERR(new_layers)) {
++		err = PTR_ERR(new_layers);
++		goto out_restore_traps;
++	}
++
++	/*
++	 * Prepare workdir BEFORE point-of-no-return.
++	 * Uses new_layers[0].mnt as the upper mount for vfs_mkdir.
++	 * Also sets up trap inodes on workbasedir and workdir — failure aborts.
++	 */
++	new_workdir = ovl_prepare_workdir(sb, &cfg, new_layers[0].mnt,
++					  &new_wb_trap, &new_wd_trap);
++	if (IS_ERR(new_workdir)) {
++		err = PTR_ERR(new_workdir);
++		new_workdir = NULL;
++		goto out_free_new;
++	}
++
++	/*
++	 * Pre-allocate root ovl_entry, config.lowerdirs with path strings,
++	 * and config upperdir/workdir strings BEFORE point-of-no-return.
++	 */
++	new_oe = ovl_alloc_entry(new_numlayer - 1);
++	if (!new_oe) {
++		err = -ENOMEM;
++		goto out_free_workdir;
++	}
++
++	new_lowerdirs = kcalloc(new_numlayer, sizeof(char *), GFP_KERNEL);
++	if (!new_lowerdirs) {
++		err = -ENOMEM;
++		goto out_free_oe;
++	}
++
++	/* Per-layer lowerdirs: [0]=NULL (upper slot), [1..N]=each lower path */
++	{
++		char *buf, *p, *next;
++		unsigned int idx = 1;
++
++		buf = kstrdup(lower_str, GFP_KERNEL);
++		if (!buf) {
++			err = -ENOMEM;
++			goto out_free_lowerdirs;
++		}
++
++		p = buf;
++		while (p && *p && idx < new_numlayer) {
++			next = strchr(p, ':');
++			if (next)
++				*next++ = '\0';
++			if (*p) {
++				new_lowerdirs[idx] = kstrdup(p, GFP_KERNEL);
++				if (!new_lowerdirs[idx]) {
++					kfree(buf);
++					err = -ENOMEM;
++					goto out_free_lowerdirs;
++				}
++				idx++;
++			}
++			p = next;
++		}
++		kfree(buf);
++	}
++
++	new_upperdir_str = kstrdup(upper_str, GFP_KERNEL);
++	if (!new_upperdir_str) {
++		err = -ENOMEM;
++		goto out_free_lowerdirs;
++	}
++
++	new_workdir_str = kstrdup(work_str, GFP_KERNEL);
++	if (!new_workdir_str) {
++		err = -ENOMEM;
++		goto out_free_lowerdirs;
++	}
++
++	/*
++	 * Invalidate all cached __upperdentry BEFORE publishing new stack.
++	 * Must not fail past this point — treat ENOMEM as fatal.
++	 */
++	err = ovl_invalidate_upper_cache(sb);
++	if (err)
++		goto out_free_lowerdirs;
++
++	/* --- Point of no return --- */
++
++	/* Save old state */
++	old_layers = ofs->layers;
++	old_numlayer = ofs->numlayer;
++
++	/* Publish new stack */
++	ofs->layers = new_layers;
++	ofs->numlayer = new_numlayer;
++
++	/* Install workdir (infallible — uses pre-resolved workdir + traps) */
++	{
++		struct dentry *old_workbasedir, *old_workdir;
++
++		ovl_install_workdir(sb, &cfg, new_workdir,
++				    new_wb_trap, new_wd_trap,
++				    &old_workbasedir, &old_workdir);
++		new_workdir = NULL;  /* ownership transferred */
++		new_wb_trap = NULL;
++		new_wd_trap = NULL;
++
++		/* Release inuse lock on old workbasedir */
++		if (ofs->workdir_locked) {
++			ovl_inuse_unlock(old_workbasedir);
++			ofs->workdir_locked = false;
++		}
++		/* Try to lock new workbasedir */
++		if (ovl_inuse_trylock(ofs->workbasedir))
++			ofs->workdir_locked = true;
++		dput(old_workbasedir);
++		dput(old_workdir);
++	}
++
++	/* Release inuse lock on old upper, acquire on new */
++	if (ofs->upperdir_locked) {
++		ovl_inuse_unlock(old_layers[0].mnt->mnt_root);
++		ofs->upperdir_locked = false;
++	}
++	if (ovl_inuse_trylock(ovl_upper_mnt(ofs)->mnt_root))
++		ofs->upperdir_locked = true;
++
++	/* Update root inode — infallible, uses pre-allocated new_oe */
++	ovl_switch_root(sb, new_layers, new_numlayer, &cfg, new_oe,
++			&old_root_upper, &old_root_oe);
++
++	/* Refresh root inode attributes from new upper */
++	ovl_copyattr(d_inode(sb->s_root));
++
++	/*
++	 * Reset root dentry/inode cached state for the new stack.
++	 * OVL_IMPURE: tells readdir to check for copied-up entries.
++	 * OVL_WHITEOUTS: forces merged readdir (ovl_dir_is_real returns
++	 *   false), required because root always has lower layers after switch.
++	 *   Without this, readdir only reads the (empty) new upper.
++	 * Invalidate dir cache so readdir rebuilds from new layers.
++	 */
++	{
++		struct inode *root_inode = d_inode(sb->s_root);
++
++		ovl_set_flag(OVL_IMPURE, root_inode);
++		ovl_set_flag(OVL_WHITEOUTS, root_inode);
++		ovl_dir_cache_free(root_inode);
++		ovl_set_dir_cache(root_inode, NULL);
++	}
++	ovl_dentry_clear_flag(OVL_E_OPAQUE, sb->s_root);
++	ovl_dentry_clear_flag(OVL_E_XWHITEOUTS, sb->s_root);
++
++	/* Shrink dcache to drop unreferenced overlay dentries */
++	shrink_dcache_sb(sb);
++
++	/* Bump generation */
++	ofs->stack_gen++;
++	hdr.generation = ofs->stack_gen;
++
++	/* Install pre-allocated config (all pointer swaps, infallible) */
++	{
++		unsigned int i;
++		char *old_upper = ofs->config.upperdir;
++		char *old_work = ofs->config.workdir;
++
++		for (i = 0; i < old_numlayer; i++)
++			kfree(ofs->config.lowerdirs[i]);
++		kvfree(ofs->config.lowerdirs);
++		ofs->config.lowerdirs = new_lowerdirs;
++		new_lowerdirs = NULL;
++
++		ofs->config.upperdir = new_upperdir_str;
++		new_upperdir_str = NULL;
++		ofs->config.workdir = new_workdir_str;
++		new_workdir_str = NULL;
++
++		kfree(old_upper);
++		kfree(old_work);
++	}
++
++	mutex_unlock(&ofs->switch_lock);
++
++	/* Deferred cleanup: old root entries */
++	dput(old_root_upper);
++	if (old_root_oe)
++		ovl_free_entry(old_root_oe);
++
++	/* Free old layer stack */
++	ovl_free_old_stack(old_layers, old_numlayer);
++
++	/* Return updated header with generation */
++	if (copy_to_user(uarg, &hdr, sizeof(hdr)))
++		err = -EFAULT;
++
++	goto out_free_payload;
++
++out_free_lowerdirs:
++	kfree(new_workdir_str);
++	kfree(new_upperdir_str);
++	if (new_lowerdirs) {
++		unsigned int i;
++
++		for (i = 0; i < new_numlayer; i++)
++			kfree(new_lowerdirs[i]);
++		kfree(new_lowerdirs);
++	}
++out_free_oe:
++	kfree(new_oe);
++out_free_workdir:
++	iput(new_wd_trap);
++	iput(new_wb_trap);
++	dput(new_workdir);
++out_free_new:
++	ovl_free_old_stack(new_layers, new_numlayer);
++out_restore_traps:
++	ovl_restore_traps(sb, ofs->layers, ofs->numlayer);
++	mutex_unlock(&ofs->switch_lock);
++out_cleanup:
++	ovl_switch_config_cleanup(&cfg);
++out_free_payload:
++	kvfree(payload);
++	return err;
++}
+diff --git a/fs/overlayfs/overlayfs.h b/fs/overlayfs/overlayfs.h
+index fa6f92538..860968972 100644
+--- a/fs/overlayfs/overlayfs.h
++++ b/fs/overlayfs/overlayfs.h
+@@ -821,6 +821,8 @@ struct inode *ovl_lookup_inode(struct super_block *sb, struct dentry *real,
+ 			       bool is_upper);
+ bool ovl_lookup_trap_inode(struct super_block *sb, struct dentry *dir);
+ struct inode *ovl_get_trap_inode(struct super_block *sb, struct dentry *dir);
++int ovl_setup_trap(struct super_block *sb, struct dentry *dir,
++		   struct inode **ptrap, const char *name);
+ struct inode *ovl_get_inode(struct super_block *sb,
+ 			    struct ovl_inode_params *oip);
+ void ovl_copyattr(struct inode *to);
+@@ -915,3 +917,17 @@ int ovl_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
+ int ovl_getattr(struct mnt_idmap *idmap, const struct path *path,
+ 		struct kstat *stat, u32 request_mask, unsigned int flags);
+ ssize_t ovl_listxattr(struct dentry *dentry, char *list, size_t size);
++
++/* hot_switch.c */
++long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
++			  unsigned long arg);
++long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
++			  unsigned long arg);
++long ovl_restore_ioctl(struct file *file, unsigned int cmd,
++		       unsigned long arg);
++int ovl_check_quiescence(struct super_block *sb);
++
++/* util.c — overlap validation */
++int ovl_validate_layer_overlap(struct ovl_fs *ofs, struct dentry *new_upper,
++			       struct dentry *new_work,
++			       unsigned int retain_from);
+diff --git a/fs/overlayfs/ovl_entry.h b/fs/overlayfs/ovl_entry.h
+index 31af67125..cdf4afa9b 100644
+--- a/fs/overlayfs/ovl_entry.h
++++ b/fs/overlayfs/ovl_entry.h
+@@ -42,6 +42,8 @@ struct ovl_layer {
+ 	int fsid;
+ 	/* xwhiteouts were found on this layer */
+ 	bool has_xwhiteouts;
++	/* Generation when this layer was frozen (0 = no checkpoint history) */
++	u64 checkpoint_gen;
+ };
+ 
+ struct ovl_path {
+@@ -90,6 +92,10 @@ struct ovl_fs {
+ 	bool no_shared_whiteout;
+ 	/* r/o snapshot of upperdir sb's only taken on volatile mounts */
+ 	errseq_t errseq;
++
++	/* AgentFS hot-switch state */
++	struct mutex switch_lock;
++	u64 stack_gen;
+ };
+ 
+ /* Number of lower layers, not including data-only layers */
+diff --git a/fs/overlayfs/params.c b/fs/overlayfs/params.c
+index d8b1a4337..6da41d278 100644
+--- a/fs/overlayfs/params.c
++++ b/fs/overlayfs/params.c
+@@ -726,6 +726,9 @@ int ovl_init_fs_context(struct fs_context *fc)
+ 	ofs->config.metacopy		= ovl_metacopy_def;
+ 	ofs->config.fsync_mode		= ovl_fsync_mode_def();
+ 
++	mutex_init(&ofs->switch_lock);
++	ofs->stack_gen			= 0;
++
+ 	fc->s_fs_info		= ofs;
+ 	fc->fs_private		= ctx;
+ 	fc->ops			= &ovl_context_ops;
+@@ -752,20 +755,29 @@ void ovl_free_fs(struct ovl_fs *ofs)
+ 	if (ofs->upperdir_locked)
+ 		ovl_inuse_unlock(ovl_upper_mnt(ofs)->mnt_root);
+ 
+-	/* Reuse ofs->config.lowerdirs as a vfsmount array before freeing it */
+-	mounts = (struct vfsmount **) ofs->config.lowerdirs;
++	mounts = kcalloc(ofs->numlayer, sizeof(*mounts), GFP_KERNEL);
+ 	for (i = 0; i < ofs->numlayer; i++) {
+ 		iput(ofs->layers[i].trap);
+-		kfree(ofs->config.lowerdirs[i]);
+-		mounts[i] = ofs->layers[i].mnt;
++		if (mounts)
++			mounts[i] = ofs->layers[i].mnt;
++	}
++	if (mounts) {
++		kern_unmount_array(mounts, ofs->numlayer);
++		kfree(mounts);
++	} else {
++		for (i = 0; i < ofs->numlayer; i++)
++			kern_unmount(ofs->layers[i].mnt);
+ 	}
+-	kern_unmount_array(mounts, ofs->numlayer);
+-	kfree(ofs->layers);
++	kvfree(ofs->layers);
+ 	for (i = 0; i < ofs->numfs; i++)
+ 		free_anon_bdev(ofs->fs[i].pseudo_dev);
+ 	kfree(ofs->fs);
+ 
+-	kfree(ofs->config.lowerdirs);
++	if (ofs->config.lowerdirs) {
++		for (i = 0; i < ofs->numlayer; i++)
++			kfree(ofs->config.lowerdirs[i]);
++		kvfree(ofs->config.lowerdirs);
++	}
+ 	kfree(ofs->config.upperdir);
+ 	kfree(ofs->config.workdir);
+ 	if (ofs->creator_cred)
+diff --git a/fs/overlayfs/readdir.c b/fs/overlayfs/readdir.c
+index e185f4f66..9d1c71e75 100644
+--- a/fs/overlayfs/readdir.c
++++ b/fs/overlayfs/readdir.c
+@@ -13,6 +13,7 @@
+ #include <linux/security.h>
+ #include <linux/cred.h>
+ #include <linux/ratelimit.h>
++#include <uapi/linux/overlayfs.h>
+ #include "overlayfs.h"
+ 
+ struct ovl_cache_entry {
+@@ -968,6 +969,20 @@ static int ovl_dir_open(struct inode *inode, struct file *file)
+ 	return 0;
+ }
+ 
++static long ovl_dir_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
++{
++	switch (cmd) {
++	case OVL_IOC_SWITCH_STACK:
++		return ovl_hot_switch_ioctl(file, cmd, arg);
++	case OVL_IOC_CHECKPOINT:
++		return ovl_checkpoint_ioctl(file, cmd, arg);
++	case OVL_IOC_RESTORE:
++		return ovl_restore_ioctl(file, cmd, arg);
++	default:
++		return -ENOTTY;
++	}
++}
++
+ WRAP_DIR_ITER(ovl_iterate) // FIXME!
+ const struct file_operations ovl_dir_operations = {
+ 	.read		= generic_read_dir,
+@@ -976,6 +991,8 @@ const struct file_operations ovl_dir_operations = {
+ 	.llseek		= ovl_dir_llseek,
+ 	.fsync		= ovl_dir_fsync,
+ 	.release	= ovl_dir_release,
++	.unlocked_ioctl	= ovl_dir_ioctl,
++	.compat_ioctl	= compat_ptr_ioctl,
+ };
+ 
+ int ovl_check_empty_dir(struct dentry *dentry, struct list_head *list)
+diff --git a/fs/overlayfs/restore.c b/fs/overlayfs/restore.c
+new file mode 100644
+index 000000000..d43d1f861
+--- /dev/null
++++ b/fs/overlayfs/restore.c
+@@ -0,0 +1,500 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * AgentFS overlay restore: lightweight rollback to a previous checkpoint.
++ *
++ * Implements OVL_IOC_RESTORE — truncates the layer stack back to a target
++ * checkpoint generation and pivots to a fresh empty upper/workdir.
++ * Discarded layers' mounts and traps are released.
++ */
++
++#include <linux/fs.h>
++#include <linux/namei.h>
++#include <linux/xattr.h>
++#include <linux/mount.h>
++#include <linux/slab.h>
++#include <linux/uaccess.h>
++#include <linux/capability.h>
++#include <linux/overflow.h>
++#include <uapi/linux/overlayfs.h>
++#include "overlayfs.h"
++
++static struct dentry *ovl_restore_prepare_workdir(struct super_block *sb,
++						  struct path *workpath,
++						  struct vfsmount *upper_mnt,
++						  struct inode **out_wb_trap,
++						  struct inode **out_wd_trap)
++{
++	struct inode *dir = d_inode(workpath->dentry);
++	struct dentry *workdir;
++	int err;
++
++	*out_wb_trap = NULL;
++	*out_wd_trap = NULL;
++
++	inode_lock_nested(dir, I_MUTEX_PARENT);
++	workdir = lookup_one_len("work", workpath->dentry, 4);
++	if (IS_ERR(workdir)) {
++		inode_unlock(dir);
++		return workdir;
++	}
++
++	if (!workdir->d_inode) {
++		err = vfs_mkdir(mnt_idmap(upper_mnt), dir, workdir, 0);
++		if (err) {
++			dput(workdir);
++			inode_unlock(dir);
++			return ERR_PTR(err);
++		}
++	}
++	inode_unlock(dir);
++
++	err = ovl_setup_trap(sb, workpath->dentry, out_wb_trap,
++			     "restore workbasedir");
++	if (err) {
++		dput(workdir);
++		return ERR_PTR(err);
++	}
++
++	err = ovl_setup_trap(sb, workdir, out_wd_trap, "restore workdir");
++	if (err) {
++		iput(*out_wb_trap);
++		*out_wb_trap = NULL;
++		dput(workdir);
++		return ERR_PTR(err);
++	}
++
++	return workdir;
++}
++
++long ovl_restore_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
++{
++	struct super_block *sb = file_inode(file)->i_sb;
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct ovl_ioc_restore __user *uarg;
++	struct ovl_ioc_restore hdr;
++	struct path upperpath = {}, workpath = {};
++	char *payload = NULL;
++	const char *upper_str, *work_str;
++	struct ovl_layer *new_layers = NULL;
++	struct ovl_entry *new_oe = NULL;
++	struct ovl_entry *old_oe;
++	struct dentry *old_root_upper;
++	struct dentry *new_workdir = NULL;
++	struct inode *new_wb_trap = NULL, *new_wd_trap = NULL;
++	char *new_upperdir_str = NULL, *new_workdir_str = NULL;
++	char **new_lowerdirs = NULL;
++	unsigned int cut_idx = 0, new_numlayer, new_numlower, old_numlayer, i;
++	bool new_upper_locked = false, new_work_locked = false;
++	int err;
++
++	if (cmd != OVL_IOC_RESTORE)
++		return -ENOTTY;
++
++	if (file->f_path.dentry != sb->s_root)
++		return -EINVAL;
++
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++
++	/* Reject lower-only or forced-readonly overlays early */
++	if (!OVL_I(d_inode(sb->s_root))->__upperdentry ||
++	    ovl_force_readonly(ofs))
++		return -EROFS;
++
++	uarg = (struct ovl_ioc_restore __user *)arg;
++	if (copy_from_user(&hdr, uarg, sizeof(hdr)))
++		return -EFAULT;
++
++	if (!access_ok(&uarg->generation, sizeof(uarg->generation)))
++		return -EFAULT;
++
++	if (hdr.flags != 0)
++		return -EINVAL;
++
++	if (hdr.target_gen == 0)
++		return -EINVAL;
++
++	if (hdr.upperdir_len == 0 || hdr.workdir_len == 0)
++		return -EINVAL;
++
++	{
++		u32 sum;
++		if (check_add_overflow(hdr.upperdir_len, hdr.workdir_len, &sum) ||
++		    sum != hdr.payload_len)
++			return -EINVAL;
++	}
++
++	if (hdr.payload_len > (4096 * 4))
++		return -EINVAL;
++
++	payload = kvmalloc(hdr.payload_len, GFP_KERNEL);
++	if (!payload)
++		return -ENOMEM;
++
++	if (copy_from_user(payload, (char __user *)(uarg + 1), hdr.payload_len)) {
++		err = -EFAULT;
++		goto out_free_payload;
++	}
++
++	upper_str = payload;
++	work_str = upper_str + hdr.upperdir_len;
++
++	if (payload[hdr.upperdir_len - 1] != '\0' ||
++	    payload[hdr.payload_len - 1] != '\0') {
++		err = -EINVAL;
++		goto out_free_payload;
++	}
++
++	err = kern_path(upper_str, LOOKUP_FOLLOW | LOOKUP_DIRECTORY, &upperpath);
++	if (err) {
++		pr_err("overlayfs: restore: cannot resolve upper '%s'\n", upper_str);
++		goto out_free_payload;
++	}
++
++	err = kern_path(work_str, LOOKUP_FOLLOW | LOOKUP_DIRECTORY, &workpath);
++	if (err) {
++		pr_err("overlayfs: restore: cannot resolve work '%s'\n", work_str);
++		goto out_put_paths;
++	}
++
++	mutex_lock(&ofs->switch_lock);
++
++	/* Re-check under lock in case concurrent ioctl changed state */
++	if (!OVL_I(d_inode(sb->s_root))->__upperdentry ||
++	    ovl_force_readonly(ofs)) {
++		err = -EROFS;
++		goto out_unlock;
++	}
++
++	/* Validate paths on same mount */
++	if (upperpath.mnt != workpath.mnt) {
++		pr_err("overlayfs: restore: paths on different mounts\n");
++		err = -EINVAL;
++		goto out_unlock;
++	}
++
++	/* Reject readonly backing mount */
++	if (__mnt_is_readonly(upperpath.mnt)) {
++		err = -EROFS;
++		goto out_unlock;
++	}
++
++	/* Validate same backing fs as current upper */
++	if (upperpath.dentry->d_sb !=
++	    OVL_I(d_inode(sb->s_root))->__upperdentry->d_sb) {
++		pr_err("overlayfs: restore: paths on different fs\n");
++		err = -EINVAL;
++		goto out_unlock;
++	}
++
++	if (!d_is_dir(upperpath.dentry) || !d_is_dir(workpath.dentry)) {
++		err = -ENOTDIR;
++		goto out_unlock;
++	}
++
++	if (upperpath.dentry == workpath.dentry) {
++		pr_err("overlayfs: restore: upper and work are same dir\n");
++		err = -EINVAL;
++		goto out_unlock;
++	}
++	if (ofs->config.index || ofs->config.metacopy || ofs->config.nfs_export) {
++		pr_err("overlayfs: restore: unsupported feature enabled\n");
++		err = -EOPNOTSUPP;
++		goto out_unlock;
++	}
++
++	/* Find cut point: layer whose checkpoint_gen matches target */
++	old_numlayer = ofs->numlayer;
++	for (i = 1; i < old_numlayer; i++) {
++		if (ofs->layers[i].checkpoint_gen == hdr.target_gen) {
++			cut_idx = i;
++			break;
++		}
++	}
++
++	if (cut_idx == 0) {
++		pr_err("overlayfs: restore: target_gen %llu not found\n",
++		       hdr.target_gen);
++		err = -EINVAL;
++		goto out_unlock;
++	}
++
++	/* Full overlap validation against ALL current layers — discarded layers'
++	 * traps are still live at this point, and the contract is fresh dirs */
++	err = ovl_validate_layer_overlap(ofs, upperpath.dentry, workpath.dentry, 1);
++	if (err)
++		goto out_unlock;
++
++	/* new stack: [fresh upper] + layers[cut_idx..] */
++	new_numlayer = (old_numlayer - cut_idx) + 1;
++	new_numlower = new_numlayer - 1;
++
++	/* Inuse lock */
++	if (!ovl_inuse_trylock(upperpath.dentry)) {
++		pr_err("overlayfs: restore: new upper in use\n");
++		err = -EBUSY;
++		goto out_unlock;
++	}
++	new_upper_locked = true;
++
++	if (!ovl_inuse_trylock(workpath.dentry)) {
++		pr_err("overlayfs: restore: new work in use\n");
++		err = -EBUSY;
++		goto out_unlock;
++	}
++	new_work_locked = true;
++
++	/* Allocate new layers */
++	new_layers = kvmalloc_array(new_numlayer, sizeof(struct ovl_layer),
++				    GFP_KERNEL | __GFP_ZERO);
++	if (!new_layers) {
++		err = -ENOMEM;
++		goto out_unlock;
++	}
++
++	/* new_layers[0]: fresh upper */
++	{
++		struct vfsmount *mnt = clone_private_mount(&upperpath);
++		if (IS_ERR(mnt)) {
++			err = PTR_ERR(mnt);
++			pr_err("overlayfs: restore: failed to clone upper mount\n");
++			goto out_free_layers;
++		}
++		mnt->mnt_flags &= ~(MNT_NOATIME | MNT_NODIRATIME | MNT_RELATIME);
++		new_layers[0].mnt = mnt;
++		new_layers[0].idx = 0;
++		new_layers[0].fsid = 0;
++		new_layers[0].fs = &ofs->fs[0];
++	}
++
++	err = ovl_setup_trap(sb, upperpath.dentry, &new_layers[0].trap,
++			     "restore new upper");
++	if (err)
++		goto out_unmount_new_upper;
++
++	/* new_layers[1..] = old layers[cut_idx..], idx shifted */
++	memcpy(&new_layers[1], &ofs->layers[cut_idx],
++	       new_numlower * sizeof(struct ovl_layer));
++	for (i = 1; i < new_numlayer; i++)
++		new_layers[i].idx = i;
++
++	/* Allocate new root ovl_entry */
++	new_oe = ovl_alloc_entry(new_numlower);
++	if (!new_oe) {
++		err = -ENOMEM;
++		goto out_free_new_upper_trap;
++	}
++
++	/* Prepare workdir */
++	new_workdir = ovl_restore_prepare_workdir(sb, &workpath,
++						  new_layers[0].mnt,
++						  &new_wb_trap, &new_wd_trap);
++	if (IS_ERR(new_workdir)) {
++		err = PTR_ERR(new_workdir);
++		new_workdir = NULL;
++		goto out_free_oe;
++	}
++
++	/* Config strings */
++	new_upperdir_str = kstrdup(upper_str, GFP_KERNEL);
++	if (!new_upperdir_str) { err = -ENOMEM; goto out_free_workdir; }
++
++	new_workdir_str = kstrdup(work_str, GFP_KERNEL);
++	if (!new_workdir_str) { err = -ENOMEM; goto out_free_workdir; }
++
++	/* Lowerdirs: [0]=NULL, [1..new_numlower]=from old config */
++	new_lowerdirs = kvmalloc_array(new_numlayer, sizeof(char *),
++				       GFP_KERNEL | __GFP_ZERO);
++	if (!new_lowerdirs) { err = -ENOMEM; goto out_free_workdir; }
++
++	for (i = 0; i < new_numlower; i++) {
++		unsigned int old_idx = cut_idx + i;
++		if (old_idx < old_numlayer && ofs->config.lowerdirs[old_idx]) {
++			new_lowerdirs[i + 1] = kstrdup(ofs->config.lowerdirs[old_idx],
++						       GFP_KERNEL);
++			if (!new_lowerdirs[i + 1]) {
++				err = -ENOMEM;
++				goto out_free_lowerdirs;
++			}
++		}
++	}
++
++	/* Quiescence */
++	shrink_dcache_sb(sb);
++	err = ovl_check_quiescence(sb);
++	if (err)
++		goto out_free_lowerdirs;
++
++	/* ============ POINT OF NO RETURN ============ */
++	{
++		struct ovl_layer *old_layers_ptr = ofs->layers;
++		unsigned int old_cut = cut_idx;
++
++		ofs->layers = new_layers;
++		ofs->numlayer = new_numlayer;
++		new_layers = NULL;
++
++		/* Install new ovl_entry */
++		{
++			struct ovl_path *lowerstack = ovl_lowerstack(new_oe);
++			struct ovl_entry *prev_oe = OVL_I(d_inode(sb->s_root))->oe;
++			struct ovl_path *prev_ls = ovl_lowerstack(prev_oe);
++			unsigned int old_numlower_total = old_numlayer - 1;
++
++			for (i = 0; i < new_numlower; i++) {
++				unsigned int src = old_cut - 1 + i;
++				if (src < old_numlower_total) {
++					lowerstack[i].dentry = dget(prev_ls[src].dentry);
++				} else {
++					lowerstack[i].dentry = dget(prev_ls[src].dentry);
++				}
++				lowerstack[i].layer = &ofs->layers[i + 1];
++			}
++
++			old_oe = prev_oe;
++			OVL_I(d_inode(sb->s_root))->oe = new_oe;
++			new_oe = NULL;
++		}
++
++		/* Set new upper dentry */
++		old_root_upper = OVL_I(d_inode(sb->s_root))->__upperdentry;
++		OVL_I(d_inode(sb->s_root))->__upperdentry = dget(upperpath.dentry);
++
++		/* Inuse lock swap */
++		if (ofs->upperdir_locked) {
++			ovl_inuse_unlock(old_root_upper);
++			ofs->upperdir_locked = false;
++		}
++		ofs->upperdir_locked = true;
++
++		if (ofs->workdir_locked) {
++			ovl_inuse_unlock(ofs->workbasedir);
++			ofs->workdir_locked = false;
++		}
++		ofs->workdir_locked = true;
++
++		/* Install workdir */
++		{
++			struct dentry *old_wb = ofs->workbasedir;
++			struct dentry *old_wd = ofs->workdir;
++
++			iput(ofs->workbasedir_trap);
++			iput(ofs->workdir_trap);
++
++			ofs->workbasedir = dget(workpath.dentry);
++			ofs->workdir = new_workdir;
++			new_workdir = NULL;
++			ofs->workbasedir_trap = new_wb_trap;
++			ofs->workdir_trap = new_wd_trap;
++			new_wb_trap = NULL;
++			new_wd_trap = NULL;
++
++			if (ofs->whiteout) {
++				dput(ofs->whiteout);
++				ofs->whiteout = NULL;
++			}
++
++			dput(old_wb);
++			dput(old_wd);
++		}
++
++		/* Root refresh */
++		ovl_copyattr(d_inode(sb->s_root));
++		{
++			struct inode *root_inode = d_inode(sb->s_root);
++			ovl_set_flag(OVL_IMPURE, root_inode);
++			ovl_set_flag(OVL_WHITEOUTS, root_inode);
++			ovl_dir_cache_free(root_inode);
++			ovl_set_dir_cache(root_inode, NULL);
++		}
++		ovl_dentry_clear_flag(OVL_E_OPAQUE, sb->s_root);
++		ovl_dentry_clear_flag(OVL_E_XWHITEOUTS, sb->s_root);
++
++		/* Install config strings */
++		{
++			char *old_upper_cfg = ofs->config.upperdir;
++			char *old_work_cfg = ofs->config.workdir;
++			char **old_lowerdirs_cfg = ofs->config.lowerdirs;
++
++			ofs->config.upperdir = new_upperdir_str;
++			new_upperdir_str = NULL;
++			ofs->config.workdir = new_workdir_str;
++			new_workdir_str = NULL;
++			ofs->config.lowerdirs = new_lowerdirs;
++			new_lowerdirs = NULL;
++
++			kfree(old_upper_cfg);
++			kfree(old_work_cfg);
++			if (old_lowerdirs_cfg) {
++				for (i = 0; i < old_numlayer; i++)
++					kfree(old_lowerdirs_cfg[i]);
++				kvfree(old_lowerdirs_cfg);
++			}
++		}
++
++		shrink_dcache_sb(sb);
++		ofs->stack_gen++;
++		hdr.generation = ofs->stack_gen;
++
++		mutex_unlock(&ofs->switch_lock);
++
++		/* Deferred cleanup: release popped layers */
++		for (i = 0; i < old_cut; i++) {
++			iput(old_layers_ptr[i].trap);
++			kern_unmount(old_layers_ptr[i].mnt);
++		}
++		kvfree(old_layers_ptr);
++
++		dput(old_root_upper);
++		if (old_oe) {
++			struct ovl_path *ls = ovl_lowerstack(old_oe);
++			unsigned int old_nl = old_numlayer - 1;
++			for (i = 0; i < old_nl; i++)
++				dput(ls[i].dentry);
++			kfree(old_oe);
++		}
++	}
++
++	/* Write back generation */
++	if (put_user(hdr.generation, &uarg->generation)) {
++		err = -EFAULT;
++		goto out_put_paths;
++	}
++
++	err = 0;
++	goto out_put_paths;
++
++out_free_lowerdirs:
++	if (new_lowerdirs) {
++		for (i = 0; i < new_numlayer; i++)
++			kfree(new_lowerdirs[i]);
++		kvfree(new_lowerdirs);
++	}
++out_free_workdir:
++	kfree(new_workdir_str);
++	kfree(new_upperdir_str);
++	if (new_workdir)
++		dput(new_workdir);
++	iput(new_wd_trap);
++	iput(new_wb_trap);
++out_free_oe:
++	kfree(new_oe);
++out_free_new_upper_trap:
++	iput(new_layers[0].trap);
++out_unmount_new_upper:
++	kern_unmount(new_layers[0].mnt);
++out_free_layers:
++	kvfree(new_layers);
++out_unlock:
++	if (new_work_locked)
++		ovl_inuse_unlock(workpath.dentry);
++	if (new_upper_locked)
++		ovl_inuse_unlock(upperpath.dentry);
++	mutex_unlock(&ofs->switch_lock);
++out_put_paths:
++	path_put(&workpath);
++	path_put(&upperpath);
++out_free_payload:
++	kvfree(payload);
++	return err;
++}
+diff --git a/fs/overlayfs/super.c b/fs/overlayfs/super.c
+index c3d84eafd..5d7f94ca7 100644
+--- a/fs/overlayfs/super.c
++++ b/fs/overlayfs/super.c
+@@ -433,8 +433,8 @@ static bool ovl_workdir_ok(struct dentry *workdir, struct dentry *upperdir)
+ 	return ok;
+ }
+ 
+-static int ovl_setup_trap(struct super_block *sb, struct dentry *dir,
+-			  struct inode **ptrap, const char *name)
++int ovl_setup_trap(struct super_block *sb, struct dentry *dir,
++		   struct inode **ptrap, const char *name)
+ {
+ 	struct inode *trap;
+ 	int err;
+diff --git a/fs/overlayfs/util.c b/fs/overlayfs/util.c
+index 723672073..239c48d80 100644
+--- a/fs/overlayfs/util.c
++++ b/fs/overlayfs/util.c
+@@ -1541,3 +1541,60 @@ void ovl_copyattr(struct inode *inode)
+ 	i_size_write(inode, i_size_read(realinode));
+ 	spin_unlock(&inode->i_lock);
+ }
++
++int ovl_validate_layer_overlap(struct ovl_fs *ofs, struct dentry *new_upper,
++			       struct dentry *new_work,
++			       unsigned int retain_from)
++{
++	unsigned int i;
++	struct dentry *upper_root;
++
++	/* new upper and new work must not nest */
++	if (is_subdir(new_upper, new_work) || is_subdir(new_work, new_upper)) {
++		pr_err("new upper and workdir overlap\n");
++		return -EINVAL;
++	}
++
++	/* Check against current workbasedir */
++	if (ofs->workbasedir) {
++		if (is_subdir(new_upper, ofs->workbasedir) ||
++		    is_subdir(ofs->workbasedir, new_upper)) {
++			pr_err("new upper overlaps with current workbasedir\n");
++			return -EINVAL;
++		}
++		if (is_subdir(new_work, ofs->workbasedir) ||
++		    is_subdir(ofs->workbasedir, new_work)) {
++			pr_err("new workdir overlaps with current workbasedir\n");
++			return -EINVAL;
++		}
++	}
++
++	/* Check against current upper (layers[0] root) */
++	upper_root = ovl_upper_mnt(ofs)->mnt_root;
++	if (is_subdir(new_upper, upper_root) ||
++	    is_subdir(upper_root, new_upper)) {
++		pr_err("new upper overlaps with current upper\n");
++		return -EINVAL;
++	}
++	if (is_subdir(new_work, upper_root) ||
++	    is_subdir(upper_root, new_work)) {
++		pr_err("new workdir overlaps with current upper\n");
++		return -EINVAL;
++	}
++
++	/* Check against retained lower layer roots */
++	for (i = retain_from; i < ofs->numlayer; i++) {
++		struct dentry *lr = ofs->layers[i].mnt->mnt_root;
++
++		if (is_subdir(new_upper, lr) || is_subdir(lr, new_upper)) {
++			pr_err("new upper overlaps with lower layer %u\n", i);
++			return -EINVAL;
++		}
++		if (is_subdir(new_work, lr) || is_subdir(lr, new_work)) {
++			pr_err("new workdir overlaps with lower layer %u\n", i);
++			return -EINVAL;
++		}
++	}
++
++	return 0;
++}
+diff --git a/include/uapi/linux/overlayfs.h b/include/uapi/linux/overlayfs.h
+new file mode 100644
+index 000000000..7049b2dd3
+--- /dev/null
++++ b/include/uapi/linux/overlayfs.h
+@@ -0,0 +1,96 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _UAPI_LINUX_OVERLAYFS_H
++#define _UAPI_LINUX_OVERLAYFS_H
++
++#include <linux/types.h>
++#include <linux/ioctl.h>
++
++#define OVL_IOC_MAGIC 0xF5
++
++/*
++ * Hot-switch the overlay layer stack without unmounting.
++ * Caller must hold CAP_SYS_ADMIN and open the overlay mount root directory.
++ *
++ * Userspace prepares new upper/work/lower directories, then calls this ioctl
++ * to atomically switch the overlay's internal layer stack.
++ *
++ * All path strings are NUL-terminated and concatenated in the payload
++ * immediately following this struct. lowerdir uses colon-separated paths.
++ */
++struct ovl_ioc_switch_stack {
++	__u64 flags;
++	__u64 generation;	/* output: new generation after switch */
++
++	__u32 upperdir_len;	/* length of upperdir string (incl NUL) */
++	__u32 workdir_len;	/* length of workdir string (incl NUL) */
++	__u32 lowerdir_len;	/* length of lowerdir string (incl NUL) */
++	__u32 payload_len;	/* total payload length (sum of above) */
++};
++
++#define OVL_IOC_SWITCH_STACK _IOWR(OVL_IOC_MAGIC, 1, struct ovl_ioc_switch_stack)
++
++/*
++ * Incremental checkpoint: freeze current upper as a new lower layer,
++ * pivot to a fresh empty upper/workdir. O(1) in VFS operations.
++ *
++ * Userspace renames current upper to frozen_path, mkdir's new upper/work,
++ * then calls this ioctl. Kernel validates frozen_path matches current upper
++ * dentry and performs the layer rotation.
++ *
++ * Payload follows header: [upperdir\0][workdir\0][frozen_path\0]
++ *
++ * Semantics:
++ *  - On success, generation is written back. If put_user fails (-EFAULT)
++ *    AFTER the layer stack has been committed, the kernel state HAS changed.
++ *  - After /proc/mounts will show lowerdir+ (per-layer) format.
++ */
++struct ovl_ioc_checkpoint {
++	__u32 flags;		/* must be 0 */
++	__u32 payload_len;	/* upperdir_len + workdir_len + frozen_path_len */
++	__u32 upperdir_len;	/* including NUL */
++	__u32 workdir_len;	/* including NUL */
++	__u32 frozen_path_len;	/* including NUL */
++	__u32 padding;
++	__u64 generation;	/* output: new generation after checkpoint */
++};
++
++#define OVL_IOC_CHECKPOINT _IOWR(OVL_IOC_MAGIC, 2, struct ovl_ioc_checkpoint)
++
++/*
++ * Lightweight restore: roll back to a previous checkpoint generation.
++ * Truncates the layer stack to the target generation and pivots to
++ * a fresh empty upper/workdir. Discarded layers' mounts are released.
++ *
++ * Userspace mkdir's new upper/work, then calls this ioctl with the
++ * target_gen returned by a previous CHECKPOINT call.
++ *
++ * Payload follows header: [upperdir\0][workdir\0]
++ *
++ * Semantics:
++ *  - target_gen MUST be a generation returned by OVL_IOC_CHECKPOINT.
++ *    The generation returned by OVL_IOC_RESTORE itself is NOT a valid
++ *    restore target — it is only a monotonic epoch counter. Only
++ *    CHECKPOINT creates restorable snapshots (tags a frozen lower layer).
++ *  - target_gen is matched against the in-memory checkpoint_gen tags.
++ *    These tags are NOT persisted across unmount/remount or SWITCH_STACK.
++ *    For cross-restart restore, use OVL_IOC_SWITCH_STACK to rebuild the
++ *    full layer stack from paths.
++ *  - On success, generation is written back. If put_user fails (-EFAULT)
++ *    AFTER the layer stack has been committed, the kernel state HAS changed.
++ *    Userspace should query current state rather than assume rollback.
++ *  - After /proc/mounts will show lowerdir+ (per-layer) format rather than
++ *    colon-joined lowerdir= if the initial mount used the legacy format.
++ */
++struct ovl_ioc_restore {
++	__u64 flags;		/* must be 0 */
++	__u64 target_gen;	/* input: CHECKPOINT generation to restore to */
++	__u64 generation;	/* output: new epoch (NOT a valid restore target) */
++	__u32 upperdir_len;	/* including NUL */
++	__u32 workdir_len;	/* including NUL */
++	__u32 payload_len;	/* upperdir_len + workdir_len */
++	__u32 padding;
++};
++
++#define OVL_IOC_RESTORE _IOWR(OVL_IOC_MAGIC, 3, struct ovl_ioc_restore)
++
++#endif /* _UAPI_LINUX_OVERLAYFS_H */
+-- 
+2.43.0
+

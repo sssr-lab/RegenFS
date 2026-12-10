@@ -1,0 +1,846 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] feat(overlayfs): remove a dead sidecar route only once the persistent stack keeps its path absent, and evict a live route without pinning it
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index 6b9b621cb..f88a831f1 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -1582,7 +1582,7 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			OVL_AGENTFS_CAP_TELEMETRY | OVL_AGENTFS_CAP_RECOVERY_DESCRIPTOR |
+ 			OVL_AGENTFS_CAP_INTERVAL_BOUNDARY |
+ 			OVL_AGENTFS_CAP_EXCEPTIONS |
+-			OVL_AGENTFS_CAP_MANIFEST_REGISTRY;
++			OVL_AGENTFS_CAP_MANIFEST_REGISTRY | OVL_AGENTFS_CAP_EVICT;
+ 		c->path_max = OVL_AGENTFS_POLICY_PATH_MAX;
+ 		c->protected_max = OVL_AGENTFS_PROTECTED_MAX;
+ 		c->optional_max = OVL_AGENTFS_OPTIONAL_MAX;
+diff --git a/fs/overlayfs/agentfs_policy.c b/fs/overlayfs/agentfs_policy.c
+index c788eb1f1..166a89823 100644
+--- a/fs/overlayfs/agentfs_policy.c
++++ b/fs/overlayfs/agentfs_policy.c
+@@ -1149,12 +1149,24 @@ static bool agentfs_path_is_below(const char *path, const char *root)
+ 	       (path[root_len] == '\0' || path[root_len] == '/');
+ }
+ 
++/* REMOVE_CHECKED and EVICT; REMOVE_SIDECAR keeps its earlier behaviour. */
++static bool agentfs_checked_delete(u32 op)
++{
++	return op == OVL_AGENTFS_POLICY_REMOVE_CHECKED ||
++	       op == OVL_AGENTFS_POLICY_EVICT;
++}
++
+ static int agentfs_policy_check_batch(struct ovl_fs *ofs,
+ 					      struct agentfs_dynamic_txn *txn,
+ 					      const bool *replayed)
+ {
+-	unsigned int i, j, additions = 0;
++	unsigned int i, j, additions = 0, removals = 0;
+ 
++	/* A commit applies its checked deletions before any ADD or PIN, so the
++	 * slots they free count for the additions of the same commit. */
++	for (i = 0; i < txn->nr_entries; i++)
++		if (!replayed[i] && agentfs_checked_delete(txn->entries[i].op))
++			removals++;
+ 	for (i = 0; i < txn->nr_entries; i++) {
+ 		struct ovl_ioc_policy_entry *entry = &txn->entries[i];
+ 
+@@ -1162,7 +1174,8 @@ static int agentfs_policy_check_batch(struct ovl_fs *ofs,
+ 			continue;
+ 		/* Nested rules are valid: PIN exceptions subtract from parent ADD.
+ 		 * Actual migration must preserve these exceptions in both orders. */
+-		if (entry->op == OVL_AGENTFS_POLICY_REMOVE_SIDECAR) {
++		if (entry->op == OVL_AGENTFS_POLICY_REMOVE_SIDECAR ||
++		    agentfs_checked_delete(entry->op)) {
+ 			bool found = false;
+ 
+ 			for (j = 0; j < ofs->dynamic_policy.nr_rules; j++) {
+@@ -1184,6 +1197,12 @@ static int agentfs_policy_check_batch(struct ovl_fs *ofs,
+ 			}
+ 			if (!found)
+ 				return -EINVAL;
++			/* One operation per path: no deletion and re-addition,
++			 * and no deletion of a path the batch also pins. */
++			for (j = 0; agentfs_checked_delete(entry->op) &&
++				    j < txn->nr_entries; j++)
++				if (j != i && !strcmp(txn->entries[j].path, entry->path))
++					return -EINVAL;
+ 		}
+ 		if (entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR ||
+ 		    entry->op == OVL_AGENTFS_POLICY_PIN_PERSISTENT) {
+@@ -1213,7 +1232,8 @@ static int agentfs_policy_check_batch(struct ovl_fs *ofs,
+ 				}
+ 			}
+ 			if (!found && entry->op == OVL_AGENTFS_POLICY_PIN_PERSISTENT &&
+-			    ofs->dynamic_policy.nr_rules + additions >= AGENTFS_DYNAMIC_MAX_RULES) {
++			    ofs->dynamic_policy.nr_rules + additions >=
++			    AGENTFS_DYNAMIC_MAX_RULES + removals) {
+ 				struct agentfs_dynamic_rule *owner = NULL;
+ 
+ 				/* At capacity preserve the complete existing owning range.
+@@ -1237,7 +1257,8 @@ static int agentfs_policy_check_batch(struct ovl_fs *ofs,
+ 				additions++;
+ 		}
+ 	}
+-	if (ofs->dynamic_policy.nr_rules + additions > AGENTFS_DYNAMIC_MAX_RULES)
++	if (ofs->dynamic_policy.nr_rules + additions >
++	    AGENTFS_DYNAMIC_MAX_RULES + removals)
+ 		return -ENOSPC;
+ 	return 0;
+ }
+@@ -1300,9 +1321,23 @@ static int agentfs_completed_transaction_locked(
+ 	return complete;
+ }
+ 
++/* Caller holds dynamic_policy.lock. The accepted result of a completed
++ * request, which its replay returns (ACCEPTED or ACCEPTED_MASKED). */
++static u32 agentfs_completed_result_locked(struct ovl_fs *ofs, u64 request_id)
++{
++	unsigned int i;
++
++	for (i = 0; request_id && i < AGENTFS_DYNAMIC_MAX_COMPLETED; i++)
++		if (ofs->dynamic_policy.completed[i].request_id == request_id &&
++		    ofs->dynamic_policy.completed[i].result)
++			return ofs->dynamic_policy.completed[i].result;
++	return OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
++}
++
+ /* Caller holds dynamic_policy.lock for write. */
+ static void agentfs_record_completed_request_locked(
+-		struct ovl_fs *ofs, const struct ovl_ioc_policy_entry *entry)
++		struct ovl_fs *ofs, const struct ovl_ioc_policy_entry *entry,
++		u32 result)
+ {
+ 	struct agentfs_completed_request *done;
+ 	u64 slot;
+@@ -1320,6 +1355,7 @@ static void agentfs_record_completed_request_locked(
+ 	done->path_len = entry->path_len;
+ 	done->op = entry->op;
+ 	done->scope = entry->scope;
++	done->result = result;
+ 	memcpy(done->path, entry->path, entry->path_len);
+ }
+ 
+@@ -1528,6 +1564,348 @@ static void agentfs_batch_prepare(struct super_block *sb,
+ 	batch->nr_sources = ready;
+ }
+ 
++static int agentfs_restore_whiteout(struct vfsmount *mnt, struct dentry *parent,
++				    struct dentry *dest);
++
++/* The backing directory that holds the last component of @path in @mnt, or
++ * NULL when a component is missing; -ENOTDIR when a non-directory (such as a
++ * whiteout) stands on the path. *last points into @path. */
++static struct dentry *agentfs_backing_parent(struct vfsmount *mnt,
++					     const char *path, const char **last)
++{
++	const char *slash = strrchr(path, '/');
++	struct dentry *parent;
++	char *dir;
++
++	*last = slash ? slash + 1 : path;
++	if (!slash)
++		return dget(mnt->mnt_root);
++	dir = kstrndup(path, slash - path, GFP_KERNEL);
++	if (!dir)
++		return ERR_PTR(-ENOMEM);
++	parent = agentfs_lookup_backing(mnt, dir);
++	kfree(dir);
++	if (IS_ERR(parent) || d_is_dir(parent))
++		return parent;
++	if (d_is_negative(parent)) {
++		dput(parent);
++		return NULL;
++	}
++	dput(parent);
++	return ERR_PTR(-ENOTDIR);
++}
++
++/*
++ * Whether the persistent stack shows an entry at @path once its route is
++ * gone: the current upper, then the lower layers with the frozen generations,
++ * never the sidecar, walked as overlay lookup walks them. A whiteout stops
++ * the walk (restore invalidation is such a whiteout: it hides the older
++ * entries and never reads as an absent one), so does an opaque directory or
++ * a non-directory on the path. Redirects and metacopy need overlay's full
++ * lookup: -EOPNOTSUPP. Caller overrides credentials and holds switch_lock.
++ */
++static int agentfs_persistent_visible(struct ovl_fs *ofs, const char *path,
++				      bool *visible)
++{
++	/* Data-only lower layers are reached through redirects alone. */
++	unsigned int nr = ofs->numlayer - ofs->numdatalayer, i;
++	struct dentry **cur;
++	char *copy, *cursor, *component;
++	int err = 0;
++
++	*visible = false;
++	if (!nr || ofs->layers[0].mnt != ovl_upper_mnt(ofs))
++		return -EOPNOTSUPP;
++	cur = kcalloc(nr, sizeof(*cur), GFP_KERNEL);
++	copy = kstrdup(path, GFP_KERNEL);
++	if (!cur || !copy) {
++		err = -ENOMEM;
++		goto out;
++	}
++	for (i = 0; i < nr; i++)
++		cur[i] = dget(ofs->layers[i].mnt->mnt_root);
++	cursor = copy;
++	while ((component = strsep(&cursor, "/")) != NULL) {
++		bool last = !cursor, found = false, stop = false, more = false;
++
++		if (!*component)
++			continue;
++		for (i = 0; i < nr; i++) {
++			struct vfsmount *mnt = ofs->layers[i].mnt;
++			struct dentry *child;
++			struct path p = { .mnt = mnt };
++			int redirect;
++
++			if (!cur[i])
++				continue;
++			child = stop ? NULL :
++				lookup_one_unlocked(mnt_idmap(mnt), component,
++						    cur[i], strlen(component));
++			dput(cur[i]);
++			cur[i] = NULL;
++			if (!child)
++				continue;
++			if (IS_ERR(child)) {
++				err = PTR_ERR(child);
++				goto out;
++			}
++			if (d_is_negative(child)) {
++				dput(child);
++				continue;
++			}
++			p.dentry = child;
++			/* The topmost entry decides; anything else stops lower layers. */
++			if (ovl_is_whiteout(child) || (!last && !d_is_dir(child)) ||
++			    (last && found)) {
++				dput(child);
++				stop = true;
++				continue;
++			}
++			if (d_is_dir(child)) {
++				redirect = ovl_path_getxattr(ofs, &p, OVL_XATTR_REDIRECT,
++							     NULL, 0);
++				if (redirect > 0 || (redirect < 0 &&
++				    redirect != -ENODATA && redirect != -EOPNOTSUPP)) {
++					dput(child);
++					err = redirect > 0 ? -EOPNOTSUPP : redirect;
++					goto out;
++				}
++			} else if (d_is_reg(child)) {
++				int metacopy = ovl_check_metacopy_xattr(ofs, &p, NULL);
++
++				if (metacopy) {
++					dput(child);
++					err = metacopy > 0 ? -EOPNOTSUPP : metacopy;
++					goto out;
++				}
++			}
++			if (last) {
++				*visible = true;
++				found = true;
++				dput(child);
++				stop = true;
++				continue;
++			}
++			found = more = true;
++			if (ovl_get_opaquedir_val(ofs, &p) == 'y')
++				stop = true;
++			cur[i] = child;
++		}
++		if (last || !more)
++			break;
++	}
++out:
++	for (i = 0; cur && i < nr; i++)
++		dput(cur[i]);
++	kfree(cur);
++	kfree(copy);
++	return err;
++}
++
++/*
++ * A dead route's removal (REMOVE_CHECKED, or EVICT without an object): the
++ * path must stay absent once the route is gone. A visible persistent entry
++ * gets a whiteout in the current upper, whose parent must already exist; a
++ * whiteout that the sidecar holds for the path (an unlink above a lower
++ * entry leaves one) is then removed so that a later admission finds the name
++ * free. Any failure leaves the route in place, with at most the upper
++ * whiteout written, which a retry finds and keeps. -EBUSY: the sidecar holds
++ * an object, the route is live.
++ */
++static int agentfs_remove_dead_route(struct super_block *sb, const char *path,
++				     bool *masked)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct vfsmount *sidecar = ovl_sidecar_mnt(ofs);
++	struct vfsmount *upper = ovl_upper_mnt(ofs);
++	struct dentry *sparent = NULL, *side = NULL, *uparent = NULL, *dest = NULL;
++	const struct cred *old_cred;
++	const char *last;
++	bool visible;
++	int err;
++
++	*masked = false;
++	if (!sidecar || !upper)
++		return -EOPNOTSUPP;
++	old_cred = ovl_override_creds(sb);
++	sparent = agentfs_backing_parent(sidecar, path, &last);
++	if (IS_ERR(sparent)) {
++		err = PTR_ERR(sparent);
++		sparent = NULL;
++		if (err != -ENOTDIR)
++			goto out;
++	} else if (sparent) {
++		side = lookup_one_unlocked(mnt_idmap(sidecar), last, sparent,
++					   strlen(last));
++		if (IS_ERR(side)) {
++			err = PTR_ERR(side);
++			side = NULL;
++			goto out;
++		}
++		if (d_is_positive(side) && !ovl_is_whiteout(side)) {
++			err = -EBUSY;
++			goto out;
++		}
++	}
++	err = agentfs_persistent_visible(ofs, path, &visible);
++	if (err)
++		goto out;
++	if (visible) {
++		uparent = agentfs_backing_parent(upper, path, &last);
++		if (IS_ERR_OR_NULL(uparent)) {
++			err = uparent ? PTR_ERR(uparent) : -ENOENT;
++			uparent = NULL;
++			goto out;
++		}
++		dest = lookup_one_unlocked(mnt_idmap(upper), last, uparent,
++					   strlen(last));
++		if (IS_ERR(dest)) {
++			err = PTR_ERR(dest);
++			dest = NULL;
++			goto out;
++		}
++		/* A visible upper entry would itself be the persistent object. */
++		if (d_is_positive(dest)) {
++			err = -EEXIST;
++			goto out;
++		}
++		err = mnt_want_write(upper);
++		if (!err) {
++			err = agentfs_restore_whiteout(upper, uparent, dest);
++			mnt_drop_write(upper);
++		}
++		if (!err)
++			err = agentfs_sync_backing_path(sb, upper, uparent);
++		if (err)
++			goto out;
++		*masked = true;
++	}
++	if (side && d_is_positive(side)) {
++		err = mnt_want_write(sidecar);
++		if (!err) {
++			inode_lock_nested(d_inode(sparent), I_MUTEX_PARENT);
++			if (side->d_parent == sparent && !d_unhashed(side) &&
++			    ovl_is_whiteout(side))
++				err = vfs_unlink(mnt_idmap(sidecar),
++						 d_inode(sparent), side, NULL);
++			else
++				err = -ESTALE;
++			inode_unlock(d_inode(sparent));
++			mnt_drop_write(sidecar);
++		}
++		if (!err)
++			err = agentfs_sync_backing_path(sb, sidecar, sparent);
++	}
++out:
++	revert_creds(old_cred);
++	dput(dest);
++	dput(uparent);
++	dput(side);
++	dput(sparent);
++	return err;
++}
++
++/*
++ * Whether ADD or PIN entry @i of @txn needs a free slot: no committed rule
++ * and no entry accepted earlier in this commit has its path and scope.
++ * @order lists the entries in processing order; the first @k are done.
++ */
++static bool agentfs_entry_needs_slot(struct ovl_fs *ofs,
++				     const struct agentfs_dynamic_txn *txn,
++				     const unsigned int *order, unsigned int k,
++				     const bool *accepted, unsigned int i)
++{
++	const struct ovl_ioc_policy_entry *entry = &txn->entries[i];
++	unsigned int j, m;
++	bool found = false;
++
++	down_read(&ofs->dynamic_policy.lock);
++	for (j = 0; j < ofs->dynamic_policy.nr_rules && !found; j++)
++		found = ofs->dynamic_policy.rules[j].scope == entry->scope &&
++			!strcmp(ofs->dynamic_policy.rules[j].path, entry->path);
++	up_read(&ofs->dynamic_policy.lock);
++	for (m = 0; m < k && !found; m++) {
++		const struct ovl_ioc_policy_entry *prior = &txn->entries[order[m]];
++
++		found = accepted[order[m]] &&
++			(prior->op == OVL_AGENTFS_POLICY_ADD_SIDECAR ||
++			 prior->op == OVL_AGENTFS_POLICY_PIN_PERSISTENT) &&
++			prior->scope == entry->scope && !strcmp(prior->path, entry->path);
++	}
++	return !found;
++}
++
++/*
++ * One REMOVE_CHECKED or EVICT, before its rule is removed. Returns 0 with a
++ * definite result in *code; a negative error is an ordinary rejection. *live
++ * reports that an evicted object now lies in the upper layer.
++ */
++static int agentfs_commit_checked_delete(struct super_block *sb,
++					 struct mnt_idmap *idmap,
++					 const struct ovl_ioc_policy_entry *entry,
++					 struct agentfs_move_batch *batch,
++					 u32 *code, bool *moved, bool *live,
++					 bool *outcome_indeterminate)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct dentry *target;
++	bool masked;
++	int err;
++
++	*code = OVL_AGENTFS_POLICY_RESULT_REJECTED;
++	*live = false;
++	batch->deferred = false;
++	target = agentfs_lookup_overlay(sb, idmap, entry->path);
++	if (IS_ERR(target) && PTR_ERR(target) != -ENOENT)
++		return PTR_ERR(target);
++	if (!IS_ERR(target) && d_is_positive(target)) {
++		struct dentry *real;
++
++		err = 0;
++		if (entry->op == OVL_AGENTFS_POLICY_REMOVE_CHECKED) {
++			*code = OVL_AGENTFS_POLICY_RESULT_REJECTED_LIVE;
++		} else if (OVL_I(d_inode(target))->agentfs_owner !=
++			   AGENTFS_OWNER_SIDECAR) {
++			/* Already in the upper layer: only the rule goes. */
++			*live = true;
++			*code = OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
++		} else {
++			real = d_is_dir(target) ? NULL :
++				agentfs_lookup_backing(ovl_sidecar_mnt(ofs),
++						       entry->path);
++			if (!IS_ERR_OR_NULL(real) && d_inode(real) &&
++			    d_inode(real)->i_nlink != 1) {
++				*code = OVL_AGENTFS_POLICY_RESULT_REJECTED_ALIASED;
++			} else {
++				err = agentfs_move_object(ofs, target, entry->path,
++						AGENTFS_OWNER_SIDECAR,
++						AGENTFS_OWNER_UPPER,
++						outcome_indeterminate, moved,
++						batch);
++				if (!err) {
++					*live = true;
++					*code = OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
++				}
++			}
++			if (!IS_ERR_OR_NULL(real))
++				dput(real);
++		}
++		dput(target);
++		return err;
++	}
++	if (!IS_ERR(target))
++		dput(target);
++	err = agentfs_remove_dead_route(sb, entry->path, &masked);
++	if (err == -EBUSY && entry->op == OVL_AGENTFS_POLICY_REMOVE_CHECKED)
++		*code = OVL_AGENTFS_POLICY_RESULT_REJECTED_LIVE;
++	else if (err)
++		*code = OVL_AGENTFS_POLICY_RESULT_REJECTED_UNDETERMINED;
++	else
++		*code = masked ? OVL_AGENTFS_POLICY_RESULT_ACCEPTED_MASKED :
++				 OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
++	return 0;
++}
++
+ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 						  struct agentfs_dynamic_txn *txn,
+ 						  struct mnt_idmap *idmap,
+@@ -1540,8 +1918,11 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	bool accepted[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
+ 	bool replayed[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
+ 	bool deferred[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	bool evicted_live[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	u32 replay_results[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	unsigned int order[OVL_AGENTFS_POLICY_MAX_ENTRIES];
+ 	struct agentfs_move_batch *batch;
+-	unsigned int i, j, succeeded = 0;
++	unsigned int i, j, k, m, succeeded = 0, free_slots;
+ 	int first_err = 0;
+ 	bool policy_changed = false;
+ 	bool complete_replay = true;
+@@ -1569,7 +1950,10 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			break;
+ 		}
+ 		replayed[i] = found == 1;
+-		if (!replayed[i])
++		if (replayed[i])
++			replay_results[i] = agentfs_completed_result_locked(ofs,
++					request_entries[i].request_id);
++		else
+ 			complete_replay = false;
+ 	}
+ 	if (!first_err && txn->expected_policy_epoch &&
+@@ -1601,7 +1985,8 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	for (i = 0; !first_err && i < txn->nr_entries; i++) {
+ 		struct ovl_ioc_policy_entry *entry = &txn->entries[i];
+ 
+-		if (replayed[i] || entry->op == OVL_AGENTFS_POLICY_REMOVE_SIDECAR)
++		if (replayed[i] || entry->op == OVL_AGENTFS_POLICY_REMOVE_SIDECAR ||
++		    agentfs_checked_delete(entry->op))
+ 			continue;
+ 		if (entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR) {
+ 			first_err = agentfs_evidence_admissible(ofs, entry->path,
+@@ -1628,27 +2013,62 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 
+ 	agentfs_batch_prepare(sb, txn, replayed, batch);
+ 
++	/* Checked deletions go first, so that the slots they free are free
++	 * before any ADD or PIN of the same commit; the rest keep their order. */
++	for (i = 0, k = 0; i < txn->nr_entries; i++)
++		if (agentfs_checked_delete(txn->entries[i].op))
++			order[k++] = i;
++	for (i = 0; i < txn->nr_entries; i++)
++		if (!agentfs_checked_delete(txn->entries[i].op))
++			order[k++] = i;
++	/* The rule table never overflows: an addition takes a free slot before
++	 * its object moves, and a refused deletion frees none. */
++	down_read(&ofs->dynamic_policy.lock);
++	free_slots = AGENTFS_DYNAMIC_MAX_RULES - ofs->dynamic_policy.nr_rules;
++	up_read(&ofs->dynamic_policy.lock);
++
+ 	/* Each root is an independent migration unit.  A failure leaves that
+ 	 * root in its current owner while other roots can still commit. */
+-	for (i = 0; i < txn->nr_entries; i++) {
+-		struct ovl_ioc_policy_entry *entry = &txn->entries[i];
+-		struct dentry *target;
++	for (k = 0; k < txn->nr_entries; k++) {
++		struct ovl_ioc_policy_entry *entry;
++		struct dentry *target = NULL;
+ 		enum agentfs_owner from, to;
+ 		int err = 0;
+ 		bool moved_now = false, outcome_indeterminate = false;
++		bool slot = false;
++		u32 code = 0;
+ 
++		i = order[k];
++		entry = &txn->entries[i];
+ 		if (replayed[i]) {
+ 			accepted[i] = true;
+-			results[i] = OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
++			results[i] = replay_results[i];
+ 			succeeded++;
+ 			continue;
+ 		}
++		if (agentfs_checked_delete(entry->op)) {
++			err = agentfs_commit_checked_delete(sb, idmap, entry, batch,
++					&code, &moved_now, &evicted_live[i],
++					&outcome_indeterminate);
++			deferred[i] = batch->deferred;
++			goto outcome;
++		}
+ 		if (entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR &&
+ 		    agentfs_entry_is_pinned(ofs, txn, entry->path)) {
+ 			results[i] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
+ 			(*rejected)++;
+ 			continue;
+ 		}
++		if ((entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR ||
++		     entry->op == OVL_AGENTFS_POLICY_PIN_PERSISTENT) &&
++		    agentfs_entry_needs_slot(ofs, txn, order, k, accepted, i)) {
++			if (!free_slots) {
++				results[i] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
++				(*rejected)++;
++				continue;
++			}
++			slot = true;
++		}
+ 		target = targets[i] ?
+ 			(IS_ERR(targets[i]) ? targets[i] : dget(targets[i])) :
+ 			agentfs_lookup_overlay(sb, idmap, entry->path);
+@@ -1657,6 +2077,8 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 				accepted[i] = true; /* A future child can inherit the rule. */
+ 				results[i] = OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
+ 				succeeded++;
++				if (slot)
++					free_slots--;
+ 			} else {
+ 				results[i] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
+ 				(*rejected)++;
+@@ -1687,6 +2109,7 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 					&outcome_indeterminate, &moved_now, batch);
+ 			deferred[i] = batch->deferred;
+ 		}
++outcome:
+ 		if (outcome_indeterminate) {
+ 			agentfs_evidence_lock(&ofs->dynamic_policy);
+ 			ofs->dynamic_policy.recovery_required = true;
+@@ -1694,7 +2117,8 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			results[i] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
+ 			(*rejected)++;
+ 			/* Earlier deferred renames never reached their parent syncs. */
+-			for (j = 0; j < i; j++) {
++			for (m = 0; m < k; m++) {
++				j = order[m];
+ 				if (!deferred[j])
+ 					continue;
+ 				accepted[j] = false;
+@@ -1705,10 +2129,25 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			dput(target);
+ 			goto out_free_requests;
+ 		}
+-		if (!err) {
++		if (!err && code) {
++			/* A checked deletion: a definite result either way. */
++			results[i] = code;
++			if (code == OVL_AGENTFS_POLICY_RESULT_ACCEPTED ||
++			    code == OVL_AGENTFS_POLICY_RESULT_ACCEPTED_MASKED) {
++				accepted[i] = true;
++				succeeded++;
++				free_slots++;
++				if (moved_now)
++					(*migrated)++;
++			} else {
++				(*rejected)++;
++			}
++		} else if (!err) {
+ 			accepted[i] = true;
+ 			results[i] = OVL_AGENTFS_POLICY_RESULT_ACCEPTED;
+ 			succeeded++;
++			if (slot)
++				free_slots--;
+ 			if (moved_now)
+ 				(*migrated)++;
+ 		} else {
+@@ -1753,12 +2192,16 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 		goto out_free_requests;
+ 	}
+ 
+-	/* Apply the policy only after all physical moves completed. */
++	/* Apply the policy only after all physical moves completed, in the
++	 * order they ran: deletions free their slots before additions take them. */
+ 	agentfs_evidence_lock(&ofs->dynamic_policy);
+-	for (i = 0; i < txn->nr_entries; i++) {
+-		struct ovl_ioc_policy_entry *entry = &txn->entries[i];
++	for (k = 0; k < txn->nr_entries; k++) {
++		struct ovl_ioc_policy_entry *entry;
+ 		unsigned int found = AGENTFS_DYNAMIC_MAX_RULES;
+ 
++		i = order[k];
++		entry = &txn->entries[i];
++
+ 		if (!accepted[i])
+ 			continue;
+ 		if (replayed[i])
+@@ -1774,6 +2217,28 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 				break;
+ 			}
+ 		}
++		if (agentfs_checked_delete(entry->op)) {
++			struct ovl_agentfs_record *r;
++
++			if (found < ofs->dynamic_policy.nr_rules) {
++				memmove(&ofs->dynamic_policy.rules[found],
++					&ofs->dynamic_policy.rules[found + 1],
++					(ofs->dynamic_policy.nr_rules - found - 1) *
++					 sizeof(ofs->dynamic_policy.rules[0]));
++				ofs->dynamic_policy.nr_rules--;
++				policy_changed = true;
++			}
++			/* A later admission of the name needs a new birth. */
++			r = agentfs_evidence_find(ofs, entry->path, false);
++			if (r) {
++				r->routing_state = OVL_AGENTFS_POLICY_NONE;
++				r->physical_owner = evicted_live[i] ?
++					AGENTFS_OWNER_UPPER : AGENTFS_OWNER_NONE;
++			}
++			agentfs_record_completed_request_locked(ofs,
++					&request_entries[i], results[i]);
++			continue;
++		}
+ 		if (entry->op == OVL_AGENTFS_POLICY_REMOVE_SIDECAR) {
+ 			if (found < ofs->dynamic_policy.nr_rules) {
+ 				memmove(&ofs->dynamic_policy.rules[found],
+@@ -1784,10 +2249,16 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 				policy_changed = true;
+ 			}
+ 			agentfs_record_completed_request_locked(ofs,
+-							 &request_entries[i]);
++							 &request_entries[i],
++							 OVL_AGENTFS_POLICY_RESULT_ACCEPTED);
+ 			continue;
+ 		}
+ 		if (found == AGENTFS_DYNAMIC_MAX_RULES) {
++			if (WARN_ON_ONCE(ofs->dynamic_policy.nr_rules >=
++					 AGENTFS_DYNAMIC_MAX_RULES)) {
++				ofs->dynamic_policy.recovery_required = true;
++				continue;
++			}
+ 			found = ofs->dynamic_policy.nr_rules++;
+ 			policy_changed = true;
+ 		} else if (ofs->dynamic_policy.rules[found].owner !=
+@@ -1823,7 +2294,8 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 		if (entry->op == OVL_AGENTFS_POLICY_PIN_PERSISTENT)
+ 			agentfs_evidence_route_persistent(ofs, entry->path,
+ 						  entry->scope);
+-		agentfs_record_completed_request_locked(ofs, &request_entries[i]);
++		agentfs_record_completed_request_locked(ofs, &request_entries[i],
++						 OVL_AGENTFS_POLICY_RESULT_ACCEPTED);
+ 	}
+ 	if (policy_changed)
+ 		ofs->dynamic_policy.epoch++;
+@@ -2314,7 +2786,7 @@ static int agentfs_policy_prepare(struct file *file, unsigned long arg)
+ 		    (entry->scope != OVL_AGENTFS_POLICY_EXACT_FILE &&
+ 		     entry->scope != OVL_AGENTFS_POLICY_SUBTREE) ||
+ 		    (entry->op < OVL_AGENTFS_POLICY_ADD_SIDECAR ||
+-		     entry->op > OVL_AGENTFS_POLICY_PIN_PERSISTENT) ||
++		     entry->op > OVL_AGENTFS_POLICY_EVICT) ||
+ 		    !agentfs_path_valid(entry->path, entry->path_len)) {
+ 			err = -EINVAL;
+ 			goto out_free;
+@@ -2540,7 +3012,10 @@ static int agentfs_recover_validate_entry(const struct ovl_ioc_policy_recover_en
+ 	      (entry->from_owner == OVL_AGENTFS_OWNER_SIDECAR &&
+ 	       entry->to_owner == OVL_AGENTFS_OWNER_UPPER) ||
+ 	      (entry->from_owner == OVL_AGENTFS_OWNER_UPPER &&
+-	       entry->to_owner == OVL_AGENTFS_OWNER_UPPER)))
++	       entry->to_owner == OVL_AGENTFS_OWNER_UPPER) ||
++	      /* a pending REMOVE_CHECKED or EVICT of an admitted route */
++	      (entry->from_owner == OVL_AGENTFS_OWNER_SIDECAR &&
++	       entry->to_owner == OVL_AGENTFS_OWNER_NONE)))
+ 		return -EINVAL;
+ 	return 0;
+ }
+@@ -3023,7 +3498,37 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 						  !entry->unresolved && !sidecar_present))
+ 			upper_present = false;
+ 		results[i].request_id = entry->unresolved ? entry->request_id : 0;
+-		if (upper_present && sidecar_present) {
++		if (entry->unresolved &&
++		    entry->to_owner == OVL_AGENTFS_OWNER_NONE) {
++			/* A pending route removal. POLICY_RECOVER runs only on a
++			 * mount without scopes or transactions since it began or
++			 * was restored, so the physical state decides: an object
++			 * back in the upper layer and none in the sidecar is a
++			 * completed EVICT. A dead route moves nothing; its removal
++			 * cannot be told and the committed route is reinstalled,
++			 * as it stood before, for the controller to remove again
++			 * (a whiteout the removal wrote stays and keeps the path
++			 * absent). */
++			bool upper_object = upper_present && !ovl_is_whiteout(upper);
++
++			if (sidecar_present && !ovl_is_whiteout(sidecar)) {
++				if (upper_object) {
++					results[i].result =
++						OVL_AGENTFS_RECOVER_RESULT_CONFLICT;
++					err = -EUCLEAN;
++				} else {
++					results[i].result =
++						OVL_AGENTFS_RECOVER_RESULT_SOURCE_PRESENT;
++				}
++			} else if (upper_object) {
++				results[i].result = OVL_AGENTFS_RECOVER_RESULT_REMOVED;
++				final_owner = OVL_AGENTFS_OWNER_UPPER;
++				final_state = OVL_AGENTFS_POLICY_NONE;
++				final_pinned = 0;
++			} else {
++				results[i].result = OVL_AGENTFS_RECOVER_RESULT_ABSENT;
++			}
++		} else if (upper_present && sidecar_present) {
+ 			results[i].result = OVL_AGENTFS_RECOVER_RESULT_CONFLICT;
+ 			err = -EUCLEAN;
+ 		} else if (entry->unresolved) {
+diff --git a/fs/overlayfs/ovl_entry.h b/fs/overlayfs/ovl_entry.h
+index 5ba9cf6dd..2e413b464 100644
+--- a/fs/overlayfs/ovl_entry.h
++++ b/fs/overlayfs/ovl_entry.h
+@@ -42,6 +42,7 @@ struct agentfs_completed_request {
+ 	u16 path_len;
+ 	u8 op;
+ 	u8 scope;
++	u8 result;	/* the accepted result a replay returns; 0 means ACCEPTED */
+ 	char path[OVL_AGENTFS_POLICY_PATH_MAX];
+ };
+ 
+diff --git a/include/uapi/linux/overlayfs.h b/include/uapi/linux/overlayfs.h
+index 6291dc7e8..a307653db 100644
+--- a/include/uapi/linux/overlayfs.h
++++ b/include/uapi/linux/overlayfs.h
+@@ -121,6 +121,15 @@ enum ovl_agentfs_policy_op {
+ 	OVL_AGENTFS_POLICY_ADD_SIDECAR = 1,
+ 	OVL_AGENTFS_POLICY_REMOVE_SIDECAR = 2,
+ 	OVL_AGENTFS_POLICY_PIN_PERSISTENT = 3,
++	/* Remove a dead route (no object in the sidecar). The persistent
++	 * stack is checked first: a visible older entry gets a whiteout in
++	 * the current upper so that it cannot reappear; an undecidable path
++	 * is rejected and keeps the route. */
++	OVL_AGENTFS_POLICY_REMOVE_CHECKED = 4,
++	/* Move a live route's object back to the current upper and remove the
++	 * route without pinning it; a dead route is removed as by
++	 * REMOVE_CHECKED. A PIN is never evicted. */
++	OVL_AGENTFS_POLICY_EVICT = 5,
+ };
+ 
+ enum ovl_agentfs_policy_scope {
+@@ -138,6 +147,12 @@ enum ovl_agentfs_policy_result {
+ 	OVL_AGENTFS_POLICY_RESULT_NONE = 0,
+ 	OVL_AGENTFS_POLICY_RESULT_ACCEPTED = 1,
+ 	OVL_AGENTFS_POLICY_RESULT_REJECTED = 2,
++	/* REMOVE_CHECKED and EVICT: the rule is unchanged unless noted. */
++	OVL_AGENTFS_POLICY_RESULT_REJECTED_LIVE = 3,	/* object in the sidecar */
++	OVL_AGENTFS_POLICY_RESULT_REJECTED_UNDETERMINED = 4,
++	OVL_AGENTFS_POLICY_RESULT_REJECTED_ALIASED = 5,	/* more than one link */
++	/* 6 is unused: a stale expectation fails the whole commit (EAGAIN). */
++	OVL_AGENTFS_POLICY_RESULT_ACCEPTED_MASKED = 7,	/* removed, whiteout written */
+ };
+ 
+ struct ovl_ioc_policy_entry {
+@@ -254,6 +269,8 @@ enum ovl_agentfs_recover_result {
+ 	OVL_AGENTFS_RECOVER_RESULT_DESTINATION_PRESENT = 3,
+ 	OVL_AGENTFS_RECOVER_RESULT_ABSENT = 4,
+ 	OVL_AGENTFS_RECOVER_RESULT_CONFLICT = 5,
++	/* A removal intent that took effect: the route is not installed. */
++	OVL_AGENTFS_RECOVER_RESULT_REMOVED = 6,
+ };
+ 
+ struct ovl_ioc_policy_recover_entry {
+@@ -266,7 +283,8 @@ struct ovl_ioc_policy_recover_entry {
+ 	__u32 unresolved; /* one unacknowledged transition intent follows */
+ 	__u32 reserved;
+ 	__u64 request_id;
+-	/* UPPER -> UPPER denotes a route-only persistent PIN, including absence. */
++	/* UPPER -> UPPER denotes a route-only persistent PIN, including absence.
++	 * SIDECAR -> NONE is a REMOVE_CHECKED or EVICT of an admitted route. */
+ 	__u32 from_owner;
+ 	__u32 to_owner;
+ 	__u32 reserved2[2];
+@@ -505,6 +523,9 @@ struct ovl_ioc_telemetry {
+ #define OVL_AGENTFS_CAP_INTERVAL_BOUNDARY (1ULL << 5)
+ #define OVL_AGENTFS_CAP_EXCEPTIONS (1ULL << 6)
+ #define OVL_AGENTFS_CAP_MANIFEST_REGISTRY (1ULL << 7)
++/* REMOVE_CHECKED, EVICT and their recovery: a controller removes routes only
++ * when this bit is set. */
++#define OVL_AGENTFS_CAP_EVICT (1ULL << 8)
+ #define OVL_AGENTFS_MANIFEST_MAX 16
+ #define OVL_AGENTFS_RECOVERY_DESCRIPTOR_MAX_BYTES (64U * 1024)
+ struct ovl_ioc_recovery_descriptor {
+-- 
+2.43.0
+

@@ -1,0 +1,57 @@
+{
+ "agent": 7200,
+ "family": "w4a",
+ "provenance": {
+  "archives": {
+   "f8745da6ff1ad1e7bab384bd1f9d742439278e99": "4b0bd1f0cfb25e61b9103c35f27395530ff5b4c0d2513a00fd745849e85ea52c"
+  },
+  "repository": "https://codeload.github.com/facebook/zstd/tar.gz/",
+  "start": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+  "steps": [
+   "0ac659fb00c71ddf8e89f4b917043b60075ada63",
+   "22b2fd25177e6814d6405929b19f0122bbcedbb6",
+   "a1a5154b69ddc23cd610e931ee9c6f45884fa9dd",
+   "017ada44b5789f8ba60f45c6f43e518bb18e1ad8",
+   "0727fc5ff9f1201b0873b403257c0b9a57e31096",
+   "d5b84f5a27956284d1c07bbb75672c8c224518df",
+   "190a6209749a9461d11a2fd52cbe547d5c087f4a",
+   "99cf130cfcdce3119fb39809c9935a686be960e4",
+   "0de49919425a82552bc0e5273c5e30537f0e1708",
+   "f9a6031963dee08620855545bdad7d519c208e8a",
+   "b27ba56a6df12aa84d053295ed91f7bf022ee0ba",
+   "68dfd14a8c504bbb27013043e1f3466d5318e019",
+   "eca205fc7849a61ab287492931a04960ac58e031",
+   "6775af5b2e995ba729937317b67dfb8992cc2f1d",
+   "64dc08f47f4b1ba133d322d210e630f5276659ca"
+  ],
+  "tag": "v1.5.7",
+  "tools_after_step": [
+   21,
+   26,
+   31,
+   34,
+   41,
+   51,
+   55,
+   69,
+   75,
+   98,
+   103,
+   106,
+   112,
+   115,
+   119
+  ]
+ },
+ "resources": {
+  "cpus": 8,
+  "memory": 16384,
+  "storage": 40960
+ },
+ "restores": [
+  [
+   98,
+   41
+  ]
+ ]
+}

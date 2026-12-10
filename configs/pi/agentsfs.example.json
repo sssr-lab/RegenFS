@@ -1,0 +1,5 @@
+{
+  "image": "sha256:0ea14be0b7f9193b6794616af2728d320a976e26efbb26a6f47e9c084824ac50",
+  "timeout": 300,
+  "description": "Verified owned Debian 13 Pi fixture image on the evaluation host; setup never pulls a replacement for this immutable image ID."
+}

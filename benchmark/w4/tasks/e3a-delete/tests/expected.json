@@ -1,0 +1,10 @@
+{
+ "files": {
+  "a.txt": {
+   "sha256": "06f961b802bc46ee168555f066d28f4f0e9afdf3f88174c1ee6f9de004fc30a0"
+  },
+  "b.txt": {
+   "sha256": "c0cde77fa8fef97d476c10aad3d2d54fcc2f336140d073651c2dcccf1e379fd6"
+  }
+ }
+}

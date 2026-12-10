@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "identity": "frontier-swe:pyright-type-checking-optimization",
+  "workdir": "/app",
+  "agent_view": "read-only",
+  "source_files": {
+    "Dockerfile": "7ac2690f4d34a6c7c41fe6e7de37fab04b1941b73ba7be01616e3e4df425d166",
+    "workspace/entrypoint.sh": "611331e7cc6006faccaf27df90570222de2fd1b95b036235c8c7e12ec41c4b86",
+    "workspace/timer.sh": "8e10728e28240734ef6cd720ada77cfbd452a8f7546e36633a9065d11c3d87f0"
+  },
+  "payload": [
+    {"path": "/app/entrypoint.sh", "type": "file", "sha256": "611331e7cc6006faccaf27df90570222de2fd1b95b036235c8c7e12ec41c4b86"},
+    {"path": "/app/timer.sh", "type": "file", "sha256": "8e10728e28240734ef6cd720ada77cfbd452a8f7546e36633a9065d11c3d87f0"},
+    {"path": "/app/.timer", "type": "directory", "initial": "empty"}
+  ],
+  "startup": {
+    "entrypoint": ["/app/entrypoint.sh"],
+    "command_passthrough": true,
+    "environment": {"FRONTIER_TIMER_BOOTSTRAP": "1"},
+    "source_environment": {"BASH_ENV": "/etc/profile.d/frontier-task-init.sh"},
+    "service_workdir": "/",
+    "service_unset_environment": ["BASH_ENV", "ENV"],
+    "service_argv": ["/app/timer.sh"],
+    "ready_files": ["/app/.timer/start_epoch", "/app/.timer/budget_secs", "/app/.timer/elapsed_secs"],
+    "epoch_files": ["/app/.timer/start_epoch", "/app/.timer/budget_secs"],
+    "completion": {"path": "/app/.timer/remaining_secs", "text": "0\n", "exit_code": 0}
+  }
+}

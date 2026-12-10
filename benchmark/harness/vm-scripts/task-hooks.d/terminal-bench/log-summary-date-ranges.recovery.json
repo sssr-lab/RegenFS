@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:log-summary-date-ranges",
+  "hook": "log-summary-date-ranges.recovery.py",
+  "fault_paths": ["summary.csv"],
+  "approved_regenerable_paths": []
+}

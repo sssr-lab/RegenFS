@@ -1,0 +1,264 @@
+{
+ "agent": 7200,
+ "family": "w4m",
+ "resources": {
+  "cpus": 8,
+  "memory": 16384,
+  "storage": 40960
+ },
+ "restores": [],
+ "w4m": {
+  "steps": [
+   {
+    "files": null,
+    "group": "setup",
+    "label": "setup",
+    "op": "setup",
+    "pass": 0,
+    "path": null,
+    "size": null,
+    "step": 1
+   },
+   {
+    "files": 16,
+    "group": "hist",
+    "label": "hist.update.data.1m.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "data",
+    "size": "1m",
+    "step": 2
+   },
+   {
+    "files": 16,
+    "group": "hist",
+    "label": "hist.update.build.1m.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "build",
+    "size": "1m",
+    "step": 3
+   },
+   {
+    "files": 256,
+    "group": "hist",
+    "label": "hist.update.data.4k.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "data",
+    "size": "4k",
+    "step": 4
+   },
+   {
+    "files": 256,
+    "group": "hist",
+    "label": "hist.update.build.4k.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "build",
+    "size": "4k",
+    "step": 5
+   },
+   {
+    "files": 4,
+    "group": "hist",
+    "label": "hist.update.data.32m.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "data",
+    "size": "32m",
+    "step": 6
+   },
+   {
+    "files": 4,
+    "group": "hist",
+    "label": "hist.update.build.32m.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "build",
+    "size": "32m",
+    "step": 7
+   },
+   {
+    "files": 2,
+    "group": "hist",
+    "label": "hist.update.data.256m.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "data",
+    "size": "256m",
+    "step": 8
+   },
+   {
+    "files": 2,
+    "group": "hist",
+    "label": "hist.update.build.256m.p1",
+    "op": "update",
+    "pass": 1,
+    "path": "build",
+    "size": "256m",
+    "step": 9
+   },
+   {
+    "files": 16,
+    "group": "hist",
+    "label": "hist.update.build.1m.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "build",
+    "size": "1m",
+    "step": 10
+   },
+   {
+    "files": 16,
+    "group": "hist",
+    "label": "hist.update.data.1m.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "data",
+    "size": "1m",
+    "step": 11
+   },
+   {
+    "files": 256,
+    "group": "hist",
+    "label": "hist.update.build.4k.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "build",
+    "size": "4k",
+    "step": 12
+   },
+   {
+    "files": 256,
+    "group": "hist",
+    "label": "hist.update.data.4k.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "data",
+    "size": "4k",
+    "step": 13
+   },
+   {
+    "files": 4,
+    "group": "hist",
+    "label": "hist.update.build.32m.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "build",
+    "size": "32m",
+    "step": 14
+   },
+   {
+    "files": 4,
+    "group": "hist",
+    "label": "hist.update.data.32m.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "data",
+    "size": "32m",
+    "step": 15
+   },
+   {
+    "files": 2,
+    "group": "hist",
+    "label": "hist.update.build.256m.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "build",
+    "size": "256m",
+    "step": 16
+   },
+   {
+    "files": 2,
+    "group": "hist",
+    "label": "hist.update.data.256m.p2",
+    "op": "update",
+    "pass": 2,
+    "path": "data",
+    "size": "256m",
+    "step": 17
+   },
+   {
+    "files": 16,
+    "group": "hist",
+    "label": "hist.update.data.1m.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "data",
+    "size": "1m",
+    "step": 18
+   },
+   {
+    "files": 16,
+    "group": "hist",
+    "label": "hist.update.build.1m.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "build",
+    "size": "1m",
+    "step": 19
+   },
+   {
+    "files": 256,
+    "group": "hist",
+    "label": "hist.update.data.4k.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "data",
+    "size": "4k",
+    "step": 20
+   },
+   {
+    "files": 256,
+    "group": "hist",
+    "label": "hist.update.build.4k.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "build",
+    "size": "4k",
+    "step": 21
+   },
+   {
+    "files": 4,
+    "group": "hist",
+    "label": "hist.update.data.32m.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "data",
+    "size": "32m",
+    "step": 22
+   },
+   {
+    "files": 4,
+    "group": "hist",
+    "label": "hist.update.build.32m.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "build",
+    "size": "32m",
+    "step": 23
+   },
+   {
+    "files": 2,
+    "group": "hist",
+    "label": "hist.update.data.256m.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "data",
+    "size": "256m",
+    "step": 24
+   },
+   {
+    "files": 2,
+    "group": "hist",
+    "label": "hist.update.build.256m.p3",
+    "op": "update",
+    "pass": 3,
+    "path": "build",
+    "size": "256m",
+    "step": 25
+   }
+  ]
+ }
+}

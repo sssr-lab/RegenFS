@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:cancel-async-tasks",
+  "id": "original-ctrf-execution-v1",
+  "entrypoint_sha256": "79600a6b863def31b4daa008297423010cd2d6243e689d67503e118e4dc53397",
+  "report_relative_path": "ctrf.json",
+  "expected_tool": {
+    "name": "pytest",
+    "version": "8.4.1"
+  },
+  "source_provenance": {
+    "source_archive": "terminal-bench-69671fbaac6d67a7ef0dfec016cc38a64ef7a77c.tar.gz",
+    "invocation": "uvx -p 3.13 -w pytest==8.4.1 -w pytest-json-ctrf==0.3.5 pytest --ctrf /logs/verifier/ctrf.json /tests/test_outputs.py -rA",
+    "bootstrap": "unchanged original apt/curl and uv 0.9.5 bootstrap",
+    "scope": "original shell execution envelope only; no private assertions or expected outputs inspected"
+  }
+}

@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): back off repeated daemon accept errors
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/daemon.rs b/src/daemon.rs
+index b6bb84d..92fa0ce 100644
+--- a/src/daemon.rs
++++ b/src/daemon.rs
+@@ -246,6 +246,7 @@ impl Daemon {
+ 
+         log::info!("Daemon listening on {:?}", self.socket_path);
+ 
++        let mut last_accept_error = None;
+         loop {
+             if self.shutdown.load(Ordering::SeqCst) {
+                 log::info!("Shutdown flag set, exiting");
+@@ -254,16 +255,23 @@ impl Daemon {
+ 
+             match listener.accept() {
+                 Ok((stream, _)) => {
++                    last_accept_error = None;
+                     stream.set_nonblocking(false).ok();
+                     if let Err(e) = self.handle_client(stream) {
+                         log::error!("Client error: {}", e);
+                     }
+                 }
+                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
++                    last_accept_error = None;
+                     std::thread::sleep(Duration::from_millis(100));
+                 }
+                 Err(e) => {
+-                    log::error!("Accept error: {}", e);
++                    let signature = (e.kind(), e.raw_os_error());
++                    if last_accept_error != Some(signature) {
++                        log::error!("Accept error: {}", e);
++                        last_accept_error = Some(signature);
++                    }
++                    std::thread::sleep(Duration::from_millis(100));
+                 }
+             }
+         }
+@@ -490,3 +498,71 @@ mod allow_other_tests {
+         }
+     }
+ }
++
++#[cfg(all(test, target_os = "linux"))]
++mod accept_error_tests {
++    use super::*;
++    use std::fs::File;
++    use std::sync::atomic::AtomicUsize;
++    use std::time::Instant;
++
++    struct Counter { ready:AtomicBool, errors:AtomicUsize }
++    impl log::Log for Counter {
++        fn enabled(&self,_:&log::Metadata)->bool{true}
++        fn log(&self,record:&log::Record) {
++            if record.target()=="branchfs::daemon" {
++                if record.level()==log::Level::Info && record.args().to_string().starts_with("Daemon listening") {
++                    self.ready.store(true,Ordering::SeqCst);
++                }
++                if record.level()==log::Level::Error && record.args().to_string().starts_with("Accept error:") {
++                    self.errors.fetch_add(1,Ordering::SeqCst);
++                }
++            }
++        }
++        fn flush(&self){}
++    }
++
++    #[test]
++    fn directory_errors_accept_emfile_logs_one_continuous_episode() {
++        const NAME:&str="daemon::accept_error_tests::directory_errors_accept_emfile_logs_one_continuous_episode";
++        const KEY:&str="BRANCHFS_ACCEPT_ERROR_CHILD";
++        if std::env::var(KEY).as_deref()!=Ok(NAME) {
++            let output=Command::new(std::env::current_exe().unwrap()).args(["--exact",NAME,"--nocapture"])
++                .env(KEY,NAME).output().unwrap();
++            assert!(output.status.success(),"isolated daemon child failed:\n{}\n{}",
++                String::from_utf8_lossy(&output.stdout),String::from_utf8_lossy(&output.stderr));
++            return;
++        }
++        let counter=Box::leak(Box::new(Counter {ready:AtomicBool::new(false),errors:AtomicUsize::new(0)}));
++        log::set_logger(counter).unwrap();log::set_max_level(log::LevelFilter::Info);
++        let root=std::env::temp_dir().join(format!("branchfs-accept-errors-{}",uuid::Uuid::new_v4()));
++        let base=root.join("base");fs::create_dir_all(&base).unwrap();
++        let daemon=Arc::new(Daemon::new(base,root.join("store"),root.join("work"),None).unwrap());
++        let running=daemon.clone();let thread=std::thread::spawn(move||running.run());
++        let deadline=Instant::now()+Duration::from_secs(5);
++        while !counter.ready.load(Ordering::SeqCst) {
++            assert!(Instant::now()<deadline,"daemon did not bind listener");
++            std::thread::sleep(Duration::from_millis(1));
++        }
++        let mut limit=libc::rlimit {rlim_cur:0,rlim_max:0};
++        assert_eq!(unsafe{libc::getrlimit(libc::RLIMIT_NOFILE,&mut limit)},0);
++        limit.rlim_cur=64.min(limit.rlim_max);
++        assert_eq!(unsafe{libc::setrlimit(libc::RLIMIT_NOFILE,&limit)},0);
++        let mut files=Vec::new();
++        loop {match File::open("/dev/null") {
++            Ok(file)=>files.push(file),Err(error)=>{assert_eq!(error.raw_os_error(),Some(libc::EMFILE));break;}
++        }}
++        let deadline=Instant::now()+Duration::from_secs(5);
++        while counter.errors.load(Ordering::SeqCst)==0 {
++            assert!(Instant::now()<deadline,"daemon did not encounter real EMFILE");
++            std::thread::sleep(Duration::from_millis(1));
++        }
++        // Keep one actual error episode across multiple original 100ms retries.
++        std::thread::sleep(Duration::from_millis(350));
++        daemon.shutdown.store(true,Ordering::SeqCst);
++        thread.join().unwrap().unwrap();
++        let errors=counter.errors.load(Ordering::SeqCst);
++        drop(files);fs::remove_dir_all(root).unwrap();
++        assert_eq!(errors,1,"one continuous EMFILE episode must not flood the log");
++    }
++}
+-- 
+2.54.0 (Apple Git-157)
+

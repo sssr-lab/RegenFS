@@ -1,0 +1,892 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(overlayfs): replay repeated evidence notes under the shared lock
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index e51325f95..f3ee0081b 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-/* Mutation-born, reference-free AgentSFS provenance. All record access is
+- * serialized by dynamic_policy.lock; switch_lock serializes control windows.
++/* Mutation-born, reference-free AgentSFS provenance. Record changes are
++ * serialized by dynamic_policy.lock held exclusively (agentfs_evidence_lock);
++ * a repeated content note only replays sequence and counter effects under the
++ * shared lock. switch_lock serializes control windows.
+  * No inode/dentry reference is retained by an evidence record.
+  */
+ #include <linux/cgroup.h>
+@@ -24,6 +26,86 @@ static bool evidence_below(const char *path, const char *root)
+ 	return !strncmp(path, root, len) && (!path[len] || path[len] == '/');
+ }
+ 
++/* Shared-lock arithmetic for the repeated-note fast path. Exclusive policy
++ * sections update the same fields plainly; the rwsem orders the two.
++ */
++static u64 evidence_add_return(u64 *value, u64 delta)
++{
++	u64 old = READ_ONCE(*value);
++
++	while (!try_cmpxchg64(value, &old, old + delta))
++		;
++	return old + delta;
++}
++
++static void evidence_raise(u64 *value, u64 next)
++{
++	u64 old = READ_ONCE(*value);
++
++	while (old < next && !try_cmpxchg64(value, &old, next))
++		;
++}
++
++/* Every gap stamps all active records with the new health. The stamp is
++ * kept once in gap_health; every other health assignment is at least as new.
++ */
++static u64 evidence_health(struct agentfs_dynamic_policy *p,
++			   const struct agentfs_evidence_record *r)
++{
++	return max(r->data.health_seq, p->gap_health);
++}
++
++/* Restore mutation-tree order for keys raised by the fast path. Called first
++ * in every exclusive section, before any record can be re-indexed or freed.
++ */
++static void evidence_flush_stale(struct agentfs_dynamic_policy *p)
++{
++	unsigned int i, nr = min_t(unsigned int, atomic_read(&p->nr_stale),
++				   AGENTFS_EVIDENCE_STALE_MAX);
++	struct agentfs_evidence_record *r;
++
++	for (i = 0; i < nr; i++) {
++		r = p->stale[i];
++		p->stale[i] = NULL;
++		if (WARN_ON_ONCE(!r))
++			continue;
++		r->seq_stale = 0;
++		agentfs_evidence_index_refresh_mutation(&p->active_index, r);
++	}
++	if (p->stale_overflow) {
++		list_for_each_entry(r, &p->records, list) {
++			if (!r->seq_stale)
++				continue;
++			r->seq_stale = 0;
++			agentfs_evidence_index_refresh_mutation(&p->active_index, r);
++		}
++		p->stale_overflow = false;
++	}
++	atomic_set(&p->nr_stale, 0);
++}
++
++/* Every exclusive policy section: flush deferred order, invalidate caches. */
++void agentfs_evidence_lock(struct agentfs_dynamic_policy *p)
++{
++	down_write(&p->lock);
++	evidence_flush_stale(p);
++	p->note_epoch++;
++}
++
++static void evidence_mark_stale(struct agentfs_dynamic_policy *p,
++				struct agentfs_evidence_record *r)
++{
++	int slot;
++
++	if (READ_ONCE(r->seq_stale) || cmpxchg(&r->seq_stale, 0, 1))
++		return;
++	slot = atomic_inc_return(&p->nr_stale) - 1;
++	if (slot < AGENTFS_EVIDENCE_STALE_MAX)
++		WRITE_ONCE(p->stale[slot], r);
++	else
++		WRITE_ONCE(p->stale_overflow, true);
++}
++
+ struct ovl_agentfs_record *agentfs_evidence_find(struct ovl_fs *ofs,
+ 						 const char *path, bool containing)
+ {
+@@ -47,30 +129,64 @@ struct ovl_agentfs_record *agentfs_evidence_find(struct ovl_fs *ofs,
+ 	return record ? &record->data : NULL;
+ }
+ 
+-static void evidence_gap(struct ovl_fs *ofs, bool lost, const char *path)
++static void evidence_taint_match(struct agentfs_evidence_record *r, void *opaque)
++{
++	bool *changed = opaque;
++	u32 flags = r->data.flags;
++
++	if (!(flags & OVL_AGENTFS_PROTECTED))
++		return;
++	r->data.flags |= OVL_AGENTFS_TAINTED | OVL_AGENTFS_UNKNOWN;
++	*changed |= r->data.flags != flags;
++}
++
++/* Health gap: every active optional record loses completeness, protected
++ * routes related to a lost pathname are tainted, and every active record
++ * takes the new health (recorded once in gap_health). Returns whether
++ * anything other than the health sequence changed. A repeated gap after the
++ * optional sweep costs only the related protected routes in the index.
++ */
++static bool evidence_gap(struct ovl_fs *ofs, bool lost, const char *path)
+ {
+ 	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
+ 	struct agentfs_evidence_record *r;
++	bool changed = false;
+ 
+ 	p->health_seq++;
++	p->gap_health = p->health_seq;
+ 	if (lost) {
++		changed |= !p->admission_disabled;
+ 		p->admission_disabled = true;
+-		if (p->transitioning)
++		if (p->transitioning) {
++			changed |= !p->recovery_required;
+ 			p->recovery_required = true;
++		}
+ 	}
+-	list_for_each_entry(r, &p->records, list) {
+-		if (!(r->data.flags & OVL_AGENTFS_PROTECTED)) {
++	if (p->gap_dirty) {
++		list_for_each_entry(r, &p->records, list) {
++			if (r->data.flags & OVL_AGENTFS_PROTECTED)
++				continue;
+ 			r->data.flags &= ~OVL_AGENTFS_COMPLETE;
+ 			r->data.flags |= OVL_AGENTFS_GAP;
+-		} else if (lost && (!path || !strcmp(path, r->data.path) ||
+-			   (r->data.type == OVL_AGENTFS_POLICY_SUBTREE &&
+-			    evidence_below(path, r->data.path)) ||
+-			   evidence_below(r->data.path, path))) {
+-			r->data.flags |= OVL_AGENTFS_TAINTED |
+-				OVL_AGENTFS_UNKNOWN;
+ 		}
+-		r->data.health_seq = p->health_seq;
++		p->gap_dirty = false;
++		changed = true;
++	}
++	if (!lost)
++		return changed;
++	if (path && p->active_index.path_hash) {
++		/* Exact, covering subtrees and descendants, as below. */
++		agentfs_evidence_index_matches(&p->active_index, path, true, true,
++					       evidence_taint_match, &changed);
++		return changed;
+ 	}
++	list_for_each_entry(r, &p->records, list)
++		if (!path || !strcmp(path, r->data.path) ||
++		    (r->data.type == OVL_AGENTFS_POLICY_SUBTREE &&
++		     evidence_below(path, r->data.path)) ||
++		    evidence_below(r->data.path, path))
++			evidence_taint_match(r, &changed);
++	return changed;
+ }
+ 
+ /* A route sentinel carries coverage, never old birth or rejection authority.
+@@ -99,7 +215,7 @@ bool agentfs_evidence_publish(struct ovl_fs *ofs, u64 generation)
+ 	struct agentfs_evidence_record *r, *tmp;
+ 	bool clean;
+ 
+-	down_write(&p->lock);
++	agentfs_evidence_lock(p);
+ 	clean = !p->recovery_required && list_empty(&p->exceptions);
+ 	if (clean) {
+ 		list_for_each_entry(r, &p->records, list)
+@@ -122,6 +238,7 @@ bool agentfs_evidence_publish(struct ovl_fs *ofs, u64 generation)
+ 				agentfs_evidence_index_refresh_mutation(
+ 					&p->active_index, r);
+ 			} else {
++				r->data.health_seq = evidence_health(p, r);
+ 				agentfs_evidence_index_remove(&p->active_index, r);
+ 				if (WARN_ON_ONCE(agentfs_evidence_index_insert(
+ 						&p->retired_index, r, true))) {
+@@ -208,6 +325,8 @@ static struct ovl_agentfs_record *evidence_alloc(struct ovl_fs *ofs,
+ 	struct agentfs_evidence_record *r;
+ 	size_t charge = kmalloc_size_roundup(sizeof(*r));
+ 
++	/* Capacity is counted in records and bytes; keep them consistent. */
++	BUILD_BUG_ON(sizeof(*r) > OVL_AGENTFS_OPTIONAL_BYTES / OVL_AGENTFS_OPTIONAL_MAX);
+ 	if (evidence_indexes_ready(p))
+ 		return NULL;
+ 	if ((protected && (p->nr_protected >= OVL_AGENTFS_PROTECTED_MAX ||
+@@ -240,6 +359,7 @@ static struct ovl_agentfs_record *evidence_alloc(struct ovl_fs *ofs,
+ 	} else {
+ 		p->nr_optional++;
+ 		p->optional_allocated += ksize(r);
++		p->gap_dirty = true;
+ 	}
+ 	return &r->data;
+ }
+@@ -637,12 +757,16 @@ struct evidence_inode_facts {
+ 	u32 owner;
+ };
+ 
+-static void evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
++static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		const char *path, struct dentry *dentry, u32 events, bool producer,
+ 		const struct ovl_agentfs_writer_identity *writer,
+ 		const struct evidence_inode_facts *facts)
+ {
+ 	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct agentfs_evidence_record *record =
++		container_of(r, struct agentfs_evidence_record, data);
++	const struct ovl_agentfs_record before = *r;
++	const u64 health = evidence_health(p, record);
+ 	bool exact = !strcmp(r->path, path);
+ 	bool birth = exact && (events & AGENTFS_EVENT_BIRTH);
+ 	/* Native tools (BFD as/ld) unlink an existing output before writing it.
+@@ -720,8 +844,15 @@ static void evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		r->flags &= ~OVL_AGENTFS_COMPLETE;
+ 	r->writer_policy_version = evidence_writer_version(p);
+ 	r->health_seq = p->health_seq;
+-	agentfs_evidence_index_refresh_mutation(&p->active_index,
+-		container_of(r, struct agentfs_evidence_record, data));
++	agentfs_evidence_index_refresh_mutation(&p->active_index, record);
++	return r->flags != before.flags || r->presence != before.presence ||
++		r->physical_owner != before.physical_owner ||
++		r->incarnation != before.incarnation ||
++		r->birth_scope != before.birth_scope ||
++		r->last_producer_scope != before.last_producer_scope ||
++		r->writer_policy_version != before.writer_policy_version ||
++		r->first_foreign_seq != before.first_foreign_seq ||
++		r->health_seq != health;
+ }
+ 
+ static void evidence_count(struct agentfs_dynamic_policy *p, u64 *counter)
+@@ -744,10 +875,50 @@ static void evidence_counts(struct agentfs_dynamic_policy *p,
+ 		evidence_count(p, &c->foreign);
+ }
+ 
++enum {
++	EVIDENCE_COUNT_PRODUCER = 1,
++	EVIDENCE_COUNT_FOREIGN,
++	EVIDENCE_COUNT_UNRESOLVED,
++};
++
++/* What one exclusive note did, and whether a repeat may replay it. */
++struct evidence_note_trace {
++	struct agentfs_evidence_record *records[AGENTFS_NOTE_CACHE_RECORDS];
++	struct ovl_agentfs_counts *counts;
++	u8 nr;
++	u8 counter;
++	bool overflow;
++	bool gap;
++	bool impure;
++};
++
++static void evidence_count_shared(struct agentfs_dynamic_policy *p, u64 *counter)
++{
++	u64 old = READ_ONCE(*counter);
++
++	do {
++		if (old == U64_MAX) {
++			WRITE_ONCE(p->counters_saturated, true);
++			return;
++		}
++	} while (!try_cmpxchg64(counter, &old, old + 1));
++}
++
++static void evidence_counts_shared(struct agentfs_dynamic_policy *p,
++				   struct ovl_agentfs_counts *c, u8 counter)
++{
++	evidence_count_shared(p, &c->total);
++	evidence_count_shared(p, counter == EVIDENCE_COUNT_UNRESOLVED ?
++		&c->unresolved : counter == EVIDENCE_COUNT_PRODUCER ?
++		&c->producer : &c->foreign);
++}
++
+ static void evidence_telemetry(struct agentfs_dynamic_policy *p, const char *path,
+-			       bool directory, bool producer, bool unresolved)
++			       bool directory, bool producer, bool unresolved,
++			       struct evidence_note_trace *trace)
+ {
+ 	struct ovl_agentfs_counts *counts;
++	bool saturated = p->counters_saturated;
+ 	const char *end;
+ 	size_t len;
+ 	unsigned int i;
+@@ -777,10 +948,19 @@ static void evidence_telemetry(struct agentfs_dynamic_policy *p, const char *pat
+ 		memcpy(p->buckets[i].name, path, len);
+ 		p->buckets[i].name[len] = 0;
+ 		p->nr_buckets++;
++		if (trace)
++			trace->impure = true;
+ 	}
+ 	counts = &p->buckets[i].counts;
+ count:
+ 	evidence_counts(p, counts, producer, unresolved);
++	if (!trace)
++		return;
++	trace->counts = counts;
++	trace->counter = unresolved ? EVIDENCE_COUNT_UNRESOLVED : producer ?
++		EVIDENCE_COUNT_PRODUCER : EVIDENCE_COUNT_FOREIGN;
++	if (p->counters_saturated != saturated)
++		trace->impure = true;
+ }
+ 
+ struct evidence_match_context {
+@@ -793,6 +973,7 @@ struct evidence_match_context {
+ 	bool retired;
+ 	const struct ovl_agentfs_writer_identity *writer;
+ 	const struct evidence_inode_facts *facts;
++	struct evidence_note_trace *trace;
+ };
+ 
+ static void evidence_mark_match(struct agentfs_evidence_record *record, void *opaque)
+@@ -808,18 +989,26 @@ static void evidence_retired_match(struct agentfs_evidence_record *record, void
+ 	struct ovl_fs *ofs = context->ofs;
+ 
+ 	context->retired = true;
+-	if (!agentfs_evidence_find(ofs, record->data.path, false) &&
+-	    !evidence_alloc(ofs, record->data.path, record->data.type, false))
++	if (agentfs_evidence_find(ofs, record->data.path, false))
++		return;
++	context->trace->impure = true;
++	if (!evidence_alloc(ofs, record->data.path, record->data.type, false))
+ 		evidence_gap(ofs, true, context->path);
+ }
+ 
+ static void evidence_update_match(struct agentfs_evidence_record *record, void *opaque)
+ {
+ 	struct evidence_match_context *context = opaque;
+-
+-	evidence_update(context->ofs, &record->data, context->path,
+-			context->dentry, context->events, context->producer,
+-			context->writer, context->facts);
++	struct evidence_note_trace *trace = context->trace;
++
++	if (evidence_update(context->ofs, &record->data, context->path,
++			    context->dentry, context->events, context->producer,
++			    context->writer, context->facts))
++		trace->impure = true;
++	if (trace->nr < AGENTFS_NOTE_CACHE_RECORDS)
++		trace->records[trace->nr++] = record;
++	else
++		trace->overflow = true;
+ }
+ 
+ /* A read-only shared mapping may later become writable. Its byte history is
+@@ -862,6 +1051,90 @@ static bool evidence_pinned_mmap(struct ovl_fs *ofs, struct dentry *dentry,
+ 	return false;
+ }
+ 
++/* Replay a cached repeated content note under the shared policy lock. The
++ * last exclusive note of this inode by the same writer class, through the
++ * same dentry and unchanged pathname, changed nothing but sequence numbers,
++ * health and counters, and no exclusive section has run since (note_epoch).
++ * An exclusive note now would take exactly the same branches; apply exactly
++ * its counter and sequence effects. Mutation numbers are taken as one block,
++ * so concurrent replays equal some serial order of whole notes.
++ */
++static bool evidence_note_fast(struct ovl_fs *ofs, struct dentry *dentry,
++			       const struct ovl_agentfs_writer_identity *writer,
++			       u64 cgroup)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	struct inode *inode = d_inode(dentry);
++	struct agentfs_note_cache *c;
++	unsigned int i;
++	u64 seq;
++
++	if (!inode || !S_ISREG(inode->i_mode) || inode->i_nlink != 1)
++		return false;
++	c = &OVL_I(inode)->agentfs_note;
++	if (!READ_ONCE(c->epoch))
++		return false;
++	down_read(&p->lock);
++	if (c->epoch != p->note_epoch || c->dentry != dentry ||
++	    c->cgroup != cgroup || c->owner != OVL_I(inode)->agentfs_owner ||
++	    memcmp(&c->writer, writer, sizeof(*writer)) ||
++	    c->rename_seq != read_seqbegin(&rename_lock)) {
++		up_read(&p->lock);
++		return false;
++	}
++	if (c->gap)
++		evidence_raise(&p->gap_health,
++			       evidence_add_return(&p->health_seq, 1));
++	if (c->counts) {
++		evidence_counts_shared(p, &p->totals, c->counter);
++		evidence_counts_shared(p, c->counts, c->counter);
++	}
++	if (c->nr) {
++		seq = evidence_add_return(&p->mutation_seq, c->nr) - c->nr;
++		for (i = 0; i < c->nr; i++) {
++			struct agentfs_evidence_record *r = c->records[i];
++
++			evidence_raise(&r->data.last_mutation_seq, ++seq);
++			if (c->producer)
++				evidence_raise(&r->data.last_producer_seq, seq);
++			evidence_mark_stale(p, r);
++		}
++	}
++	up_read(&p->lock);
++	return true;
++}
++
++/* Caller holds the exclusive policy lock. */
++static void evidence_note_remember(struct agentfs_dynamic_policy *p,
++		struct dentry *dentry,
++		const struct ovl_agentfs_writer_identity *writer, u64 cgroup,
++		unsigned int rename_seq, bool producer,
++		const struct evidence_note_trace *trace)
++{
++	struct inode *inode = d_inode(dentry);
++	struct agentfs_note_cache *c;
++
++	if (!inode)
++		return;
++	c = &OVL_I(inode)->agentfs_note;
++	c->epoch = 0;
++	if (trace->impure || trace->overflow || !S_ISREG(inode->i_mode) ||
++	    inode->i_nlink != 1)
++		return;
++	c->cgroup = cgroup;
++	c->writer = *writer;
++	c->dentry = dentry;
++	c->counts = trace->counts;
++	c->counter = trace->counter;
++	memcpy(c->records, trace->records, sizeof(c->records));
++	c->nr = trace->nr;
++	c->owner = OVL_I(inode)->agentfs_owner;
++	c->gap = trace->gap;
++	c->producer = producer;
++	c->rename_seq = rename_seq;
++	c->epoch = p->note_epoch;
++}
++
+ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 			 const struct evidence_inode_facts *facts,
+ 			 bool readonly_mmap)
+@@ -871,9 +1144,13 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 	struct ovl_agentfs_record *exact;
+ 	struct ovl_agentfs_writer_identity writer = {};
+ 	char buffer[OVL_AGENTFS_POLICY_PATH_MAX + 1], *path;
+-	bool in_scope, producer, matched = false, retired = false, pinned;
++	bool in_scope, producer = false, matched = false, retired = false, pinned;
+ 	struct evidence_match_context match = {};
++	struct evidence_note_trace trace = {};
++	bool repeatable = events == OVL_AGENTFS_SUMMARY_CONTENT_DIRTY &&
++		!facts && !readonly_mmap;
+ 	unsigned int seq, attempt;
++	u64 cgroup;
+ 
+ 	if (!dentry || !dentry->d_sb)
+ 		return;
+@@ -882,8 +1159,15 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 	if (!READ_ONCE(p->enabled) && !READ_ONCE(p->nr_protected))
+ 		return;
+ 	evidence_writer_identity(&writer);
+-	down_write(&p->lock);
++	rcu_read_lock();
++	cgroup = cgroup_id(task_dfl_cgroup(current));
++	rcu_read_unlock();
++	if (repeatable && evidence_note_fast(ofs, dentry, &writer, cgroup))
++		return;
++	match.trace = &trace;
++	agentfs_evidence_lock(p);
+ 	in_scope = evidence_in_scope(p);
++	seq = read_seqbegin(&rename_lock);
+ 	if (!in_scope && list_empty(&p->records) &&
+ 	    list_empty(&p->retired_records) && !(events & AGENTFS_EVENT_LOST))
+ 		goto out;
+@@ -895,7 +1179,8 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 	}
+ 	if (attempt == AGENTFS_RENAME_MAX_ATTEMPTS || IS_ERR(path) ||
+ 	    !path[0] || !path[1]) {
+-		evidence_telemetry(p, NULL, false, false, true);
++		repeatable = false;
++		evidence_telemetry(p, NULL, false, false, true, NULL);
+ 		evidence_gap(ofs, true, NULL);
+ 		goto out;
+ 	}
+@@ -908,7 +1193,8 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 			if (*component == '/')
+ 				depth++;
+ 		if (depth > 64) {
+-			evidence_telemetry(p, NULL, false, false, true);
++			repeatable = false;
++			evidence_telemetry(p, NULL, false, false, true, NULL);
+ 			evidence_gap(ofs, true, path);
+ 			goto out;
+ 		}
+@@ -940,6 +1226,7 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 		goto out;
+ 	producer = evidence_writer(p, &writer) && in_scope;
+ 	if (p->transitioning) {
++		trace.impure = true;
+ 		evidence_gap(ofs, true, path);
+ 		p->recovery_required = true;
+ 		producer = false;
+@@ -958,7 +1245,8 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 		if (aggregate && strcmp(aggregate->path, path) &&
+ 		    evidence_aggregate_admitted(p, aggregate) &&
+ 		    evidence_exception_add(ofs, aggregate, path, &writer, events)) {
+-			evidence_telemetry(p, path, false, false, false);
++			trace.impure = true;
++			evidence_telemetry(p, path, false, false, false, NULL);
+ 			goto out;
+ 		}
+ 	}
+@@ -971,14 +1259,21 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 				d_is_dir(dentry) ? OVL_AGENTFS_POLICY_SUBTREE :
+ 				OVL_AGENTFS_POLICY_EXACT_FILE,
+ 				false);
+-			if (!exact)
+-				evidence_gap(ofs, true, path);
++			if (exact) {
++				trace.impure = true;
++			} else {
++				/* Capacity loss repeats per note; only its first
++				 * occurrence changes more than health. */
++				trace.gap = true;
++				if (evidence_gap(ofs, true, path))
++					trace.impure = true;
++			}
+ 		}
+ 	}
+ 	evidence_telemetry(p, path,
+ 			   facts ? facts->type == OVL_AGENTFS_POLICY_SUBTREE :
+ 			   d_is_dir(dentry), producer,
+-			   p->admission_disabled && !matched && !exact);
++			   p->admission_disabled && !matched && !exact, &trace);
+ 	match.dentry = dentry;
+ 	match.events = events;
+ 	match.producer = producer;
+@@ -989,6 +1284,11 @@ static void agentfs_dynamic_note(struct dentry *dentry, u32 events,
+ 		events & OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY,
+ 		evidence_update_match, &match);
+ out:
++	if (repeatable)
++		evidence_note_remember(p, dentry, &writer, cgroup, seq, producer,
++				       &trace);
++	else if (d_inode(dentry))
++		OVL_I(d_inode(dentry))->agentfs_note.epoch = 0;
+ 	up_write(&p->lock);
+ }
+ 
+@@ -1132,7 +1432,7 @@ void agentfs_evidence_transition(struct super_block *sb, bool begin)
+ {
+ 	struct ovl_fs *ofs = OVL_FS(sb);
+ 
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	if (begin)
+ 		ofs->dynamic_policy.transition_recovery_required =
+ 			ofs->dynamic_policy.recovery_required;
+@@ -1146,7 +1446,7 @@ void agentfs_evidence_abort(struct super_block *sb)
+ {
+ 	struct agentfs_dynamic_policy *p = &OVL_FS(sb)->dynamic_policy;
+ 
+-	down_write(&p->lock);
++	agentfs_evidence_lock(p);
+ 	p->recovery_required = p->transition_recovery_required;
+ 	p->transitioning = false;
+ 	up_write(&p->lock);
+@@ -1196,7 +1496,7 @@ void agentfs_dynamic_shutdown(struct super_block *sb)
+ 
+ 	if (!ofs)
+ 		return;
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	list_for_each_entry_safe(r, tmp, &ofs->dynamic_policy.records, list) {
+ 		agentfs_evidence_index_remove(&ofs->dynamic_policy.active_index, r);
+ 		list_del(&r->list);
+@@ -1260,7 +1560,7 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 		mutex_unlock(&ofs->switch_lock);
+ 		return PTR_ERR(data);
+ 	}
+-	down_write(&p->lock);
++	agentfs_evidence_lock(p);
+ 	err = evidence_header(p, data, size, cmd == OVL_IOC_CAPS);
+ 	if (err)
+ 		goto out;
+@@ -1567,7 +1867,9 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 				agentfs_evidence_index_after_mutation(&p->active_index, cursor);
+ 
+ 			if (!best) break;
+-			e->entries[e->returned++] = best->data;
++			e->entries[e->returned] = best->data;
++			e->entries[e->returned++].health_seq =
++				evidence_health(p, best);
+ 			cursor = e->flags ? best->data.root_id : best->data.last_mutation_seq;
+ 		}
+ 		e->next_cursor = cursor;
+diff --git a/fs/overlayfs/agentfs_evidence_index.c b/fs/overlayfs/agentfs_evidence_index.c
+index 179cf2696..9b0736197 100644
+--- a/fs/overlayfs/agentfs_evidence_index.c
++++ b/fs/overlayfs/agentfs_evidence_index.c
+@@ -37,17 +37,17 @@ int agentfs_evidence_index_init(struct agentfs_evidence_index *index)
+ 	index->id_root = RB_ROOT;
+ 	index->mutation_root = RB_ROOT;
+ 	get_random_bytes(&index->hash_key, sizeof(index->hash_key));
+-	index->path_hash = kcalloc(AGENTFS_EVIDENCE_HASH_SIZE,
+-				  sizeof(*index->path_hash), GFP_NOFS);
++	index->path_hash = kvcalloc(AGENTFS_EVIDENCE_HASH_SIZE,
++				   sizeof(*index->path_hash), GFP_NOFS);
+ 	if (!index->path_hash)
+ 		return -ENOMEM;
+-	index->allocated = ksize(index->path_hash);
++	index->allocated = AGENTFS_EVIDENCE_HASH_SIZE * sizeof(*index->path_hash);
+ 	return 0;
+ }
+ 
+ void agentfs_evidence_index_destroy(struct agentfs_evidence_index *index)
+ {
+-	kfree(index->path_hash);
++	kvfree(index->path_hash);
+ 	memset(index, 0, sizeof(*index));
+ }
+ 
+diff --git a/fs/overlayfs/agentfs_evidence_test.c b/fs/overlayfs/agentfs_evidence_test.c
+index 25ef9edd2..56dbf3b0c 100644
+--- a/fs/overlayfs/agentfs_evidence_test.c
++++ b/fs/overlayfs/agentfs_evidence_test.c
+@@ -60,7 +60,7 @@ static void evidence_telemetry_counter_saturation_test(struct kunit *test)
+ 	p->scope_id = 1;
+ 	p->totals.total = U64_MAX;
+ 
+-	evidence_telemetry(p, NULL, false, false, true);
++	evidence_telemetry(p, NULL, false, false, true, NULL);
+ 
+ 	KUNIT_EXPECT_EQ(test, p->totals.total, U64_MAX);
+ 	KUNIT_EXPECT_EQ(test, p->totals.unresolved, 1ULL);
+diff --git a/fs/overlayfs/agentfs_policy.c b/fs/overlayfs/agentfs_policy.c
+index 0d132391c..caf49ceb4 100644
+--- a/fs/overlayfs/agentfs_policy.c
++++ b/fs/overlayfs/agentfs_policy.c
+@@ -1425,7 +1425,7 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			goto out_free_requests;
+ 		}
+ 	}
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	first_err = agentfs_policy_check_batch(ofs, txn, replayed);
+ 	for (i = 0; !first_err && i < txn->nr_entries; i++) {
+ 		struct ovl_ioc_policy_entry *entry = &txn->entries[i];
+@@ -1514,7 +1514,7 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 					&outcome_indeterminate, &moved_now);
+ 		}
+ 		if (outcome_indeterminate) {
+-			down_write(&ofs->dynamic_policy.lock);
++			agentfs_evidence_lock(&ofs->dynamic_policy);
+ 			ofs->dynamic_policy.recovery_required = true;
+ 			up_write(&ofs->dynamic_policy.lock);
+ 			results[i] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
+@@ -1546,7 +1546,7 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	}
+ 
+ 	/* Apply the policy only after all physical moves completed. */
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	for (i = 0; i < txn->nr_entries; i++) {
+ 		struct ovl_ioc_policy_entry *entry = &txn->entries[i];
+ 		unsigned int found = AGENTFS_DYNAMIC_MAX_RULES;
+@@ -1622,7 +1622,7 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	up_write(&ofs->dynamic_policy.lock);
+ 	first_err = 0;
+ out_free_requests:
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	if (!ofs->dynamic_policy.recovery_required)
+ 		agentfs_evidence_reconcile(ofs);
+ 	up_write(&ofs->dynamic_policy.lock);
+@@ -2056,7 +2056,7 @@ void agentfs_dynamic_restore_reset(struct super_block *sb)
+ 	 * exposing the selected stack. Discard post-target evidence behind the
+ 	 * recovery fence; only the selected generation can repopulate it. Userspace
+ 	 * owns sidecar cleanup under the workspace barrier. */
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	pending = ofs->dynamic_policy.pending;
+ 	ofs->dynamic_policy.pending = NULL;
+ 	ofs->dynamic_policy.nr_rules = 0;
+@@ -2120,7 +2120,7 @@ static int agentfs_policy_prepare(struct file *file, unsigned long arg)
+ 	memcpy(txn->entries, user->entries, sizeof(txn->entries));
+ 
+ 	mutex_lock(&ofs->switch_lock);
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	if (ofs->dynamic_policy.recovery_required) {
+ 		err = -EUCLEAN;
+ 	} else if (ofs->dynamic_policy.pending) {
+@@ -2182,7 +2182,7 @@ static int agentfs_policy_prepare(struct file *file, unsigned long arg)
+ 	if (err)
+ 		kfree(txn);
+ 	else if (copy_to_user((void __user *)arg, user, sizeof(*user))) {
+-		down_write(&ofs->dynamic_policy.lock);
++		agentfs_evidence_lock(&ofs->dynamic_policy);
+ 		if (ofs->dynamic_policy.pending == txn)
+ 			ofs->dynamic_policy.pending = NULL;
+ 		up_write(&ofs->dynamic_policy.lock);
+@@ -2222,7 +2222,7 @@ static int agentfs_policy_commit(struct file *file, unsigned long arg)
+ 						     &commit.rejected,
+ 						     commit.results);
+ 	if (!err) {
+-		down_write(&ofs->dynamic_policy.lock);
++		agentfs_evidence_lock(&ofs->dynamic_policy);
+ 		if (ofs->dynamic_policy.pending != txn) {
+ 			err = -EAGAIN;
+ 		} else {
+@@ -2700,7 +2700,7 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 	}
+ 
+ 	mutex_lock(&ofs->switch_lock);
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	if (recover.session_id != ofs->dynamic_policy.session_id) {
+ 		err = -ESTALE;
+ 		goto out_unlock;
+@@ -2966,7 +2966,7 @@ static int agentfs_policy_abort(struct file *file, unsigned long arg)
+ 	if (copy_from_user(&abort, (void __user *)arg, sizeof(abort)))
+ 		return -EFAULT;
+ 	mutex_lock(&ofs->switch_lock);
+-	down_write(&ofs->dynamic_policy.lock);
++	agentfs_evidence_lock(&ofs->dynamic_policy);
+ 	txn = ofs->dynamic_policy.pending;
+ 	if (!txn || txn->id != abort.transaction_id) {
+ 		up_write(&ofs->dynamic_policy.lock);
+diff --git a/fs/overlayfs/agentfs_recovery.c b/fs/overlayfs/agentfs_recovery.c
+index 10968e5ba..e65be6caa 100644
+--- a/fs/overlayfs/agentfs_recovery.c
++++ b/fs/overlayfs/agentfs_recovery.c
+@@ -135,7 +135,7 @@ int agentfs_recovery_checkpoint(struct ovl_fs *ofs, const struct path *frozen,
+ 	const struct cred *old;
+ 	int err = 0;
+ 
+-	down_write(&p->lock);
++	agentfs_evidence_lock(p);
+ 	if (!p->enabled)
+ 		goto out;
+ 	if (p->scope_id || p->pending || p->recovery_required ||
+@@ -530,7 +530,7 @@ long agentfs_recovery_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 	    req.data_size > OVL_AGENTFS_RECOVERY_DESCRIPTOR_MAX_BYTES)
+ 		return -EINVAL;
+ 	mutex_lock(&ofs->switch_lock);
+-	down_write(&p->lock);
++	agentfs_evidence_lock(p);
+ 	if (req.hdr.session_id != p->session_id ||
+ 	    req.hdr.observation_epoch != p->observation_epoch) {
+ 		err = -ESTALE;
+diff --git a/fs/overlayfs/overlayfs.h b/fs/overlayfs/overlayfs.h
+index 6d5ef65df..8a7db694c 100644
+--- a/fs/overlayfs/overlayfs.h
++++ b/fs/overlayfs/overlayfs.h
+@@ -1050,6 +1050,7 @@ void agentfs_apply_policy(struct inode *inode,
+ void agentfs_dynamic_apply(struct ovl_fs *ofs, struct dentry *parent,
+ 			   const struct qstr *name,
+ 			   struct agentfs_policy_result *res);
++void agentfs_evidence_lock(struct agentfs_dynamic_policy *p);
+ void agentfs_dynamic_note_mutation(struct dentry *dentry, u32 event_flags);
+ void agentfs_dynamic_note_birth(struct dentry *dentry, struct inode *inode,
+ 				u32 type, enum agentfs_owner owner);
+diff --git a/fs/overlayfs/ovl_entry.h b/fs/overlayfs/ovl_entry.h
+index 4c4a341dc..d35aad8b2 100644
+--- a/fs/overlayfs/ovl_entry.h
++++ b/fs/overlayfs/ovl_entry.h
+@@ -53,11 +53,40 @@ struct agentfs_evidence_record {
+ 	struct rb_node mutation_node;
+ 	bool indexed;
+ 	bool retired;
++	/* A repeated-note fast path raised the mutation key; the mutation tree
++	 * position is refreshed at the next exclusive policy section. Fits the
++	 * existing padding: the record stays one 512-byte slab object. */
++	u8 seq_stale;
+ 	struct ovl_agentfs_record data;
+ };
+ 
+-#define AGENTFS_EVIDENCE_HASH_BITS 10
++/* Sized for OVL_AGENTFS_OPTIONAL_MAX records: short chains at capacity. */
++#define AGENTFS_EVIDENCE_HASH_BITS 14
+ #define AGENTFS_EVIDENCE_HASH_SIZE (1U << AGENTFS_EVIDENCE_HASH_BITS)
++#define AGENTFS_EVIDENCE_STALE_MAX 512
++#define AGENTFS_NOTE_CACHE_RECORDS 4
++
++/* Per-inode result of the last exclusive evidence note. A content write by
++ * the same writer class, through the same dentry and pathname, while no
++ * exclusive policy section has run (same note_epoch), repeats exactly the
++ * same counter/sequence effects; only those are replayed under the shared
++ * policy lock. Raw pointers only: every exclusive section bumps note_epoch
++ * before a record can be freed or re-indexed.
++ */
++struct agentfs_note_cache {
++	u64 epoch;
++	u64 cgroup;
++	struct ovl_agentfs_writer_identity writer;
++	struct dentry *dentry;
++	struct ovl_agentfs_counts *counts;
++	struct agentfs_evidence_record *records[AGENTFS_NOTE_CACHE_RECORDS];
++	unsigned int rename_seq;
++	u8 nr;
++	u8 owner;
++	u8 counter;
++	bool gap;
++	bool producer;
++};
+ struct agentfs_evidence_index {
+ 	struct hlist_head *path_hash;
+ 	struct rb_root path_root;
+@@ -143,6 +172,15 @@ struct agentfs_dynamic_policy {
+ 	u64 scope_manifest_version;
+ 	u64 sealed_manifest_id;
+ 	u64 sealed_manifest_version;
++	/* Repeated-note fast path state; see struct agentfs_note_cache. */
++	u64 note_epoch;
++	/* Every active record has at least the health of the last gap sweep. */
++	u64 gap_health;
++	/* Some optional active record may still lack GAP after the last sweep. */
++	bool gap_dirty;
++	bool stale_overflow;
++	atomic_t nr_stale;
++	struct agentfs_evidence_record *stale[AGENTFS_EVIDENCE_STALE_MAX];
+ };
+ 
+ struct ovl_config {
+@@ -365,6 +403,7 @@ struct ovl_inode {
+ 	u16 agentfs_best_score;
+ 	u16 agentfs_best_index;
+ 	DECLARE_BITMAP(agentfs_active_states, AGENTFS_CLASS_MAX_STATES);
++	struct agentfs_note_cache agentfs_note;
+ };
+ 
+ static inline struct ovl_inode *OVL_I(struct inode *inode)
+diff --git a/fs/overlayfs/params.c b/fs/overlayfs/params.c
+index 6cb0127fa..50165d42a 100644
+--- a/fs/overlayfs/params.c
++++ b/fs/overlayfs/params.c
+@@ -837,6 +837,8 @@ int ovl_init_fs_context(struct fs_context *fc)
+ 	INIT_LIST_HEAD(&ofs->dynamic_policy.exceptions);
+ 	ofs->dynamic_policy.observation_epoch = 1;
+ 	ofs->dynamic_policy.health_seq = 1;
++	ofs->dynamic_policy.note_epoch = 1;
++	atomic_set(&ofs->dynamic_policy.nr_stale, 0);
+ 	do {
+ 		ofs->dynamic_policy.session_id = get_random_u64();
+ 	} while (!ofs->dynamic_policy.session_id);
+diff --git a/fs/overlayfs/restore.c b/fs/overlayfs/restore.c
+index fdb21eab3..114f0ab82 100644
+--- a/fs/overlayfs/restore.c
++++ b/fs/overlayfs/restore.c
+@@ -467,7 +467,7 @@ long ovl_restore_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+ 		 */
+ 		agentfs_dynamic_restore_reset(sb);
+ 		if (hdr.flags & OVL_RESTORE_TARGET_ROUTES) {
+-			down_write(&ofs->dynamic_policy.lock);
++			agentfs_evidence_lock(&ofs->dynamic_policy);
+ 			memcpy(ofs->dynamic_policy.restore_routes_digest,
+ 			       routes_digest, sizeof(routes_digest));
+ 			ofs->dynamic_policy.restore_routes_valid = true;
+diff --git a/fs/overlayfs/super.c b/fs/overlayfs/super.c
+index 1e2d991cb..6254b7570 100644
+--- a/fs/overlayfs/super.c
++++ b/fs/overlayfs/super.c
+@@ -179,6 +179,7 @@ static struct inode *ovl_alloc_inode(struct super_block *sb)
+ 	oi->agentfs_best_score = 0;
+ 	oi->agentfs_best_index = 0;
+ 	bitmap_zero(oi->agentfs_active_states, AGENTFS_CLASS_MAX_STATES);
++	memset(&oi->agentfs_note, 0, sizeof(oi->agentfs_note));
+ 	mutex_init(&oi->lock);
+ 
+ 	return &oi->vfs_inode;
+-- 
+2.43.0
+

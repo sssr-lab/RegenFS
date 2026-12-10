@@ -1,0 +1,797 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(overlayfs): lock order: show mount options without the layer stack, take freeze protection once, and never hold the evidence lock across user memory or backing-directory locks
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index f3ee0081b..6b9b621cb 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -439,8 +439,16 @@ void agentfs_evidence_reconcile(struct ovl_fs *ofs)
+ 
+ static bool evidence_in_scope(struct agentfs_dynamic_policy *p)
+ {
+-	return p->scope_id && p->scope_cgroup &&
+-		cgroup_is_descendant(task_dfl_cgroup(current), p->scope_cgroup);
++	bool in_scope;
++
++	if (!p->scope_id || !p->scope_cgroup)
++		return false;
++	/* current's css_set can be replaced by a migration: RCU keeps it. */
++	rcu_read_lock();
++	in_scope = cgroup_is_descendant(task_dfl_cgroup(current),
++					p->scope_cgroup);
++	rcu_read_unlock();
++	return in_scope;
+ }
+ 
+ /* Resolve and release filesystem references before acquiring the evidence lock.
+@@ -1689,8 +1697,10 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			if (s->cgroup_id)
+ 				cgrp = cgroup_get_from_id(s->cgroup_id);
+ 			else {
++				rcu_read_lock();
+ 				cgrp = task_dfl_cgroup(current);
+ 				cgroup_get(cgrp);
++				rcu_read_unlock();
+ 			}
+ 			if (IS_ERR(cgrp)) { err = PTR_ERR(cgrp); break; }
+ 			memset(&p->totals, 0, sizeof(p->totals));
+@@ -1767,8 +1777,10 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			if (s->cgroup_id)
+ 				cgrp = cgroup_get_from_id(s->cgroup_id);
+ 			else {
++				rcu_read_lock();
+ 				cgrp = task_dfl_cgroup(current);
+ 				cgroup_get(cgrp);
++				rcu_read_unlock();
+ 			}
+ 			if (IS_ERR(cgrp)) {
+ 				err = PTR_ERR(cgrp);
+diff --git a/fs/overlayfs/agentfs_policy.c b/fs/overlayfs/agentfs_policy.c
+index caf49ceb4..1c41e5509 100644
+--- a/fs/overlayfs/agentfs_policy.c
++++ b/fs/overlayfs/agentfs_policy.c
+@@ -792,6 +792,57 @@ static int agentfs_check_partial_pin_links(struct vfsmount *mnt,
+ 	return err;
+ }
+ 
++/* Write access to the two mounts of a move. The upper and the sidecar share a
++ * superblock: take its freeze protection (sb_writers) once, never nested,
++ * and only per-mount write access for the second mount. */
++static int agentfs_want_write_pair(struct vfsmount *first,
++				   struct vfsmount *second)
++{
++	int err = mnt_want_write(first);
++
++	if (err || second == first)
++		return err;
++	if (second->mnt_sb == first->mnt_sb)
++		err = mnt_get_write_access(second);
++	else
++		err = mnt_want_write(second);
++	if (err)
++		mnt_drop_write(first);
++	return err;
++}
++
++/* The same pair for policy recovery, which holds stack_lock for writing: a
++ * task can hold the upper's freeze protection while it waits for stack_lock
++ * (sendfile() from the overlay into the upper filesystem), so like a pivot
++ * never wait for a freeze; return EBUSY while frozen. */
++static int agentfs_try_write_pair(struct vfsmount *first,
++				  struct vfsmount *second)
++{
++	int err = ovl_pivot_want_write(first);
++
++	if (err || second == first)
++		return err;
++	if (second->mnt_sb == first->mnt_sb)
++		err = mnt_get_write_access(second);
++	else
++		err = ovl_pivot_want_write(second);
++	if (err)
++		mnt_drop_write(first);
++	return err;
++}
++
++static void agentfs_drop_write_pair(struct vfsmount *first,
++				    struct vfsmount *second)
++{
++	if (second != first) {
++		if (second->mnt_sb == first->mnt_sb)
++			mnt_put_write_access(second);
++		else
++			mnt_drop_write(second);
++	}
++	mnt_drop_write(first);
++}
++
+ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 			       const char *path, enum agentfs_owner from,
+ 			       enum agentfs_owner to,
+@@ -803,7 +854,7 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 	struct dentry *trap;
+ 	struct vfsmount *from_mnt, *to_mnt;
+ 	const struct cred *old_cred;
+-	bool from_writable = false, to_writable = false, renamed = false;
++	bool writable = false, renamed = false;
+ 	int err;
+ 
+ 	*outcome_indeterminate = false;
+@@ -870,13 +921,9 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 			goto out_put_dest;
+ 		}
+ 		old_cred = ovl_override_creds(target->d_sb);
+-		err = mnt_want_write(from_mnt);
++		err = agentfs_want_write_pair(from_mnt, to_mnt);
+ 		if (!err) {
+-			from_writable = true;
+-			err = mnt_want_write(to_mnt);
+-		}
+-		if (!err) {
+-			to_writable = true;
++			writable = true;
+ 			err = agentfs_merge_delta(target->d_sb, from_mnt,
+ 						  source, to_mnt, dest,
+ 						  &renamed);
+@@ -898,10 +945,8 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 		if (!err)
+ 			err = agentfs_sync_backing_path(target->d_sb, to_mnt,
+ 							dest_parent);
+-		if (to_writable)
+-			mnt_drop_write(to_mnt);
+-		if (from_writable)
+-			mnt_drop_write(from_mnt);
++		if (writable)
++			agentfs_drop_write_pair(from_mnt, to_mnt);
+ 		revert_creds(old_cred);
+ 		if (err && renamed)
+ 			*outcome_indeterminate = true;
+@@ -915,45 +960,40 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 		goto out_put_dest;
+ 	}
+ 
++	/* Freeze protection (sb_writers) before the directory locks, as in
++	 * do_renameat2(): never wait for a frozen fs while holding i_rwsem. */
++	err = agentfs_want_write_pair(from_mnt, to_mnt);
++	if (err)
++		goto out_put_dest;
++
+ 	trap = lock_rename(source_parent, dest_parent);
+ 	if (IS_ERR(trap)) {
+ 		err = PTR_ERR(trap);
+-		goto out_put_dest;
++		goto out_drop_write;
+ 	}
+ 	if (trap) {
+ 		err = -ELOOP;
+ 		goto out_unlock;
+ 	}
+ 
+-	err = mnt_want_write(from_mnt);
+-	if (!err) {
+-		from_writable = true;
+-		err = mnt_want_write(to_mnt);
+-	}
+-	if (!err)
+-		to_writable = true;
+-	if (!err) {
+-		rd.old_mnt_idmap = mnt_idmap(from_mnt);
+-		rd.old_dir = d_inode(source_parent);
+-		rd.old_dentry = source;
+-		rd.new_mnt_idmap = mnt_idmap(to_mnt);
+-		rd.new_dir = d_inode(dest_parent);
+-		rd.new_dentry = dest;
+-		old_cred = ovl_override_creds(target->d_sb);
+-		err = vfs_rename(&rd);
+-		revert_creds(old_cred);
+-		renamed = !err;
+-		if (renamed)
+-			replacement = dget(source);
+-		if (err)
+-			*outcome_indeterminate = true;
+-	}
+-	if (to_writable)
+-		mnt_drop_write(to_mnt);
+-	if (from_writable)
+-		mnt_drop_write(from_mnt);
++	rd.old_mnt_idmap = mnt_idmap(from_mnt);
++	rd.old_dir = d_inode(source_parent);
++	rd.old_dentry = source;
++	rd.new_mnt_idmap = mnt_idmap(to_mnt);
++	rd.new_dir = d_inode(dest_parent);
++	rd.new_dentry = dest;
++	old_cred = ovl_override_creds(target->d_sb);
++	err = vfs_rename(&rd);
++	revert_creds(old_cred);
++	renamed = !err;
++	if (renamed)
++		replacement = dget(source);
++	if (err)
++		*outcome_indeterminate = true;
+ out_unlock:
+ 	unlock_rename(source_parent, dest_parent);
++out_drop_write:
++	agentfs_drop_write_pair(from_mnt, to_mnt);
+ 	if (renamed &&
+ 	    agentfs_policy_should_fault(AGENTFS_FAULT_AFTER_RENAME)) {
+ 		err = -EIO;
+@@ -1904,7 +1944,8 @@ int agentfs_dynamic_restore_prepare(struct super_block *sb,
+ 	}
+ 	frames[0].upper = dget(upper_mnt->mnt_root);
+ 	old_cred = ovl_override_creds(sb);
+-	err = mnt_want_write(upper_mnt);
++	/* Called by restore and cold recovery with stack_lock held for writing. */
++	err = ovl_pivot_want_write(upper_mnt);
+ 	if (err)
+ 		goto out_creds;
+ 	for (;;) {
+@@ -2590,12 +2631,10 @@ static int agentfs_recover_pin_delta(struct super_block *sb, const char *path,
+ 	bool changed = false;
+ 	int err;
+ 
+-	err = mnt_want_write(to);
++	/* Called by policy recovery with stack_lock held for writing. */
++	err = agentfs_try_write_pair(to, from);
+ 	if (err)
+ 		goto out_source;
+-	err = mnt_want_write(from);
+-	if (err)
+-		goto out_to;
+ 	parent = agentfs_recovery_upper_parent(sb, path);
+ 	if (IS_ERR(parent)) {
+ 		err = PTR_ERR(parent);
+@@ -2648,9 +2687,7 @@ static int agentfs_recover_pin_delta(struct super_block *sb, const char *path,
+ out_parent:
+ 	dput(parent);
+ out_from:
+-	mnt_drop_write(from);
+-out_to:
+-	mnt_drop_write(to);
++	agentfs_drop_write_pair(to, from);
+ out_source:
+ 	dput(source_parent);
+ 	return err;
+@@ -2715,6 +2752,19 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 		err = -EOPNOTSUPP;
+ 		goto out_unlock;
+ 	}
++	/* The backing work below takes upper and sidecar directory locks,
++	 * which an overlay operation holds while it records evidence
++	 * (ovl_create_upper() -> agentfs_dynamic_note_birth()): never hold
++	 * the evidence lock across it. Every recording operation holds
++	 * stack_lock for reading, and like a pivot this only tries it. With
++	 * stack_lock and switch_lock no other evidence writer runs, so the
++	 * state checked above holds until the lock is taken back; status
++	 * readers see the state from before this recovery. */
++	if (!down_write_trylock(&ofs->stack_lock)) {
++		err = -EBUSY;
++		goto out_unlock;
++	}
++	up_write(&ofs->dynamic_policy.lock);
+ 	old_cred = ovl_override_creds(file_inode(file)->i_sb);
+ 	for (i = 0; i < recover.nr_entries; i++) {
+ 		struct ovl_ioc_policy_recover_entry *entry = &entries[i];
+@@ -2748,11 +2798,8 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 		if (err)
+ 			break;
+ 	}
+-	if (err) {
+-		revert_creds(old_cred);
+-		ofs->dynamic_policy.recovery_required = true;
+-		goto out_unlock;
+-	}
++	if (err)
++		goto out_relock;
+ 	for (i = 0; i < recover.nr_entries; i++) {
+ 		struct ovl_ioc_policy_recover_entry *entry = &entries[i];
+ 		struct dentry *upper, *sidecar;
+@@ -2874,7 +2921,12 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 		if (staged[i].install)
+ 			nr_rules++;
+ 	}
++out_relock:
+ 	revert_creds(old_cred);
++	/* Take the evidence lock back before stack_lock lets a recording
++	 * operation in: it then waits for the recovered table. */
++	agentfs_evidence_lock(&ofs->dynamic_policy);
++	up_write(&ofs->stack_lock);
+ 	if (err) {
+ 		ofs->dynamic_policy.recovery_required = true;
+ 		goto out_unlock;
+diff --git a/fs/overlayfs/agentfs_recovery.c b/fs/overlayfs/agentfs_recovery.c
+index e65be6caa..bf954dc3e 100644
+--- a/fs/overlayfs/agentfs_recovery.c
++++ b/fs/overlayfs/agentfs_recovery.c
+@@ -136,20 +136,29 @@ int agentfs_recovery_checkpoint(struct ovl_fs *ofs, const struct path *frozen,
+ 	int err = 0;
+ 
+ 	agentfs_evidence_lock(p);
+-	if (!p->enabled)
+-		goto out;
++	if (!p->enabled) {
++		up_write(&p->lock);
++		return 0;
++	}
+ 	if (p->scope_id || p->pending || p->recovery_required ||
+ 	    p->boundary_generation || p->recovery_fenced) {
+-		err = -EBUSY;
+-		goto out;
++		up_write(&p->lock);
++		return -EBUSY;
+ 	}
+ 	l = recovery_snapshot(ofs, generation);
+-	if (IS_ERR(l)) {
+-		err = PTR_ERR(l);
+-		goto out;
+-	}
++	/* Writing the descriptor takes the frozen directory's i_rwsem, which an
++	 * overlay operation holds while it records evidence (ovl_mmap() under
++	 * mmap_lock among them): never hold the evidence lock across it. The
++	 * checkpoint holds stack_lock for writing, which excludes every other
++	 * evidence writer (they take stack_lock for reading first), so the
++	 * snapshot stays valid and p->recovery_snapshot is settled on the
++	 * retaken lock below. */
++	up_write(&p->lock);
++	if (IS_ERR(l))
++		return PTR_ERR(l);
++
+ 	old = override_creds(ofs->creator_cred);
+-	err = mnt_want_write(frozen->mnt);
++	err = ovl_pivot_want_write(frozen->mnt);
+ 	if (!err) {
+ 		err = vfs_setxattr(mnt_idmap(frozen->mnt), frozen->dentry,
+ 				   RECOVERY_DESCRIPTOR_XATTR, l, sizeof(*l), 0);
+@@ -166,13 +175,14 @@ int agentfs_recovery_checkpoint(struct ovl_fs *ofs, const struct path *frozen,
+ 		mnt_drop_write(frozen->mnt);
+ 	}
+ 	revert_creds(old);
+-	if (err)
++
++	agentfs_evidence_lock(p);
++	if (err) {
+ 		kvfree(l);
+-	else {
++	} else {
+ 		kvfree(p->recovery_snapshot);
+ 		p->recovery_snapshot = l;
+ 	}
+-out:
+ 	up_write(&p->lock);
+ 	return err;
+ }
+@@ -185,7 +195,7 @@ int agentfs_recovery_revoke(struct ovl_fs *ofs, const struct path *frozen)
+ 	struct file *file;
+ 	int err;
+ 
+-	err = mnt_want_write(frozen->mnt);
++	err = ovl_pivot_want_write(frozen->mnt);
+ 	if (err)
+ 		goto out;
+ 	err = vfs_removexattr(mnt_idmap(frozen->mnt), frozen->dentry,
+@@ -347,6 +357,7 @@ static int recovery_bind(struct ovl_fs *ofs,
+ 	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
+ 	struct agentfs_recovery_descriptor anchor, *live;
+ 	const struct cred *old;
++	bool restore;
+ 	int err;
+ 
+ 	if (!l->generation) {
+@@ -367,26 +378,35 @@ static int recovery_bind(struct ovl_fs *ofs,
+ 	    (p->recovery_restore && p->mutation_seq != p->recovery_reset_seq) ||
+ 	    p->admission_disabled || ofs->numlayer < 2)
+ 		return -ESTALE;
++	restore = p->recovery_restore;
++	/* The empty-directory scans and the anchor read below iterate a backing
++	 * directory and take its i_rwsem; an overlay operation holds that lock
++	 * while it records evidence (ovl_mmap() under mmap_lock among them), so
++	 * never hold the evidence lock across them. The recovery ioctl holds
++	 * switch_lock throughout, which excludes every pivot, so the layer stack
++	 * and the validated state stay put; the lock is retaken before return. */
++	up_write(&p->lock);
+ 	old = override_creds(ofs->creator_cred);
+ 	/* Hot restore already validated its new upper, then materialized
+ 	 * restore masks/PIN directory skeletons before recording reset_seq.
+ 	 * A cold remount has no such kernel-owned preparation boundary. */
+-	err = p->recovery_restore ? 0 : recovery_empty_directory(ovl_upper_mnt(ofs));
++	err = restore ? 0 : recovery_empty_directory(ovl_upper_mnt(ofs));
+ 	/* A completed generation never certifies surviving unsaved sidecar
+ 	 * bytes. Both hot and cold recovery must first discard that interval. */
+ 	if (!err && ovl_has_sidecar(ofs))
+ 		err = recovery_empty_directory(ovl_sidecar_mnt(ofs));
+-	if (err) {
+-		revert_creds(old);
+-		return err;
++	if (!err) {
++		err = vfs_getxattr(mnt_idmap(ofs->layers[1].mnt),
++				   ofs->layers[1].mnt->mnt_root,
++				   RECOVERY_DESCRIPTOR_XATTR, &anchor, sizeof(anchor));
++		if (err != sizeof(anchor))
++			err = err < 0 ? err : -ESTALE;
++		else
++			err = memcmp(&anchor, l, sizeof(anchor)) ? -ESTALE : 0;
+ 	}
+-	err = vfs_getxattr(mnt_idmap(ofs->layers[1].mnt),
+-			   ofs->layers[1].mnt->mnt_root, RECOVERY_DESCRIPTOR_XATTR,
+-			   &anchor, sizeof(anchor));
+ 	revert_creds(old);
+-	if (err != sizeof(anchor))
+-		return err < 0 ? err : -ESTALE;
+-	return memcmp(&anchor, l, sizeof(anchor)) ? -ESTALE : 0;
++	agentfs_evidence_lock(p);
++	return err;
+ }
+ 
+ /* Generation routes must agree exactly with the already recovered routing
+@@ -477,11 +497,18 @@ static int recovery_install(struct super_block *sb,
+ 			agentfs_evidence_index_destroy(&staged_index);
+ 			return -EBUSY;
+ 		}
++		/* The preparation takes upper directory locks, which overlay
++		 * operations hold while they record evidence: never hold the
++		 * evidence lock across it. switch_lock and stack_lock exclude
++		 * every other evidence writer meanwhile, and the lock is taken
++		 * back before stack_lock lets a recording operation in. */
++		up_write(&p->lock);
+ 		shrink_dcache_sb(sb);
+ 		err = ovl_check_quiescence(sb);
+ 		if (!err)
+ 			err = agentfs_dynamic_restore_prepare(sb, ofs->layers,
+ 					ofs->numlayer, p->rules, p->nr_rules);
++		agentfs_evidence_lock(p);
+ 		if (err) {
+ 			up_write(&ofs->stack_lock);
+ 			recovery_free_records(&staged);
+@@ -519,7 +546,8 @@ long agentfs_recovery_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 	struct ovl_fs *ofs = OVL_FS(file_inode(file)->i_sb);
+ 	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
+ 	struct ovl_ioc_recovery_descriptor req;
+-	struct agentfs_recovery_descriptor *l = NULL;
++	struct agentfs_recovery_descriptor *l = NULL, *import = NULL;
++	struct agentfs_recovery_descriptor *export = NULL;
+ 	bool owned = false;
+ 	int err = 0;
+ 
+@@ -529,6 +557,13 @@ long agentfs_recovery_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 	    req.hdr.size != sizeof(req) || req.flags ||
+ 	    req.data_size > OVL_AGENTFS_RECOVERY_DESCRIPTOR_MAX_BYTES)
+ 		return -EINVAL;
++	/* User memory is copied with no control lock held: a fault takes
++	 * mmap_lock, and mmap of an overlay file takes stack_lock under it,
++	 * which a pivot holds while it reads the evidence lock. A failed copy
++	 * is reported where the import reads it, after the session checks. */
++	if (cmd == OVL_IOC_RECOVERY_IMPORT && req.data_size >= sizeof(*l))
++		import = vmemdup_user(u64_to_user_ptr(req.data_ptr),
++				      req.data_size);
+ 	mutex_lock(&ofs->switch_lock);
+ 	agentfs_evidence_lock(p);
+ 	if (req.hdr.session_id != p->session_id ||
+@@ -571,16 +606,20 @@ long agentfs_recovery_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			err = -ENOSPC;
+ 			goto out;
+ 		}
+-		if (req.data_size && copy_to_user(u64_to_user_ptr(req.data_ptr),
+-						 l, recovery_size(l))) {
+-			err = -EFAULT;
+-			goto out;
++		if (req.data_size) {
++			/* Copied out after the locks are dropped. */
++			export = kvmemdup(l, recovery_size(l), GFP_KERNEL);
++			if (!export) {
++				err = -ENOMEM;
++				goto out;
++			}
+ 		}
+ 		req.data_size = recovery_size(l);
+ 	} else {
+ 		if (req.data_size < sizeof(*l)) { err = -EINVAL; goto out; }
+-		l = vmemdup_user(u64_to_user_ptr(req.data_ptr), req.data_size);
+-		if (IS_ERR(l)) { err = PTR_ERR(l); l = NULL; goto out; }
++		if (IS_ERR(import)) { err = PTR_ERR(import); goto out; }
++		l = import;
++		import = NULL;
+ 		owned = true;
+ 		err = recovery_validate(l, req.data_size);
+ 		if (!err && req.generation != l->generation)
+@@ -602,13 +641,19 @@ long agentfs_recovery_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 		req.status = p->admission_disabled ?
+ 			OVL_AGENTFS_ADMISSION_DISABLED : 0;
+ 	}
+-	if (copy_to_user((void __user *)arg, &req, sizeof(req)))
+-		err = -EFAULT;
+ out:
+ 	if (owned)
+ 		kvfree(l);
+ 	up_write(&p->lock);
+ 	mutex_unlock(&ofs->switch_lock);
++	if (!err && export &&
++	    copy_to_user(u64_to_user_ptr(req.data_ptr), export, req.data_size))
++		err = -EFAULT;
++	if (!err && copy_to_user((void __user *)arg, &req, sizeof(req)))
++		err = -EFAULT;
++	kvfree(export);
++	if (!IS_ERR_OR_NULL(import))
++		kvfree(import);
+ 	return err;
+ }
+ 
+diff --git a/fs/overlayfs/checkpoint.c b/fs/overlayfs/checkpoint.c
+index 85a0be2fe..068800641 100644
+--- a/fs/overlayfs/checkpoint.c
++++ b/fs/overlayfs/checkpoint.c
+@@ -706,12 +706,15 @@ long ovl_checkpoint_ioctl(struct file *file, unsigned int cmd,
+ 			char *old_work_cfg = ofs->config.workdir;
+ 			char **old_lowerdirs_cfg = ofs->config.lowerdirs;
+ 
++			mutex_lock(&ofs->config_lock);
+ 			ofs->config.upperdir = new_upperdir_str;
+ 			new_upperdir_str = NULL;
+ 			ofs->config.workdir = new_workdir_str;
+ 			new_workdir_str = NULL;
+ 			ofs->config.lowerdirs = new_lowerdirs;
+ 			new_lowerdirs = NULL;
++			ofs->config_numlayer = ofs->numlayer;
++			mutex_unlock(&ofs->config_lock);
+ 
+ 			kfree(old_upper_cfg);
+ 			kfree(old_work_cfg);
+diff --git a/fs/overlayfs/file.c b/fs/overlayfs/file.c
+index 0f9522a68..e202bcd09 100644
+--- a/fs/overlayfs/file.c
++++ b/fs/overlayfs/file.c
+@@ -244,12 +244,16 @@ static void ovl_file_end_write(struct file *file, loff_t pos, ssize_t ret)
+ 
+ static void ovl_file_accessed(struct file *file)
+ {
+-	guard(ovl_stack)(OVL_FS(file_inode(file)->i_sb));
++	/* Every caller already holds stack_lock for reading, so this try
++	 * succeeds; ovl_mmap() reaches it under mmap_lock, where waiting for a
++	 * pivot is not allowed. The time refresh is best effort. */
++	struct ovl_fs *stack __free(ovl_stack_try) =
++		ovl_stack_read(OVL_FS(file_inode(file)->i_sb), true);
+ 	struct inode *inode, *upperinode;
+ 	struct timespec64 ctime, uctime;
+ 	struct timespec64 mtime, umtime;
+ 
+-	if (file->f_flags & O_NOATIME)
++	if (!stack || file->f_flags & O_NOATIME)
+ 		return;
+ 
+ 	inode = file_inode(file);
+@@ -431,16 +435,26 @@ static int ovl_fsync(struct file *file, loff_t start, loff_t end, int datasync)
+ 
+ static int ovl_mmap(struct file *file, struct vm_area_struct *vma)
+ {
+-	guard(ovl_stack)(OVL_FS(file_inode(file)->i_sb));
++	/* Called under mmap_lock: never wait for a pivot holding stack_lock.
++	 * A pivot takes backing-directory locks, and a getdents64() on a backing
++	 * directory faults the reader's buffer under that lock and waits for
++	 * mmap_lock; waiting for stack_lock here would close the cycle. Only try
++	 * it. The mapping uses just the file's own realfile and the mount's
++	 * credentials, which do not need stack_lock. */
++	struct ovl_fs *stack __free(ovl_stack_try) =
++		ovl_stack_read(OVL_FS(file_inode(file)->i_sb), true);
+ 	struct file *realfile = file->private_data;
+ 	struct backing_file_ctx ctx = {
+ 		.cred = ovl_creds(file_inode(file)->i_sb),
+ 		.user_file = file,
+-		.accessed = ovl_file_accessed,
++		.accessed = stack ? ovl_file_accessed : NULL,
+ 	};
+ 
+ 	/* Shared maywrite mappings can outlive the scope and dirty pages without
+-	 * another overlay notification. Invalidate health, not mutation freshness. */
++	 * another overlay notification. Invalidate health, not mutation freshness.
++	 * This records under the evidence lock only (not stack_lock), so a pivot
++	 * holding stack_lock does not block it and no mapping write goes
++	 * unrecorded; the evidence lock takes no backing-directory lock under it. */
+ 	if (vma_is_shared_maywrite(vma))
+ 		agentfs_evidence_mmap(file->f_path.dentry, vma->vm_flags & VM_WRITE);
+ 	return backing_file_mmap(realfile, vma, &ctx);
+diff --git a/fs/overlayfs/hot_switch.c b/fs/overlayfs/hot_switch.c
+index ef24685ab..d62a2d9be 100644
+--- a/fs/overlayfs/hot_switch.c
++++ b/fs/overlayfs/hot_switch.c
+@@ -864,10 +864,9 @@ long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
+ 		unsigned int i;
+ 		char *old_upper = ofs->config.upperdir;
+ 		char *old_work = ofs->config.workdir;
++		char **old_lowerdirs = ofs->config.lowerdirs;
+ 
+-		for (i = 0; i < old_numlayer; i++)
+-			kfree(ofs->config.lowerdirs[i]);
+-		kvfree(ofs->config.lowerdirs);
++		mutex_lock(&ofs->config_lock);
+ 		ofs->config.lowerdirs = new_lowerdirs;
+ 		new_lowerdirs = NULL;
+ 
+@@ -875,7 +874,12 @@ long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
+ 		new_upperdir_str = NULL;
+ 		ofs->config.workdir = new_workdir_str;
+ 		new_workdir_str = NULL;
++		ofs->config_numlayer = ofs->numlayer;
++		mutex_unlock(&ofs->config_lock);
+ 
++		for (i = 0; i < old_numlayer; i++)
++			kfree(old_lowerdirs[i]);
++		kvfree(old_lowerdirs);
+ 		kfree(old_upper);
+ 		kfree(old_work);
+ 	}
+diff --git a/fs/overlayfs/inode.c b/fs/overlayfs/inode.c
+index 46e8717bb..5c41b7c20 100644
+--- a/fs/overlayfs/inode.c
++++ b/fs/overlayfs/inode.c
+@@ -617,8 +617,12 @@ int ovl_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
+ 
+ int ovl_update_time(struct inode *inode, int flags)
+ {
+-	guard(ovl_stack)(OVL_FS(inode->i_sb));
+-	if (flags & S_ATIME) {
++	/* Reached under mmap_lock from ovl_mmap()'s atime refresh: only try
++	 * stack_lock, never wait. The time refresh is best effort. */
++	struct ovl_fs *stack __free(ovl_stack_try) =
++		ovl_stack_read(OVL_FS(inode->i_sb), true);
++
++	if (stack && flags & S_ATIME) {
+ 		struct ovl_fs *ofs = OVL_FS(inode->i_sb);
+ 		struct dentry *upper = ovl_upperdentry_dereference(OVL_I(inode));
+ 
+diff --git a/fs/overlayfs/overlayfs.h b/fs/overlayfs/overlayfs.h
+index 8a7db694c..c737cd77d 100644
+--- a/fs/overlayfs/overlayfs.h
++++ b/fs/overlayfs/overlayfs.h
+@@ -9,6 +9,7 @@
+ #include <linux/uuid.h>
+ #include <linux/fs.h>
+ #include <linux/fsverity.h>
++#include <linux/mount.h>
+ #include <linux/namei.h>
+ #include <linux/posix_acl.h>
+ #include <linux/posix_acl_xattr.h>
+@@ -17,8 +18,25 @@
+ /* Ordinary readers wait out a pivot. Nested read acquisition cannot deadlock:
+  * control operations only TRY the write side, and return EBUSY if any reader
+  * is active. RCU callbacks use the nonblocking wrappers at their entry points.
+- * Hold through every use of borrowed layer/config/root-entry pointers. */
+-DEFINE_GUARD(ovl_stack, struct ovl_fs *, down_read(&_T->stack_lock),
++ * Hold through every use of borrowed layer/config/root-entry pointers, except
++ * in ovl_show_options(), which runs under namespace_sem and uses config_lock.
++ *
++ * No writer ever queues on stack_lock, so a reader waits only while a pivot
++ * holds it and never behind another reader: lockdep is told that reads are
++ * recursive. Orders against the write side (a pivot holding stack_lock while
++ * it takes another lock) are still checked in full. */
++static inline void ovl_stack_down_read(struct ovl_fs *ofs)
++{
++#ifdef CONFIG_DEBUG_LOCK_ALLOC
++	lock_acquire_shared_recursive(&ofs->stack_lock.dep_map, 0, 0, NULL,
++				      _RET_IP_);
++	down_read_non_owner(&ofs->stack_lock);
++#else
++	down_read(&ofs->stack_lock);
++#endif
++}
++
++DEFINE_GUARD(ovl_stack, struct ovl_fs *, ovl_stack_down_read(_T),
+ 	     up_read(&_T->stack_lock));
+ DEFINE_FREE(ovl_stack_try, struct ovl_fs *, if (_T) up_read(&_T->stack_lock));
+ 
+@@ -26,10 +44,27 @@ static inline struct ovl_fs *ovl_stack_read(struct ovl_fs *ofs, bool nonblock)
+ {
+ 	if (nonblock)
+ 		return down_read_trylock(&ofs->stack_lock) ? ofs : NULL;
+-	down_read(&ofs->stack_lock);
++	ovl_stack_down_read(ofs);
+ 	return ofs;
+ }
+ 
++/* Write access for a pivot, which holds stack_lock for writing. A task can
++ * hold the backing filesystem's freeze protection while it waits for
++ * stack_lock (sendfile() from the overlay into the upper filesystem), so a
++ * pivot must never wait for a freeze: like stack_lock itself, it only tries.
++ * Release with mnt_drop_write(). */
++static inline int ovl_pivot_want_write(struct vfsmount *mnt)
++{
++	int err;
++
++	if (!sb_start_write_trylock(mnt->mnt_sb))
++		return -EBUSY;
++	err = mnt_get_write_access(mnt);
++	if (err)
++		sb_end_write(mnt->mnt_sb);
++	return err;
++}
++
+ #undef pr_fmt
+ #define pr_fmt(fmt) "overlayfs: " fmt
+ 
+diff --git a/fs/overlayfs/ovl_entry.h b/fs/overlayfs/ovl_entry.h
+index d35aad8b2..5ba9cf6dd 100644
+--- a/fs/overlayfs/ovl_entry.h
++++ b/fs/overlayfs/ovl_entry.h
+@@ -285,6 +285,13 @@ struct ovl_fs {
+ 	 * a writer behind a reader that can enter another overlay callback. */
+ 	struct rw_semaphore stack_lock;
+ 	u64 stack_gen;
++	/* ovl_show_options() runs under the global namespace_sem, and a pivot
++	 * holding stack_lock takes namespace_sem in clone_private_mount(): the
++	 * options must not wait for stack_lock. A pivot publishes the option
++	 * strings it replaces, and the number of config.lowerdirs entries,
++	 * under this leaf lock, which is never held across another lock. */
++	struct mutex config_lock;
++	unsigned int config_numlayer;
+ 
+ 	/* AgentFS sidecar layer */
+ 	struct ovl_layer *sidecar_layer;
+diff --git a/fs/overlayfs/params.c b/fs/overlayfs/params.c
+index 50165d42a..7804836de 100644
+--- a/fs/overlayfs/params.c
++++ b/fs/overlayfs/params.c
+@@ -831,6 +831,7 @@ int ovl_init_fs_context(struct fs_context *fc)
+ 
+ 	mutex_init(&ofs->switch_lock);
+ 	init_rwsem(&ofs->stack_lock);
++	mutex_init(&ofs->config_lock);
+ 	init_rwsem(&ofs->dynamic_policy.lock);
+ 	INIT_LIST_HEAD(&ofs->dynamic_policy.records);
+ 	INIT_LIST_HEAD(&ofs->dynamic_policy.retired_records);
+@@ -1143,7 +1144,8 @@ int ovl_fs_params_verify(const struct ovl_fs_context *ctx,
+  */
+ int ovl_show_options(struct seq_file *m, struct dentry *dentry)
+ {
+-	guard(ovl_stack)(OVL_FS(dentry->d_sb));
++	/* Called under namespace_sem: never stack_lock (see config_lock). */
++	guard(mutex)(&OVL_FS(dentry->d_sb)->config_lock);
+ 	struct super_block *sb = dentry->d_sb;
+ 	struct ovl_fs *ofs = OVL_FS(sb);
+ 	size_t nr, nr_merged_lower, nr_lower = 0;
+@@ -1160,7 +1162,7 @@ int ovl_show_options(struct seq_file *m, struct dentry *dentry)
+ 	if (lowerdirs[0]) {
+ 		seq_show_option(m, "lowerdir", lowerdirs[0]);
+ 	} else {
+-		nr_lower = ofs->numlayer;
++		nr_lower = ofs->config_numlayer;
+ 		nr_merged_lower = nr_lower - ofs->numdatalayer;
+ 	}
+ 	for (nr = 1; nr < nr_lower; nr++) {
+diff --git a/fs/overlayfs/restore.c b/fs/overlayfs/restore.c
+index 114f0ab82..95be418a9 100644
+--- a/fs/overlayfs/restore.c
++++ b/fs/overlayfs/restore.c
+@@ -443,12 +443,15 @@ long ovl_restore_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+ 			char *old_work_cfg = ofs->config.workdir;
+ 			char **old_lowerdirs_cfg = ofs->config.lowerdirs;
+ 
++			mutex_lock(&ofs->config_lock);
+ 			ofs->config.upperdir = new_upperdir_str;
+ 			new_upperdir_str = NULL;
+ 			ofs->config.workdir = new_workdir_str;
+ 			new_workdir_str = NULL;
+ 			ofs->config.lowerdirs = new_lowerdirs;
+ 			new_lowerdirs = NULL;
++			ofs->config_numlayer = ofs->numlayer;
++			mutex_unlock(&ofs->config_lock);
+ 
+ 			kfree(old_upper_cfg);
+ 			kfree(old_work_cfg);
+diff --git a/fs/overlayfs/super.c b/fs/overlayfs/super.c
+index 6254b7570..d49efa5c9 100644
+--- a/fs/overlayfs/super.c
++++ b/fs/overlayfs/super.c
+@@ -1592,6 +1592,8 @@ int ovl_fill_super(struct super_block *sb, struct fs_context *fc)
+ 	err = PTR_ERR(oe);
+ 	if (IS_ERR(oe))
+ 		goto out_err;
++	/* Not yet visible to ovl_show_options(); pivots publish it later. */
++	ofs->config_numlayer = ofs->numlayer;
+ 
+ 	/* If the upper fs is nonexistent, we mark overlayfs r/o too */
+ 	if (!ovl_upper_mnt(ofs))
+-- 
+2.43.0
+

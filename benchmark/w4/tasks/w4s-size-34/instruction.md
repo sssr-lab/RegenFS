@@ -1,0 +1,1 @@
+W4 W4S task `w4s-size-34`: a target of 23559342 bytes and padding to 1140850688, synced, then 3 whole rewrites of the target; no restore. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

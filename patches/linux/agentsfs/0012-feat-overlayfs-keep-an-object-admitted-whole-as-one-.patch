@@ -1,0 +1,511 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] feat(overlayfs): keep an object admitted whole as one alias group in the rule table, so a producer may link its routes to each other
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_evidence.c b/fs/overlayfs/agentfs_evidence.c
+index 903c8f955..5f78ec87e 100644
+--- a/fs/overlayfs/agentfs_evidence.c
++++ b/fs/overlayfs/agentfs_evidence.c
+@@ -134,6 +134,9 @@ struct ovl_agentfs_record *agentfs_evidence_find(struct ovl_fs *ofs,
+ 	return record ? &record->data : NULL;
+ }
+ 
++static bool evidence_group_taint(struct ovl_fs *ofs, const char *path,
++				 u32 flags);
++
+ static void evidence_taint_match(struct agentfs_evidence_record *r, void *opaque)
+ {
+ 	bool *changed = opaque;
+@@ -184,6 +187,8 @@ static bool evidence_gap(struct ovl_fs *ofs, bool lost, const char *path)
+ 		/* Exact, covering subtrees and descendants, as below. */
+ 		agentfs_evidence_index_matches(&p->active_index, path, true, true,
+ 					       evidence_taint_match, &changed);
++		changed |= evidence_group_taint(ofs, path, OVL_AGENTFS_TAINTED |
++						OVL_AGENTFS_UNKNOWN);
+ 		return changed;
+ 	}
+ 	list_for_each_entry(r, &p->records, list)
+@@ -192,6 +197,9 @@ static bool evidence_gap(struct ovl_fs *ofs, bool lost, const char *path)
+ 		     evidence_below(path, r->data.path)) ||
+ 		    evidence_below(r->data.path, path))
+ 			evidence_taint_match(r, &changed);
++	if (path)
++		changed |= evidence_group_taint(ofs, path, OVL_AGENTFS_TAINTED |
++						OVL_AGENTFS_UNKNOWN);
+ 	return changed;
+ }
+ 
+@@ -571,6 +579,69 @@ static bool evidence_pin_covers(const char *pin, u32 scope, const char *path)
+ 		(scope == OVL_AGENTFS_POLICY_SUBTREE && evidence_below(path, pin));
+ }
+ 
++/* The alias group of @path's admitted exact-file sidecar route, or zero.
++ * Caller holds p->lock. */
++static u16 evidence_route_group(struct agentfs_dynamic_policy *p,
++				const char *path)
++{
++	unsigned int i;
++
++	for (i = 0; i < p->nr_rules; i++) {
++		struct agentfs_dynamic_rule *rule = &p->rules[i];
++
++		if (rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		    !strcmp(rule->path, path))
++			return !rule->pinned &&
++				rule->state == OVL_AGENTFS_POLICY_ADMITTED &&
++				rule->owner == AGENTFS_OWNER_SIDECAR ?
++				rule->group : 0;
++	}
++	return 0;
++}
++
++/*
++ * Negative evidence @flags about the object behind @path, a route of an
++ * alias group: every name of a sidecar object is a route of its group
++ * (ovl_link() keeps a link inside one group, and a group migrates whole), so
++ * every other route of the group takes it too, as if it had come through its
++ * own name. Returns whether a record changed. Caller holds p->lock
++ * exclusively.
++ */
++static bool evidence_group_taint(struct ovl_fs *ofs, const char *path,
++				 u32 flags)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	bool changed = false;
++	unsigned int i;
++	u16 group;
++
++	flags &= EVIDENCE_BAD;
++	group = flags ? evidence_route_group(p, path) : 0;
++	if (!group)
++		return false;
++	for (i = 0; i < p->nr_rules; i++) {
++		struct agentfs_dynamic_rule *rule = &p->rules[i];
++		struct agentfs_evidence_record *record;
++		struct ovl_agentfs_record *r;
++
++		if (rule->group != group || !strcmp(rule->path, path))
++			continue;
++		r = agentfs_evidence_find(ofs, rule->path, false);
++		if (!r)
++			continue;
++		record = container_of(r, struct agentfs_evidence_record, data);
++		if (!changed)
++			p->health_seq++;
++		changed = true;
++		r->flags |= flags;
++		r->flags &= ~OVL_AGENTFS_COMPLETE;
++		record->kflags |= AGENTFS_KF_REBIRTH_POISONED;
++		record->solo_tgid = 0;
++		r->health_seq = p->health_seq;
++	}
++	return changed;
++}
++
+ static struct ovl_agentfs_record *evidence_record_by_id(
+ 		struct agentfs_dynamic_policy *p, u64 root_id)
+ {
+@@ -917,6 +988,10 @@ static bool evidence_update(struct ovl_fs *ofs, struct ovl_agentfs_record *r,
+ 		}
+ 	}
+ 	r->flags |= flags;
++	/* A change of the object through one name of an alias group reaches
++	 * every name of it; the deletion of a name changes no byte of it. */
++	if (exact && r->type == OVL_AGENTFS_POLICY_EXACT_FILE && !deletion)
++		evidence_group_taint(ofs, path, flags);
+ 	/* A foreign deletion is the one negative event a rebirth may follow. */
+ 	if (flags & EVIDENCE_BAD &
+ 	    ~(deletion ? OVL_AGENTFS_FOREIGN | OVL_AGENTFS_TAINTED : 0))
+@@ -1660,6 +1735,30 @@ static void evidence_seal_name(struct ovl_fs *ofs, const char *path)
+ 	record->solo_tgid = 0;
+ }
+ 
++/*
++ * Whether a producer's link of @old_path at @new_path joins two routes of one
++ * alias group, and the object at @old_path is complete: its record has seen
++ * every change of it (through any name of the group) and none was negative.
++ * The scope-end seal is not needed: the records of the group see each
++ * other's negative evidence (evidence_group_taint()), whatever happens to the
++ * object's overlay inode. Caller holds p->lock.
++ */
++static bool evidence_group_link(struct ovl_fs *ofs, const char *old_path,
++				const char *new_path)
++{
++	struct agentfs_dynamic_policy *p = &ofs->dynamic_policy;
++	u16 group = evidence_route_group(p, old_path);
++	struct ovl_agentfs_record *r;
++
++	if (!group || evidence_route_group(p, new_path) != group)
++		return false;
++	r = agentfs_evidence_find(ofs, old_path, false);
++	return r && r->type == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		r->flags & OVL_AGENTFS_COMPLETE &&
++		!(r->flags & EVIDENCE_BAD) &&
++		r->presence != OVL_AGENTFS_ABSENT;
++}
++
+ /*
+  * A producer's hard link of a clean object of the scope's producers (cargo
+  * links "deps/rg-<hash>" to "rg"), in one exclusive section: a producer
+@@ -1667,7 +1766,9 @@ static void evidence_seal_name(struct ovl_fs *ofs, const char *path)
+  * the ordinary rules, both names sealed. Each name needs an exact record of
+  * its own: a name inside a fresh subtree or under a route keeps the link
+  * unsupported, unless both names are inside one clean subtree range, which
+- * then only sees a producer's namespace change. Returns whether the link was
++ * then only sees a producer's namespace change, or both are routes of one
++ * alias group: the new name's birth then follows the ordinary rules for its
++ * admitted route, and neither name is sealed. Returns whether the link was
+  * recorded so.
+  */
+ static bool evidence_note_bind_link(struct dentry *old, struct dentry *new)
+@@ -1714,6 +1815,17 @@ static bool evidence_note_bind_link(struct dentry *old, struct dentry *new)
+ 		up_write(&p->lock);
+ 		return true;
+ 	}
++	if (bound && evidence_group_link(ofs, old_path, new_path)) {
++		facts.owner = OVL_I(inode)->agentfs_owner;
++		evidence_note_locked(ofs, old, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_LINK, &facts, false, &writer,
++				     cgroup, tgid, false);
++		evidence_note_locked(ofs, new, OVL_AGENTFS_SUMMARY_NAMESPACE_DIRTY |
++				     AGENTFS_EVENT_BIRTH | AGENTFS_EVENT_LINK,
++				     &facts, false, &writer, cgroup, tgid, false);
++		up_write(&p->lock);
++		return true;
++	}
+ 	bound = bound && evidence_prov_clean(p, inode) &&
+ 		evidence_sealable_path(ofs, old_path) &&
+ 		evidence_sealable_path(ofs, new_path);
+@@ -2589,7 +2701,8 @@ static bool evidence_seal_candidate(struct agentfs_dynamic_policy *p,
+ 		!(r->data.flags & EVIDENCE_BAD) &&
+ 		r->data.presence == OVL_AGENTFS_PRESENT &&
+ 		r->data.type == OVL_AGENTFS_POLICY_EXACT_FILE &&
+-		READ_ONCE(r->data.last_producer_scope) == p->scope_id;
++		READ_ONCE(r->data.last_producer_scope) == p->scope_id &&
++		!evidence_route_group(p, r->data.path);
+ }
+ 
+ /* Whether @path names, through directories only, a regular file whose
+@@ -2742,7 +2855,8 @@ long agentfs_evidence_ioctl(struct file *file, unsigned int cmd, unsigned long a
+ 			OVL_AGENTFS_CAP_INTERVAL_BOUNDARY |
+ 			OVL_AGENTFS_CAP_EXCEPTIONS |
+ 			OVL_AGENTFS_CAP_MANIFEST_REGISTRY | OVL_AGENTFS_CAP_EVICT |
+-			OVL_AGENTFS_CAP_ALIAS_GROUPS;
++			OVL_AGENTFS_CAP_ALIAS_GROUPS |
++			OVL_AGENTFS_CAP_ALIAS_GROUP_IDS;
+ 		c->path_max = OVL_AGENTFS_POLICY_PATH_MAX;
+ 		c->protected_max = OVL_AGENTFS_PROTECTED_MAX;
+ 		c->optional_max = OVL_AGENTFS_OPTIONAL_MAX;
+diff --git a/fs/overlayfs/agentfs_policy.c b/fs/overlayfs/agentfs_policy.c
+index 4f37a7375..3ab19c7ce 100644
+--- a/fs/overlayfs/agentfs_policy.c
++++ b/fs/overlayfs/agentfs_policy.c
+@@ -160,17 +160,33 @@ static bool agentfs_dentry_ancestors_path(struct dentry *dentry,
+ 	return true;
+ }
+ 
++/* Whether @rule is an admitted exact-file route of an alias group. */
++static bool agentfs_rule_grouped(const struct agentfs_dynamic_rule *rule)
++{
++	return rule->group && rule->scope == OVL_AGENTFS_POLICY_EXACT_FILE &&
++		!rule->pinned && rule->state == OVL_AGENTFS_POLICY_ADMITTED &&
++		rule->owner == AGENTFS_OWNER_SIDECAR;
++}
++
++/*
++ * Whether a link of @old at @new stays inside one route: every rule covers
++ * both names or neither, or the two names are admitted exact-file routes of
++ * one alias group, which then differ in their own exact rules alone. Every
++ * name of a sidecar object is a route of its group, so the link keeps it so.
++ */
+ bool agentfs_dynamic_link_same_root(struct dentry *old, struct dentry *new)
+ {
+ 	struct ovl_fs *ofs = OVL_FS(old->d_sb);
+ 	unsigned int i, seq, attempt;
+ 	bool same = true, raced = false;
++	u16 old_group, new_group;
+ 
+ 	down_read(&ofs->dynamic_policy.lock);
+ 	for (attempt = 0; attempt < AGENTFS_RENAME_MAX_ATTEMPTS; attempt++) {
+ 		rcu_read_lock();
+ 		seq = read_seqbegin(&rename_lock);
+ 		same = true;
++		old_group = new_group = 0;
+ 		for (i = 0; i < ofs->dynamic_policy.nr_rules; i++) {
+ 			struct agentfs_dynamic_rule *r = &ofs->dynamic_policy.rules[i];
+ 			bool a = agentfs_dentry_matches_path(old, r->path);
+@@ -180,8 +196,17 @@ bool agentfs_dynamic_link_same_root(struct dentry *old, struct dentry *new)
+ 				a |= !!agentfs_dentry_find_path_root(old, r->path, seq);
+ 				b |= !!agentfs_dentry_find_path_root(new, r->path, seq);
+ 			}
+-			if (a != b) { same = false; break; }
++			if (a == b)
++				continue;
++			if (agentfs_rule_grouped(r) && !(a ? old_group : new_group)) {
++				*(a ? &old_group : &new_group) = r->group;
++				continue;
++			}
++			same = false;
++			break;
+ 		}
++		if (old_group != new_group)
++			same = false;
+ 		raced = read_seqretry(&rename_lock, seq);
+ 		rcu_read_unlock();
+ 		if (!raced) break;
+@@ -2161,6 +2186,22 @@ static void agentfs_find_groups(struct super_block *sb, struct mnt_idmap *idmap,
+ 			batch->group_complete[i] &= size[i] == links[i];
+ }
+ 
++/* The smallest group number that no rule holds. A rule holds one number at
++ * most, so it is at most nr_rules + 1. Caller holds the policy lock. */
++static u16 agentfs_dynamic_free_group(const struct agentfs_dynamic_policy *p)
++{
++	unsigned int i;
++	u16 group;
++
++	for (group = 1;; group++) {
++		for (i = 0; i < p->nr_rules; i++)
++			if (p->rules[i].group == group)
++				break;
++		if (i == p->nr_rules)
++			return group;
++	}
++}
++
+ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 						  struct agentfs_dynamic_txn *txn,
+ 						  struct mnt_idmap *idmap,
+@@ -2175,6 +2216,7 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	bool deferred[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
+ 	bool evicted_live[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
+ 	u32 replay_results[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	u16 groups[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
+ 	unsigned int order[OVL_AGENTFS_POLICY_MAX_ENTRIES];
+ 	struct agentfs_move_batch *batch;
+ 	unsigned int i, j, k, m, succeeded = 0, free_slots;
+@@ -2621,6 +2663,16 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 		ofs->dynamic_policy.rules[found].state =
+ 			entry->op == OVL_AGENTFS_POLICY_PIN_PERSISTENT ?
+ 			OVL_AGENTFS_POLICY_PINNED : OVL_AGENTFS_POLICY_ADMITTED;
++		/* The names of an object admitted whole get one new group
++		 * number; a PIN, a single ADD and a removal end a membership. */
++		if (entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR &&
++		    batch->group_of[i] != AGENTFS_NO_GROUP) {
++			m = batch->group_of[i];
++			if (!groups[m])
++				groups[m] = agentfs_dynamic_free_group(
++						&ofs->dynamic_policy);
++			ofs->dynamic_policy.rules[found].group = groups[m];
++		}
+ 		{
+ 			struct ovl_agentfs_record *r =
+ 				agentfs_evidence_find(ofs, entry->path, false);
+@@ -3979,10 +4031,12 @@ static int agentfs_recover_pin_delta(struct super_block *sb, const char *path,
+  */
+ static int agentfs_recover_split_aliases(struct ovl_fs *ofs,
+ 		const struct ovl_ioc_policy_recover_entry *entries,
+-		unsigned int nr, struct ovl_ioc_policy_recover_result *results)
++		unsigned int nr, struct ovl_ioc_policy_recover_result *results,
++		u16 *groups)
+ {
+ 	struct dentry **objects;
+ 	unsigned int i, j, count;
++	u16 next = 0;
+ 	int err = 0;
+ 
+ 	objects = kcalloc(nr, sizeof(*objects), GFP_KERNEL);
+@@ -4007,8 +4061,18 @@ static int agentfs_recover_split_aliases(struct ovl_fs *ofs,
+ 		for (j = 0, count = 0; j < nr; j++)
+ 			count += objects[j] &&
+ 				d_inode(objects[j]) == d_inode(objects[i]);
+-		if (count == d_inode(objects[i])->i_nlink)
++		if (count == d_inode(objects[i])->i_nlink) {
++			/* A complete group: its routes are one alias group
++			 * again, numbered afresh in the new table. */
++			if (groups[i])
++				continue;
++			next++;
++			for (j = i; j < nr; j++)
++				if (objects[j] &&
++				    d_inode(objects[j]) == d_inode(objects[i]))
++					groups[j] = next;
+ 			continue;
++		}
+ 		results[i].request_id = entries[i].unresolved ?
+ 			entries[i].request_id : 0;
+ 		results[i].result = OVL_AGENTFS_RECOVER_RESULT_SPLIT_ALIAS;
+@@ -4028,6 +4092,7 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 	struct ovl_ioc_policy_recover_entry *entries = NULL;
+ 	struct ovl_ioc_policy_recover_result *results = NULL;
+ 	struct agentfs_recover_staged *staged = NULL;
++	u16 *groups = NULL;
+ 	struct ovl_fs *ofs = OVL_FS(file_inode(file)->i_sb);
+ 	const struct cred *old_cred;
+ 	unsigned int i, j;
+@@ -4048,7 +4113,8 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 			return PTR_ERR(entries);
+ 		results = kcalloc(recover.nr_entries, sizeof(*results), GFP_KERNEL);
+ 		staged = kcalloc(recover.nr_entries, sizeof(*staged), GFP_KERNEL);
+-		if (!results || !staged) {
++		groups = kcalloc(recover.nr_entries, sizeof(*groups), GFP_KERNEL);
++		if (!results || !staged || !groups) {
+ 			err = -ENOMEM;
+ 			goto out_free;
+ 		}
+@@ -4129,7 +4195,8 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 	}
+ 	if (!err)
+ 		err = agentfs_recover_split_aliases(ofs, entries,
+-						    recover.nr_entries, results);
++						    recover.nr_entries, results,
++						    groups);
+ 	if (err)
+ 		goto out_relock;
+ 	for (i = 0; i < recover.nr_entries; i++) {
+@@ -4280,6 +4347,9 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 			break;
+ 		agentfs_recover_fill_rule(&staged[i], entry, final_owner,
+ 					  final_state, final_pinned);
++		if (staged[i].rule.owner == OVL_AGENTFS_OWNER_SIDECAR &&
++		    staged[i].rule.scope == OVL_AGENTFS_POLICY_EXACT_FILE)
++			staged[i].rule.group = groups[i];
+ 		if (staged[i].install)
+ 			nr_rules++;
+ 	}
+@@ -4349,6 +4419,7 @@ static int agentfs_policy_recover(struct file *file, unsigned long arg)
+ 	if (!err && copy_to_user((void __user *)arg, &recover, sizeof(recover)))
+ 		err = -EFAULT;
+ out_free:
++	kfree(groups);
+ 	kfree(staged);
+ 	kfree(results);
+ 	kfree(entries);
+@@ -4414,6 +4485,7 @@ static int agentfs_policy_query(struct file *file, unsigned long arg)
+ 	query.desired_owner = AGENTFS_OWNER_UPPER;
+ 	query.physical_owner = AGENTFS_OWNER_NONE;
+ 	query.pinned = 0;
++	query.group = 0;
+ 	query.policy_epoch = ofs->dynamic_policy.epoch;
+ 	query.root_id = 0;
+ 	query.session_id = ofs->dynamic_policy.session_id;
+@@ -4447,6 +4519,7 @@ static int agentfs_policy_query(struct file *file, unsigned long arg)
+ 		query.state = rule->state;
+ 		query.desired_owner = rule->owner;
+ 		query.pinned = rule->pinned;
++		query.group = rule->group;
+ 	}
+ 	{
+ 		struct ovl_agentfs_record *record =
+diff --git a/fs/overlayfs/agentfs_recovery.c b/fs/overlayfs/agentfs_recovery.c
+index bf954dc3e..d38d5148b 100644
+--- a/fs/overlayfs/agentfs_recovery.c
++++ b/fs/overlayfs/agentfs_recovery.c
+@@ -10,7 +10,7 @@
+ #include <linux/xattr.h>
+ #include "overlayfs.h"
+ 
+-#define RECOVERY_DESCRIPTOR_MAGIC 0x3247444c53465341ULL
++#define RECOVERY_DESCRIPTOR_MAGIC 0x3347444c53465341ULL
+ /* The xattr string is persistent on-disk ABI and intentionally unchanged. */
+ #define RECOVERY_DESCRIPTOR_XATTR "trusted.overlay.agentfs.negative"
+ /* Native byte order, versioned magic. Routes also define restore visibility:
+@@ -21,6 +21,10 @@ struct agentfs_recovery_route {
+ 	u32 type;
+ 	u32 owner;
+ 	char path[OVL_AGENTFS_POLICY_PATH_MAX];
++	/* The route's alias group at the checkpoint (struct
++	 * agentfs_dynamic_rule.group): restore and import bring the groups
++	 * back with the routes, after the sidecar objects are gone. */
++	u32 group;
+ };
+ 
+ struct agentfs_recovery_descriptor {
+@@ -118,6 +122,7 @@ recovery_snapshot(struct ovl_fs *ofs, u64 generation)
+ 		l->routes[i].owner = p->rules[i].owner;
+ 		strscpy(l->routes[i].path, p->rules[i].path,
+ 			sizeof(l->routes[i].path));
++		l->routes[i].group = p->rules[i].group;
+ 	}
+ 	recovery_digest(l, l->digest);
+ 	return l;
+@@ -301,7 +306,10 @@ static int recovery_validate(struct agentfs_recovery_descriptor *l, size_t size)
+ 		    (r->type != OVL_AGENTFS_POLICY_EXACT_FILE &&
+ 		     r->type != OVL_AGENTFS_POLICY_SUBTREE) ||
+ 		    (r->owner != OVL_AGENTFS_OWNER_UPPER &&
+-		     r->owner != OVL_AGENTFS_OWNER_SIDECAR))
++		     r->owner != OVL_AGENTFS_OWNER_SIDECAR) ||
++		    r->group > AGENTFS_DYNAMIC_MAX_RULES + 1 ||
++		    (r->group && (r->type != OVL_AGENTFS_POLICY_EXACT_FILE ||
++				  r->owner != OVL_AGENTFS_OWNER_SIDECAR)))
+ 			return -EINVAL;
+ 		for (j = 0; j < i; j++)
+ 			if (!strcmp(r->path, l->routes[j].path))
+@@ -538,6 +546,16 @@ static int recovery_install(struct super_block *sb,
+ 	p->baseline = p->mutation_seq;
+ 	p->recovery_fenced = false;
+ 	p->recovery_restore = false;
++	/* The generation's alias groups, as its checkpoint recorded them: the
++	 * routes are those of the generation (the bijection above), so its
++	 * group numbers are unique in the table. */
++	for (i = 0; i < l->nr_routes; i++)
++		for (j = 0; j < p->nr_rules; j++)
++			if (!strcmp(l->routes[i].path, p->rules[j].path) &&
++			    l->routes[i].type == p->rules[j].scope) {
++				p->rules[j].group = l->routes[i].group;
++				break;
++			}
+ 	return 0;
+ }
+ 
+diff --git a/fs/overlayfs/ovl_entry.h b/fs/overlayfs/ovl_entry.h
+index 4aec58b1f..10fd59b95 100644
+--- a/fs/overlayfs/ovl_entry.h
++++ b/fs/overlayfs/ovl_entry.h
+@@ -26,6 +26,11 @@ struct agentfs_dynamic_rule {
+ 	u8 owner;
+ 	u8 state;
+ 	u8 pinned;
++	/* Nonzero for the admitted exact-file routes of an object admitted
++	 * whole (an alias group, agentfs_find_groups()): the routes of one
++	 * group hold the same number, no other rule holds it, and every other
++	 * rule holds zero. */
++	u16 group;
+ };
+ 
+ struct agentfs_dynamic_txn {
+diff --git a/include/uapi/linux/overlayfs.h b/include/uapi/linux/overlayfs.h
+index 60f27e0ca..5f58843d5 100644
+--- a/include/uapi/linux/overlayfs.h
++++ b/include/uapi/linux/overlayfs.h
+@@ -209,7 +209,7 @@ struct ovl_ioc_policy_query {
+ 	__u32 desired_owner;
+ 	__u32 physical_owner;
+ 	__u32 pinned;
+-	__u32 reserved;
++	__u32 group; /* alias group of an admitted exact-file route, or zero */
+ 	__u64 policy_epoch;
+ 	__u64 root_id; /* matching evidence record, if any */
+ 	/* Input/output mount identity.  Zero permits one-shot compatibility. */
+@@ -535,6 +535,14 @@ struct ovl_ioc_telemetry {
+  * names an entry of the same operation in one commit. A controller groups
+  * the names only when this bit is set. */
+ #define OVL_AGENTFS_CAP_ALIAS_GROUPS (1ULL << 9)
++/* The routes of an object admitted whole stay one alias group in the rule
++ * table (POLICY_QUERY reports its number), with or without a live link
++ * between them: a producer may link one of them to another (cargo links
++ * "deps/rg-<hash>" to "target/debug/rg" again at every build), negative
++ * evidence through any of them reaches all of them, and none of them needs
++ * the scope-end seal. A controller admits a multi-name object only when
++ * this bit is set. */
++#define OVL_AGENTFS_CAP_ALIAS_GROUP_IDS (1ULL << 10)
+ #define OVL_AGENTFS_MANIFEST_MAX 16
+ #define OVL_AGENTFS_RECOVERY_DESCRIPTOR_MAX_BYTES (64U * 1024)
+ struct ovl_ioc_recovery_descriptor {
+-- 
+2.43.0
+

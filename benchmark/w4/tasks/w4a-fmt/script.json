@@ -1,0 +1,645 @@
+{
+ "branches": {
+  "1": {
+   "start": 21,
+   "steps": [
+    {
+     "arguments": {
+      "command": "cd /app && ninja -C build"
+     },
+     "tool": "bash"
+    },
+    {
+     "arguments": {
+      "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  FMT_CONSTEXPR auto str() const -> fmt::string_view { return {data, N - 1}; }\n  FMT_CONSTEXPR auto c_str() const -> const char* { return data; }\n",
+      "oldText": "  auto str() const -> fmt::string_view { return {data, N - 1}; }\n  auto c_str() const -> const char* { return data; }\n"
+     }
+    ],
+    "path": "/app/include/fmt/compile.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        out, specs, static_cast<size_t>(size), [&](iterator it) {\n",
+      "oldText": "        out, specs, to_unsigned(size), [&](iterator it) {\n"
+     },
+     {
+      "newText": "  return write_padded<Char, align::right>(\n      out, specs, static_cast<size_t>(size), [&](iterator it) {\n        if (s != sign::none) *it++ = detail::getsign<Char>(s);\n",
+      "oldText": "  return write_padded<Char, align::right>(\n      out, specs, to_unsigned(size), [&](iterator it) {\n        if (s != sign::none) *it++ = detail::getsign<Char>(s);\n"
+     },
+     {
+      "newText": "  size_t usize = static_cast<size_t>(size);\n",
+      "oldText": "  auto usize = to_unsigned(size);\n"
+     }
+    ],
+    "path": "/app/include/fmt/format.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "      uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0\n",
+      "oldText": "      uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0\n"
+     }
+    ],
+    "path": "/app/.github/workflows/cifuzz.yml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0\n",
+      "oldText": "        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0\n"
+     }
+    ],
+    "path": "/app/.github/workflows/scorecard.yml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    std::string message = fmt::format(fmt::runtime(format_str), value);\n",
+      "oldText": "    std::string message = fmt::format(format_str, value);\n"
+     },
+     {
+      "newText": "    fmt::format_to(std::back_inserter(buf), fmt::runtime(format_str), value);\n",
+      "oldText": "    fmt::format_to(std::back_inserter(buf), format_str, value);\n"
+     }
+    ],
+    "path": "/app/test/fuzzing/chrono-duration.cc"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        uses: github/codeql-action/upload-sarif@0499de31b99561a6d14a36a5f662c2a54f91beee # v3.29.5\n",
+      "oldText": "        uses: github/codeql-action/upload-sarif@3599b3baa15b485a2e49ef411a7a4bb2452e7f93 # v3.29.5\n"
+     }
+    ],
+    "path": "/app/.github/workflows/scorecard.yml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "\n::: output_file(cstring_view, T...)\n\n::: windows_error\n",
+      "oldText": "\n::: windows_error\n"
+     }
+    ],
+    "path": "/app/doc/api.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    detail::ignore_unused(isalpha('x', loc));\n",
+      "oldText": "    isalpha('x', loc);\n"
+     }
+    ],
+    "path": "/app/include/fmt/base.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "    'itemizedlist': 'ul',\n    'listitem': 'li'\n",
+      "oldText": "    'programlisting': 'pre',\n    'verbatim': 'pre'\n"
+     },
+     {
+      "newText": "\n# Converts a node from doxygen to HTML format.\ndef convert_node(node: ElementTree.Element, tag: str, attrs: dict = {}):\n    out = '<' + tag\n    for key, value in attrs.items():\n        out += ' ' + key + '=\"' + value + '\"'\n    out += '>'\n    if node.text:\n        out += escape_html(node.text)\n    out += doxyxml2html(list(node))\n    out += '</' + tag + '>'\n    if node.tail:\n        out += node.tail\n    return out\n\n\ndef doxyxml2html(nodes: List[ElementTree.Element]):\n",
+      "oldText": "\ndef doxyxml2html(nodes: List[ElementTree.Element]):\n"
+     },
+     {
+      "newText": "        if tag:\n            out += convert_node(n, tag)\n            continue\n        if n.tag == 'programlisting' or n.tag == 'verbatim':\n            out += '<pre>'\n            out += convert_node(n, 'code', {'class': 'language-cpp'})\n            out += '</pre>'\n            continue\n        if n.tag == 'ulink':\n            out += convert_node(n, 'a', {'href': n.attrib['url']})\n            continue\n        out += tag_text_map[n.tag]\n",
+      "oldText": "        if not tag:\n            out += tag_text_map[n.tag]\n        out += '<' + tag + '>' if tag else ''\n        out += '<code class=\"language-cpp\">' if tag == 'pre' else ''\n        if n.text:\n            out += escape_html(n.text)\n        out += doxyxml2html(list(n))\n        out += '</code>' if tag == 'pre' else ''\n        out += '</' + tag + '>' if tag else ''\n        if n.tail:\n            out += n.tail\n"
+     }
+    ],
+    "path": "/app/support/python/mkdocstrings_handlers/cxx/__init__.py"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "| libc              | printf        |   0.66      |\n| libc++            | std::ostream  |   1.63      |\n| {fmt} 12.1        | fmt::print    |   0.44      |\n| Boost Format 1.88 | boost::format |   3.89      |\n| Folly Format      | folly::format |   1.28      |\n",
+      "oldText": "| libc              | printf        |   0.91      |\n| libc++            | std::ostream  |   2.49      |\n| {fmt} 9.1         | fmt::print    |   0.74      |\n| Boost Format 1.80 | boost::format |   6.26      |\n| Folly Format      | folly::format |   1.87      |\n"
+     },
+     {
+      "newText": "{fmt} is the fastest of the benchmarked methods, \\~50% faster than\n",
+      "oldText": "{fmt} is the fastest of the benchmarked methods, \\~20% faster than\n"
+     },
+     {
+      "newText": "macOS 15.6.1 with `clang++ -O3 -DNDEBUG -DSPEED_TEST -DHAVE_FORMAT`, and\n",
+      "oldText": "macOS 12.6.1 with `clang++ -O3 -DNDEBUG -DSPEED_TEST -DHAVE_FORMAT`, and\n"
+     }
+    ],
+    "path": "/app/README.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "",
+      "oldText": "#  define FMT_GCC_OPTIMIZED\n"
+     },
+     {
+      "newText": "#ifdef NDEBUG\n",
+      "oldText": "#if defined(NDEBUG) || defined(FMT_GCC_OPTIMIZED)\n"
+     }
+    ],
+    "path": "/app/include/fmt/base.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "        os: [macos-14]\n",
+      "oldText": "        os: [macos-13, macos-14]\n"
+     },
+     {
+      "newText": "        std: [11, 17, 20, 23]\n",
+      "oldText": "        std: [11, 17, 20]\n"
+     },
+     {
+      "newText": "",
+      "oldText": "        exclude:\n          - { os: macos-13, std: 11 }\n          - { os: macos-13, std: 17 }\n"
+     }
+    ],
+    "path": "/app/.github/workflows/macos.yml"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "#ifdef FMT_USE_CONSTEVAL\n    parse_format_string<char>(s, checker(s, arg_pack()));\n#endif\n",
+      "oldText": "    if (FMT_USE_CONSTEVAL) parse_format_string<char>(s, checker(s, arg_pack()));\n"
+     }
+    ],
+    "path": "/app/include/fmt/base.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "                  \"passing views as lvalues is disallowed\");\n#if FMT_USE_CONSTEVAL\n    parse_format_string<char>(s, checker(s, arg_pack()));\n",
+      "oldText": "                  \"passing views as lvalues is disallowed\");\n#ifdef FMT_USE_CONSTEVAL\n    parse_format_string<char>(s, checker(s, arg_pack()));\n"
+     }
+    ],
+    "path": "/app/include/fmt/base.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "enum class to_utf8_error_policy { abort, replace, wtf };\n\ninline void to_utf8_3bytes(buffer<char>& buf, uint32_t cp) {\n  buf.push_back(static_cast<char>(0xe0 | (cp >> 12)));\n  buf.push_back(static_cast<char>(0x80 | ((cp & 0xfff) >> 6)));\n  buf.push_back(static_cast<char>(0x80 | (cp & 0x3f)));\n}\n",
+      "oldText": "enum class to_utf8_error_policy { abort, replace };\n"
+     },
+     {
+      "newText": "          switch (policy) {\n          case to_utf8_error_policy::abort:\n            return false;\n          case to_utf8_error_policy::replace:\n            buf.append(string_view(\"\\xEF\\xBF\\xBD\"));\n            break;\n          case to_utf8_error_policy::wtf:\n            to_utf8_3bytes(buf, c);\n            break;\n          }\n",
+      "oldText": "          if (policy == to_utf8_error_policy::abort) return false;\n          buf.append(string_view(\"\\xEF\\xBF\\xBD\"));\n"
+     },
+     {
+      "newText": "        to_utf8_3bytes(buf, c);\n",
+      "oldText": "        buf.push_back(static_cast<char>(0xe0 | (c >> 12)));\n        buf.push_back(static_cast<char>(0x80 | ((c & 0xfff) >> 6)));\n        buf.push_back(static_cast<char>(0x80 | (c & 0x3f)));\n"
+     }
+    ],
+    "path": "/app/include/fmt/format.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  if constexpr (std::is_same_v<Char, char> &&\n                std::is_same_v<PathChar, wchar_t>) {\n    return to_utf8<wchar_t>(native, to_utf8_error_policy::wtf);\n  } else {\n    return p.string<Char>();\n  }\n}\n",
+      "oldText": "  if constexpr (std::is_same_v<Char, char> && std::is_same_v<PathChar, wchar_t>)\n    return to_utf8<wchar_t>(native, to_utf8_error_policy::replace);\n  else\n    return p.string<Char>();\n}\n"
+     }
+    ],
+    "path": "/app/include/fmt/std.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  EXPECT_EQ(fmt::format(\"{}\", path(L\"\\xD800\")), \"\\xED\\xA0\\x80\");\n  EXPECT_EQ(fmt::format(\"{}\", path(L\"[\\xD800]\")), \"[\\xED\\xA0\\x80]\");\n  EXPECT_EQ(fmt::format(\"{}\", path(L\"[\\xD83D\\xDE00]\")), \"[\\xF0\\x9F\\x98\\x80]\");\n  EXPECT_EQ(fmt::format(\"{}\", path(L\"[\\xD83D\\xD83D\\xDE00]\")),\n            \"[\\xED\\xA0\\xBD\\xF0\\x9F\\x98\\x80]\");\n  EXPECT_EQ(fmt::format(\"{:?}\", path(L\"\\xD800\")), \"\\\"\\\\ud800\\\"\");\n",
+      "oldText": "  EXPECT_EQ(fmt::format(\"{}\", path(L\"\\xd800\")), \"\ufffd\");\n  EXPECT_EQ(fmt::format(\"{}\", path(L\"HEAD \\xd800 TAIL\")), \"HEAD \ufffd TAIL\");\n  EXPECT_EQ(fmt::format(\"{}\", path(L\"HEAD \\xD83D\\xDE00 TAIL\")),\n            \"HEAD \\xF0\\x9F\\x98\\x80 TAIL\");\n  EXPECT_EQ(fmt::format(\"{}\", path(L\"HEAD \\xD83D\\xD83D\\xDE00 TAIL\")),\n            \"HEAD \ufffd\\xF0\\x9F\\x98\\x80 TAIL\");\n  EXPECT_EQ(fmt::format(\"{:?}\", path(L\"\\xd800\")), \"\\\"\\\\ud800\\\"\");\n"
+     }
+    ],
+    "path": "/app/test/std-test.cc"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "| Method          | Compile Time, s | Executable size, KiB | Stripped size, KiB |\n|-----------------|-----------------|----------------------|--------------------|\n| printf          |             1.6 |                   54 |                 50 |\n| IOStreams       |            28.4 |                   98 |                 84 |\n| {fmt} `1122268` |             5.0 |                   54 |                 50 |\n| tinyformat      |            32.6 |                  164 |                136 |\n| Boost Format    |            55.0 |                  530 |                317 |\n",
+      "oldText": "| Method        | Compile Time, s | Executable size, KiB | Stripped size, KiB |\n|---------------|-----------------|----------------------|--------------------|\n| printf        |             1.6 |                   54 |                 50 |\n| IOStreams     |            25.9 |                   98 |                 84 |\n| fmt 83652df   |             4.8 |                   54 |                 50 |\n| tinyformat    |            29.1 |                  161 |                136 |\n| Boost Format  |            55.0 |                  530 |                317 |\n"
+     },
+     {
+      "newText": "| Method          | Compile Time, s | Executable size, KiB | Stripped size, KiB |\n|-----------------|-----------------|----------------------|--------------------|\n| printf          |             1.4 |                   54 |                 50 |\n| IOStreams       |            27.0 |                   88 |                 68 |\n| {fmt} `1122268` |             4.7 |                   87 |                 84 |\n| tinyformat      |            28.1 |                  185 |                145 |\n| Boost Format    |            38.9 |                  678 |                381 |\n",
+      "oldText": "| Method        | Compile Time, s | Executable size, KiB | Stripped size, KiB |\n|---------------|-----------------|----------------------|--------------------|\n| printf        |             1.4 |                   54 |                 50 |\n| IOStreams     |            23.4 |                   92 |                 68 |\n| {fmt} 83652df |             4.4 |                   89 |                 85 |\n| tinyformat    |            24.5 |                  204 |                161 |\n| Boost Format  |            36.4 |                  831 |                462 |\n"
+     }
+    ],
+    "path": "/app/README.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "",
+      "oldText": "\n// std::system is not available on some platforms such as iOS (#2248).\n#ifdef __OSX__\ntemplate <typename S, typename... Args, typename Char = char_t<S>>\nvoid say(const S& fmt, Args&&... args) {\n  std::system(format(\"say \\\"{}\\\"\", format(fmt, args...)).c_str());\n}\n#endif\n"
+     }
+    ],
+    "path": "/app/include/fmt/os.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "that help victims of the war in Ukraine: <https://u24.gov.ua/>.\n",
+      "oldText": "that help victims of the war in Ukraine: <https://www.stopputin.net/>.\n"
+     }
+    ],
+    "path": "/app/README.md"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "FMT_CONSTEXPR20 inline auto reserve(OutputIt it, size_t n) ->\n    typename OutputIt::value_type* {\n",
+      "oldText": "FMT_CONSTEXPR20 inline auto\nreserve(OutputIt it, size_t n) -> typename OutputIt::value_type* {\n"
+     },
+     {
+      "newText": "          case to_utf8_error_policy::abort: return false;\n",
+      "oldText": "          case to_utf8_error_policy::abort:\n            return false;\n"
+     },
+     {
+      "newText": "          case to_utf8_error_policy::wtf: to_utf8_3bytes(buf, c); break;\n",
+      "oldText": "          case to_utf8_error_policy::wtf:\n            to_utf8_3bytes(buf, c);\n            break;\n"
+     }
+    ],
+    "path": "/app/include/fmt/format.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "",
+      "oldText": "constexpr char no_null[2] = {'{', '}'};\n"
+     },
+     {
+      "newText": "",
+      "oldText": "static constexpr char static_no_null[2] = {'{', '}'};\n"
+     },
+     {
+      "newText": "",
+      "oldText": "  (void)static_no_null;\n"
+     },
+     {
+      "newText": "",
+      "oldText": "  EXPECT_EQ(fmt::format(FMT_STRING(static_no_null), 42), \"42\");\n"
+     },
+     {
+      "newText": "",
+      "oldText": "  (void)no_null;\n"
+     },
+     {
+      "newText": "",
+      "oldText": "  EXPECT_EQ(fmt::format(FMT_STRING(no_null), 42), \"42\");\n"
+     }
+    ],
+    "path": "/app/test/format-test.cc"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "",
+      "oldText": "TEST(compile_test, format_wide_string) {\n  EXPECT_EQ(L\"42\", fmt::format(FMT_COMPILE(L\"{}\"), 42));\n}\n"
+     },
+     {
+      "newText": "",
+      "oldText": "  EXPECT_EQ(L\"42\", fmt::format(FMT_COMPILE(L\"{0}\"), 42));\n"
+     },
+     {
+      "newText": "",
+      "oldText": "\n  EXPECT_EQ(\"42\", fmt::format(FMT_COMPILE(\"{}\"), fmt::arg(\"arg\", 42)));\n  EXPECT_EQ(\"41 43\", fmt::format(FMT_COMPILE(\"{} {}\"), fmt::arg(\"arg\", 41),\n                                 fmt::arg(\"arg\", 43)));\n"
+     },
+     {
+      "newText": "",
+      "oldText": "  EXPECT_EQ(L\"42\", fmt::format(L\"{}\"_cf, 42));\n"
+     }
+    ],
+    "path": "/app/test/compile-test.cc"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  (void)fmt::format(FMT_COMPILE(\"{}\"), a);\n",
+      "oldText": "  fmt::format(FMT_COMPILE(\"{}\"), a);\n"
+     }
+    ],
+    "path": "/app/test/ostream-test.cc"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "",
+      "oldText": "add_fmt_test(compile-fp-test)\nif (MSVC)\n  # Without this option, MSVC returns 199711L for the __cplusplus macro.\n  target_compile_options(compile-fp-test PRIVATE /Zc:__cplusplus)\nendif()\n"
+     }
+    ],
+    "path": "/app/test/CMakeLists.txt"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "  EXPECT_EQ(\"\u0436\u043642\", test_format<8>(FMT_COMPILE(\"{:\u0436>4}\"), 42));\n}\n\nTEST(compile_time_formatting_test, floating_point) {\n  EXPECT_EQ(\"0\", test_format<2>(FMT_COMPILE(\"{}\"), 0.0f));\n  EXPECT_EQ(\"392.500000\", test_format<11>(FMT_COMPILE(\"{0:f}\"), 392.5f));\n\n  EXPECT_EQ(\"0\", test_format<2>(FMT_COMPILE(\"{:}\"), 0.0));\n  EXPECT_EQ(\"0.000000\", test_format<9>(FMT_COMPILE(\"{:f}\"), 0.0));\n  EXPECT_EQ(\"0\", test_format<2>(FMT_COMPILE(\"{:g}\"), 0.0));\n  EXPECT_EQ(\"392.65\", test_format<7>(FMT_COMPILE(\"{:}\"), 392.65));\n  EXPECT_EQ(\"392.65\", test_format<7>(FMT_COMPILE(\"{:g}\"), 392.65));\n  EXPECT_EQ(\"392.65\", test_format<7>(FMT_COMPILE(\"{:G}\"), 392.65));\n  EXPECT_EQ(\"4.9014e+06\", test_format<11>(FMT_COMPILE(\"{:g}\"), 4.9014e6));\n  EXPECT_EQ(\"-392.650000\", test_format<12>(FMT_COMPILE(\"{:f}\"), -392.65));\n  EXPECT_EQ(\"-392.650000\", test_format<12>(FMT_COMPILE(\"{:F}\"), -392.65));\n\n  EXPECT_EQ(\"3.926500e+02\", test_format<13>(FMT_COMPILE(\"{0:e}\"), 392.65));\n  EXPECT_EQ(\"3.926500E+02\", test_format<13>(FMT_COMPILE(\"{0:E}\"), 392.65));\n  EXPECT_EQ(\"+0000392.6\", test_format<11>(FMT_COMPILE(\"{0:+010.4g}\"), 392.65));\n  EXPECT_EQ(\"9223372036854775808.000000\",\n            test_format<27>(FMT_COMPILE(\"{:f}\"), 9223372036854775807.0));\n\n  constexpr double nan = std::numeric_limits<double>::quiet_NaN();\n  EXPECT_EQ(\"nan\", test_format<4>(FMT_COMPILE(\"{}\"), nan));\n  EXPECT_EQ(\"+nan\", test_format<5>(FMT_COMPILE(\"{:+}\"), nan));\n  if (std::signbit(-nan))\n    EXPECT_EQ(\"-nan\", test_format<5>(FMT_COMPILE(\"{}\"), -nan));\n  else\n    fmt::print(\"Warning: compiler doesn't handle negative NaN correctly\");\n\n  constexpr double inf = std::numeric_limits<double>::infinity();\n  EXPECT_EQ(\"inf\", test_format<4>(FMT_COMPILE(\"{}\"), inf));\n  EXPECT_EQ(\"+inf\", test_format<5>(FMT_COMPILE(\"{:+}\"), inf));\n  EXPECT_EQ(\"-inf\", test_format<5>(FMT_COMPILE(\"{}\"), -inf));\n}\n#endif\n\n",
+      "oldText": "  EXPECT_EQ(\"\u0436\u043642\", test_format<8>(FMT_COMPILE(\"{:\u0436>4}\"), 42));\n}\n#endif\n\n"
+     }
+    ],
+    "path": "/app/test/compile-test.cc"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "rm -f /app/test/compile-fp-test.cc"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "\ntemplate <typename T> struct is_tuple_like;\n\ntemplate <typename T>\nstruct is_tuple_like<std::complex<T>> : std::false_type {};\n\ntemplate <typename T, typename Char> struct formatter<std::complex<T>, Char> {\n",
+      "oldText": "\ntemplate <typename T, typename Char> struct formatter<std::complex<T>, Char> {\n"
+     }
+    ],
+    "path": "/app/include/fmt/std.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "FMT_CONSTEXPR20 inline auto\nreserve(OutputIt it, size_t n) -> typename OutputIt::value_type* {\n",
+      "oldText": "FMT_CONSTEXPR20 inline auto reserve(OutputIt it, size_t n) ->\n    typename OutputIt::value_type* {\n"
+     }
+    ],
+    "path": "/app/include/fmt/format.h"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ninja -C build"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "cd /app && ctest --test-dir build -j8 --output-on-failure"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

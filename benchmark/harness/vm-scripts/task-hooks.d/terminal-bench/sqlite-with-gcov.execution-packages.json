@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:sqlite-with-gcov",
+  "packages": ["gcc", "libc6-dev", "make"],
+  "decision": "docs/experiment-plan.md 2026-11-26: the C compiler, its C library headers and make, installed under /usr in the derived image"
+}

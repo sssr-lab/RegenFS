@@ -1,0 +1,95 @@
+{
+ "branches": {
+  "1": {
+   "start": 5,
+   "steps": [
+    {
+     "arguments": {
+      "command": "make -C /app -f /app/Makefile -j2 check"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "#include <stdio.h>\nint calculate(int x);\nconst char *message(void);\nint main(void) { printf(\"%s:%d\\n\", message(), calculate(5)); return 0; }\n",
+    "path": "/app/main.c"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "int calculate(int x) { return x * 2; }\n",
+    "path": "/app/calculate.c"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "const char *message(void) { return \"v1\"; }\n",
+    "path": "/app/message.c"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": ".PHONY: all check\nall: build/demo\nbuild:\n\tmkdir -p build\nbuild/%.o: /app/%.c | build\n\tclang -O2 -g -c $< -o $@\nbuild/demo: build/main.o build/calculate.o build/message.o\n\tclang build/main.o build/calculate.o build/message.o -o build/demo\ncheck: all\n\t./build/demo\n\t@python3 -c 'import pathlib,json,hashlib; print(\"BUILD_STATE=\"+json.dumps({p.name: {\"mtime_ns\": p.stat().st_mtime_ns, \"sha256\": hashlib.sha256(p.read_bytes()).hexdigest()} for p in map(pathlib.Path, [\"build/main.o\", \"build/calculate.o\", \"build/message.o\", \"build/demo\"])}))'\n",
+    "path": "/app/Makefile"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "make -C /app -f /app/Makefile -j2 check"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "x * 3",
+      "oldText": "x * 2"
+     }
+    ],
+    "path": "/app/calculate.c"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "make -C /app -f /app/Makefile -j2 check"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "edits": [
+     {
+      "newText": "\"v2\"",
+      "oldText": "\"v1\""
+     }
+    ],
+    "path": "/app/message.c"
+   },
+   "tool": "edit"
+  },
+  {
+   "arguments": {
+    "command": "make -C /app -f /app/Makefile -j2 check"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

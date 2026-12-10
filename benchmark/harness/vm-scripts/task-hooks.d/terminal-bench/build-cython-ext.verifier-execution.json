@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:build-cython-ext",
+  "id": "original-ctrf-execution-v1",
+  "entrypoint_sha256": "0156c9c4085258b696ce424cf1ce96cba44d1263c5d73bdf54083fd80237f915",
+  "report_relative_path": "ctrf.json",
+  "expected_tool": {
+    "name": "pytest",
+    "version": "8.4.1"
+  },
+  "source_provenance": {
+    "source_archive": "terminal-bench-69671fbaac6d67a7ef0dfec016cc38a64ef7a77c.tar.gz",
+    "invocation": "pytest --ctrf /logs/verifier/ctrf.json /tests/test_outputs.py -rA",
+    "bootstrap": "unchanged original pip install pytest==8.4.1 pytest-json-ctrf==0.3.5",
+    "scope": "original shell execution envelope only; no private assertions or expected outputs inspected"
+  }
+}

@@ -1,0 +1,474 @@
+{
+  "templates": "pi/evaluation",
+  "methods": {
+    "nocp": ["nocp", null],
+    "branchfs": ["branchfs", null],
+    "contextfs": ["contextfs", null],
+    "crab": ["crab", null],
+    "deltafs": ["deltafs-core", null],
+    "agentsfs-base": ["agentsfs", "base"],
+    "agentsfs-opt": ["agentsfs", "opt"],
+    "agentsfs-persistent": ["agentsfs", "persistent"],
+    "agentsfs-observe": ["agentsfs", "observe"]
+  },
+  "task_options": {
+    "swe-bench-verified:": {"execution_profile": "swe.profile.json"},
+    "w4:": {"template": "w4.template.json"}
+  },
+  "task_names": {
+    "w4:w4d-poco-w1": "poco",
+    "w4:w4d-poco-w1-rollback": "poco"
+  },
+  "renamed": {
+    "batches": {
+      "w1-main": "w1-short", "w2-rollback": "w2-short", "w2-rollback-medium": "w2-medium", "w2-rollback-control": "w2-control",
+      "w4-timing": "w4a-build", "w4-timing-poco": "w4a-build", "w4-timing-b2": "w4b-io", "w4m": "w4m-paths",
+      "w4-scale": "w4c-depth", "w4-scale-size": "w4s-bytes", "w4-scale-files": "w4s-files", "w4-scale-ip": "w4s-inplace",
+      "w4-scale-ft": "w4s-fixed-total", "w4-scale-rs": "w4s-restore-bytes", "w4-scale-rf": "w4s-restore-files",
+      "w4-scale-rb": "w4s-distance", "w4-scale-gr": "w4s-growth",
+      "w4-e3a": "rollback-ops", "w4-e3a-w4a": "rollback-build", "w4-e3a-sc": "rollback-sidecar",
+      "w4-e3a-fz": "rollback-build", "w4-e3a-gen": "rollback-sidecar", "w4-e3a-rename": "rollback-sidecar",
+      "w4d6": "policy", "w4p": "policy", "w4p1": "policy"
+    },
+    "entries": {"w4b2.": "w4b.", "e3a.": "rollback.", "d33.": "policy.", "poco.p1.": "policy.poco."},
+    "tasks": {"w4:w4b2-build": "w4:w4b-build", "w4:w4b2-fio": "w4:w4b-fio", "w4:w4b2-small": "w4:w4b-small", "w4:w4a-zstd-v2": "w4:w4a-zstd"}
+  },
+  "blocks": [
+    {
+      "name": "w1-short",
+      "campaign": "w1-short",
+      "id": "w1.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": [
+          "terminal-bench:build-cython-ext", "terminal-bench:sqlite-with-gcov", "terminal-bench:portfolio-optimization",
+          "terminal-bench:custom-memory-heap-crash", "terminal-bench:pytorch-model-cli", "terminal-bench:gpt2-codegolf",
+          "terminal-bench:fix-ocaml-gc", "terminal-bench:polyglot-c-py", "terminal-bench:path-tracing-reverse", "terminal-bench:path-tracing",
+          "terminal-bench:polyglot-rust-c"
+        ],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 30
+    },
+    {
+      "name": "w1-medium",
+      "campaign": "w1-medium",
+      "id": "w1.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": [
+          "swe-bench-verified:scikit-learn__scikit-learn-12682", "swe-bench-verified:astropy__astropy-13579",
+          "swe-bench-verified:matplotlib__matplotlib-22865", "swe-bench-verified:scikit-learn__scikit-learn-25102",
+          "swe-bench-verified:astropy__astropy-7671", "swe-bench-verified:matplotlib__matplotlib-24627",
+          "swe-bench-verified:scikit-learn__scikit-learn-14087", "swe-bench-verified:astropy__astropy-14365", "swe-marathon:wasm-simd"
+        ],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 45
+    },
+    {
+      "name": "w1-long",
+      "campaign": "w1-long",
+      "id": "w1.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["swe-marathon:zstd-decoder", "frontier-swe:lua-native-compiler"],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1],
+      "group": ["task", "repeat"],
+      "minutes": 150
+    },
+    {
+      "name": "w1-control",
+      "campaign": "w1-control",
+      "id": "w1.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["swe-bench-verified:pytest-dev__pytest-6197", "swe-bench-verified:sympy__sympy-21930", "swe-bench-verified:pylint-dev__pylint-6386"],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 30
+    },
+    {
+      "name": "w2-short",
+      "campaign": "w2-short",
+      "id": "w2.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": [
+          "terminal-bench:build-cython-ext", "terminal-bench:sqlite-with-gcov", "terminal-bench:portfolio-optimization",
+          "terminal-bench:custom-memory-heap-crash", "terminal-bench:pytorch-model-cli", "terminal-bench:gpt2-codegolf",
+          "terminal-bench:fix-ocaml-gc", "terminal-bench:polyglot-c-py", "terminal-bench:path-tracing-reverse", "terminal-bench:path-tracing",
+          "terminal-bench:polyglot-rust-c"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2],
+      "group": ["task", "repeat"],
+      "minutes": 45,
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {
+          "kind": "seeded-progress",
+          "seed": 20261025,
+          "tool_windows": {
+            "terminal-bench:build-cython-ext": [32, 48],
+            "terminal-bench:sqlite-with-gcov": [28, 44],
+            "terminal-bench:portfolio-optimization": [11, 18],
+            "terminal-bench:custom-memory-heap-crash": [16, 24],
+            "terminal-bench:pytorch-model-cli": [15, 24],
+            "terminal-bench:gpt2-codegolf": [16, 26],
+            "terminal-bench:fix-ocaml-gc": [25, 39],
+            "terminal-bench:polyglot-c-py": [7, 12],
+            "terminal-bench:path-tracing-reverse": [11, 18],
+            "terminal-bench:path-tracing": [10, 17],
+            "terminal-bench:polyglot-rust-c": [7, 12]
+          },
+          "target": "after-tool",
+          "max_restores": 1
+        }
+      }
+    },
+    {
+      "name": "w2-medium",
+      "campaign": "w2-medium",
+      "id": "w2.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": [
+          "swe-bench-verified:scikit-learn__scikit-learn-12682", "swe-bench-verified:astropy__astropy-13579",
+          "swe-bench-verified:matplotlib__matplotlib-22865", "swe-bench-verified:scikit-learn__scikit-learn-25102",
+          "swe-bench-verified:astropy__astropy-7671", "swe-bench-verified:matplotlib__matplotlib-24627",
+          "swe-bench-verified:scikit-learn__scikit-learn-14087", "swe-bench-verified:astropy__astropy-14365",
+          "swe-marathon:wasm-simd"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2],
+      "group": ["task", "repeat"],
+      "minutes": 45,
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {
+          "kind": "seeded-progress",
+          "seed": 20261025,
+          "tool_windows": {
+            "swe-bench-verified:scikit-learn__scikit-learn-12682": [16, 26],
+            "swe-bench-verified:astropy__astropy-13579": [18, 29],
+            "swe-bench-verified:matplotlib__matplotlib-22865": [23, 36],
+            "swe-bench-verified:scikit-learn__scikit-learn-25102": [27, 41],
+            "swe-bench-verified:astropy__astropy-7671": [16, 26],
+            "swe-bench-verified:matplotlib__matplotlib-24627": [19, 29],
+            "swe-bench-verified:scikit-learn__scikit-learn-14087": [18, 27],
+            "swe-bench-verified:astropy__astropy-14365": [10, 16],
+            "swe-marathon:wasm-simd": [24, 37]
+          },
+          "target": "after-tool",
+          "max_restores": 1
+        }
+      }
+    },
+    {
+      "name": "w2-control",
+      "campaign": "w2-control",
+      "id": "w2.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": [
+          "swe-bench-verified:pytest-dev__pytest-6197", "swe-bench-verified:sympy__sympy-21930",
+          "swe-bench-verified:pylint-dev__pylint-6386"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2],
+      "group": ["task", "repeat"],
+      "minutes": 45,
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {
+          "kind": "seeded-progress",
+          "seed": 20261025,
+          "tool_windows": {
+            "swe-bench-verified:pytest-dev__pytest-6197": [26, 39],
+            "swe-bench-verified:sympy__sympy-21930": [15, 23],
+            "swe-bench-verified:pylint-dev__pylint-6386": [21, 33]
+          },
+          "target": "after-tool",
+          "max_restores": 1
+        }
+      }
+    },
+    {
+      "name": "w4a-build",
+      "campaign": "w4a-build",
+      "id": "w4a.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["w4:w4a-git", "w4:w4a-ripgrep", "w4:w4a-fmt", "w4:w4a-zstd", "w4:w4d-poco-w1"],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt", "agentsfs-persistent", "agentsfs-observe"],
+      "repeats": [1, 2, 3],
+      "group": ["task"],
+      "minutes": {"w4a.poco.*": 100, "*": 35},
+      "strip": ["w4a-"]
+    },
+    {
+      "name": "w4b-io",
+      "campaign": "w4b-io",
+      "id": "w4b.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["w4:w4b-build", "w4:w4b-fio", "w4:w4b-small"],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt", "agentsfs-persistent", "agentsfs-observe"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": {"w4b.build.contextfs.*": 360, "w4b.build.branchfs.*": 150, "w4b.build.*": 40, "*": 20},
+      "strip": ["w4b-"]
+    },
+    {
+      "name": "w4m-paths",
+      "campaign": "w4m-paths",
+      "id": "w4m.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["w4:w4m-paths"],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt", "agentsfs-persistent", "agentsfs-observe"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 12
+    },
+    {
+      "name": "w4m-update",
+      "campaign": "w4m-update",
+      "id": "w4m.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["w4:w4m-update"],
+      "methods": ["nocp", "branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt", "agentsfs-persistent", "agentsfs-observe"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": {"w4m.update.contextfs.*": 25, "*": 12},
+      "strip": ["w4m-"]
+    },
+    {
+      "name": "w4c-depth",
+      "campaign": "w4c-depth",
+      "id": "w4c.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": ["w4:w4c-depth"],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 30,
+      "strip": ["w4c-"],
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {"kind": "scripted"}
+      }
+    },
+    {
+      "name": "w4s-bytes",
+      "campaign": "w4s-bytes",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": [
+          "w4:w4s-size-00", "w4:w4s-size-01", "w4:w4s-size-02", "w4:w4s-size-03", "w4:w4s-size-04", "w4:w4s-size-05", "w4:w4s-size-06",
+          "w4:w4s-size-07", "w4:w4s-size-08", "w4:w4s-size-09", "w4:w4s-size-10", "w4:w4s-size-11", "w4:w4s-size-12", "w4:w4s-size-13",
+          "w4:w4s-size-14", "w4:w4s-size-15", "w4:w4s-size-16", "w4:w4s-size-17", "w4:w4s-size-18", "w4:w4s-size-19", "w4:w4s-size-20",
+          "w4:w4s-size-21", "w4:w4s-size-22", "w4:w4s-size-23", "w4:w4s-size-24", "w4:w4s-size-25", "w4:w4s-size-26", "w4:w4s-size-27",
+          "w4:w4s-size-28", "w4:w4s-size-29", "w4:w4s-size-30", "w4:w4s-size-31", "w4:w4s-size-32", "w4:w4s-size-33", "w4:w4s-size-34",
+          "w4:w4s-size-35", "w4:w4s-size-36", "w4:w4s-size-37", "w4:w4s-size-38", "w4:w4s-size-39", "w4:w4s-size-40", "w4:w4s-size-41",
+          "w4:w4s-size-42", "w4:w4s-size-43", "w4:w4s-size-44", "w4:w4s-size-45", "w4:w4s-size-46", "w4:w4s-size-47", "w4:w4s-size-48",
+          "w4:w4s-size-49"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 8,
+      "strip": ["w4s-"]
+    },
+    {
+      "name": "w4s-files",
+      "campaign": "w4s-files",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": [
+          "w4:w4s-files-00", "w4:w4s-files-01", "w4:w4s-files-02", "w4:w4s-files-03", "w4:w4s-files-04", "w4:w4s-files-05", "w4:w4s-files-06",
+          "w4:w4s-files-07", "w4:w4s-files-08", "w4:w4s-files-09", "w4:w4s-files-10", "w4:w4s-files-11", "w4:w4s-files-12", "w4:w4s-files-13",
+          "w4:w4s-files-14", "w4:w4s-files-15", "w4:w4s-files-16", "w4:w4s-files-17", "w4:w4s-files-18", "w4:w4s-files-19", "w4:w4s-files-20",
+          "w4:w4s-files-21", "w4:w4s-files-22", "w4:w4s-files-23", "w4:w4s-files-24", "w4:w4s-files-25", "w4:w4s-files-26", "w4:w4s-files-27",
+          "w4:w4s-files-28", "w4:w4s-files-29", "w4:w4s-files-30", "w4:w4s-files-31", "w4:w4s-files-32", "w4:w4s-files-33", "w4:w4s-files-34",
+          "w4:w4s-files-35", "w4:w4s-files-36", "w4:w4s-files-37", "w4:w4s-files-38", "w4:w4s-files-39", "w4:w4s-files-40", "w4:w4s-files-41",
+          "w4:w4s-files-42", "w4:w4s-files-43", "w4:w4s-files-44", "w4:w4s-files-45", "w4:w4s-files-46", "w4:w4s-files-47", "w4:w4s-files-48",
+          "w4:w4s-files-49"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 8,
+      "strip": ["w4s-"]
+    },
+    {
+      "name": "w4s-inplace",
+      "campaign": "w4s-inplace",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": [
+          "w4:w4s-ip-00", "w4:w4s-ip-01", "w4:w4s-ip-02", "w4:w4s-ip-03", "w4:w4s-ip-04", "w4:w4s-ip-05", "w4:w4s-ip-06", "w4:w4s-ip-07",
+          "w4:w4s-ip-08", "w4:w4s-ip-09"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 8,
+      "strip": ["w4s-"]
+    },
+    {
+      "name": "w4s-fixed-total",
+      "campaign": "w4s-fixed-total",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["w4:w4s-ft-00", "w4:w4s-ft-01", "w4:w4s-ft-02", "w4:w4s-ft-03", "w4:w4s-ft-04", "w4:w4s-ft-05", "w4:w4s-ft-06", "w4:w4s-ft-07"],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 8,
+      "strip": ["w4s-"]
+    },
+    {
+      "name": "w4s-restore-bytes",
+      "campaign": "w4s-restore-bytes",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": [
+          "w4:w4s-rsize-00", "w4:w4s-rsize-01", "w4:w4s-rsize-02", "w4:w4s-rsize-03", "w4:w4s-rsize-04", "w4:w4s-rsize-05", "w4:w4s-rsize-06",
+          "w4:w4s-rsize-07", "w4:w4s-rsize-08", "w4:w4s-rsize-09"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 8,
+      "strip": ["w4s-"],
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {"kind": "scripted"}
+      }
+    },
+    {
+      "name": "w4s-restore-files",
+      "campaign": "w4s-restore-files",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": [
+          "w4:w4s-rfiles-00", "w4:w4s-rfiles-01", "w4:w4s-rfiles-02", "w4:w4s-rfiles-03", "w4:w4s-rfiles-04", "w4:w4s-rfiles-05",
+          "w4:w4s-rfiles-06", "w4:w4s-rfiles-07", "w4:w4s-rfiles-08"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 8,
+      "strip": ["w4s-"],
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {"kind": "scripted"}
+      }
+    },
+    {
+      "name": "w4s-distance",
+      "campaign": "w4s-distance",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": [
+          "w4:w4s-rb-d001", "w4:w4s-rb-d002", "w4:w4s-rb-d003", "w4:w4s-rb-d004", "w4:w4s-rb-d006", "w4:w4s-rb-d008", "w4:w4s-rb-d012",
+          "w4:w4s-rb-d016", "w4:w4s-rb-d024", "w4:w4s-rb-d032", "w4:w4s-rb-d048", "w4:w4s-rb-d064", "w4:w4s-rb-d096", "w4:w4s-rb-d128",
+          "w4:w4s-rb-d160", "w4:w4s-rb-d199"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 8,
+      "strip": ["w4s-"],
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {"kind": "scripted"}
+      }
+    },
+    {
+      "name": "w4s-growth",
+      "campaign": "w4s-growth",
+      "id": "w4s.{task}.{method}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["w4:w4s-depth-growth"],
+      "methods": ["crab"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": 30,
+      "strip": ["w4s-"]
+    },
+    {
+      "name": "rollback-ops",
+      "campaign": "rollback-ops",
+      "id": "rollback.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": [
+          "w4:e3a-chain", "w4:e3a-chmod", "w4:e3a-create", "w4:e3a-delete", "w4:e3a-earlier", "w4:e3a-edit", "w4:e3a-hardlink",
+          "w4:e3a-overwrite", "w4:e3a-rename", "w4:e3a-sidecar-build", "w4:e3a-sidecar-pin", "w4:e3a-symlink", "w4:e3a-tree", "w4:e3a-truncate"
+        ],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt", "agentsfs-persistent", "agentsfs-observe"],
+      "repeats": [1],
+      "group": ["task"],
+      "minutes": 10,
+      "strip": ["e3a-", "w4a-"],
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {"kind": "scripted"}
+      }
+    },
+    {
+      "name": "rollback-build",
+      "campaign": "rollback-build",
+      "id": "rollback.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": ["w4:w4a-git", "w4:w4a-ripgrep", "w4:w4a-fmt", "w4:w4a-zstd", "w4:w4d-poco-w1-rollback"],
+      "methods": ["branchfs", "deltafs", "contextfs", "crab", "agentsfs-base", "agentsfs-opt", "agentsfs-persistent", "agentsfs-observe"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "repeat"],
+      "minutes": {"rollback.git.branchfs.*": 165, "rollback.git.contextfs.*": 45, "rollback.zstd.contextfs.*": 45, "rollback.poco.*": 45, "*": 20},
+      "strip": ["w4a-"],
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {"kind": "scripted"}
+      }
+    },
+    {
+      "name": "rollback-sidecar",
+      "campaign": "rollback-sidecar",
+      "id": "rollback.{task}.{method}.r{repeat}",
+      "purpose": "recovery",
+      "tasks": ["w4:e3a-sidecar-rename", "w4:e3a-sidecar-evict", "w4:e3a-sidecar-reclaim", "w4:e3a-sidecar-rust"],
+      "methods": ["agentsfs-base", "agentsfs-opt", "agentsfs-persistent", "agentsfs-observe"],
+      "repeats": [1],
+      "group": ["task"],
+      "minutes": 10,
+      "strip": ["e3a-"],
+      "recovery": {
+        "enabled": true,
+        "boundary": "tool",
+        "selection": {"kind": "scripted"}
+      }
+    },
+    {
+      "name": "policy",
+      "campaign": "policy",
+      "id": "policy.{task}.{policy}.c{capacity}.r{repeat}",
+      "purpose": "timing",
+      "tasks": ["w4:w4a-git", "w4:w4a-ripgrep", "w4:w4a-fmt", "w4:w4a-zstd", "w4:w4d-poco-w1"],
+      "methods": ["agentsfs-opt"],
+      "repeats": [1, 2, 3],
+      "group": ["task", "capacity", "repeat"],
+      "minutes": {"policy.poco.*": 100, "*": 35},
+      "strip": ["w4a-"],
+      "policies": ["none", "fifo", "lru", "lru-write", "m2"],
+      "capacities": [16, 32, 48, 64, 80, 128],
+      "work_disk_slot": true,
+      "reports": "policy"
+    }
+  ]
+}

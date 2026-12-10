@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "identity": "swe-marathon:zstd-decoder",
+  "hook": "zstd-decoder.recovery.py",
+  "fault_paths": ["src/zstd_decompress.c"],
+  "approved_regenerable_paths": ["src/zstd_decompress"],
+  "sandbox_validation": "zstd-decoder.recovery-validation.sh"
+}

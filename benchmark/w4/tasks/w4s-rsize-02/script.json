@@ -1,0 +1,49 @@
+{
+ "branches": {
+  "1": {
+   "start": 2,
+   "steps": [
+    {
+     "arguments": {
+      "command": "python3 /opt/w4/w4s.py summary"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py setup-size --seed 20261028 --target-bytes 65536 --total-bytes 1140850688"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py rewrite --seed 20261028 --bytes 65536 --step 1"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py rewrite --seed 20261028 --bytes 65536 --step 2"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /opt/w4/w4s.py rewrite --seed 20261028 --bytes 65536 --step 3"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

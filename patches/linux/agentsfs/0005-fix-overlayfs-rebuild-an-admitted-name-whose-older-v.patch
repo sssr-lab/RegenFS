@@ -1,0 +1,544 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(overlayfs): rebuild an admitted name whose older version a restore masked, and make a policy commit's migrations durable together
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/agentfs_policy.c b/fs/overlayfs/agentfs_policy.c
+index 1c41e5509..c788eb1f1 100644
+--- a/fs/overlayfs/agentfs_policy.c
++++ b/fs/overlayfs/agentfs_policy.c
+@@ -16,6 +16,7 @@
+ #include <linux/mm.h>
+ #include <linux/module.h>
+ #include <linux/namei.h>
++#include <linux/pagemap.h>
+ #include <linux/slab.h>
+ #include <linux/uaccess.h>
+ #include <linux/xattr.h>
+@@ -30,6 +31,7 @@ enum agentfs_policy_fault_point {
+ 	AGENTFS_FAULT_AFTER_SOURCE_SYNC,
+ 	AGENTFS_FAULT_AFTER_RENAME,
+ 	AGENTFS_FAULT_AFTER_DEST_SYNC,
++	AGENTFS_FAULT_BEFORE_BATCH_SYNC,
+ };
+ 
+ /*
+@@ -41,7 +43,8 @@ static int agentfs_policy_fault_after;
+ module_param_named(agentfs_policy_fault_after, agentfs_policy_fault_after,
+ 		   int, 0600);
+ MODULE_PARM_DESC(agentfs_policy_fault_after,
+-		 "One-shot migration fault: 1=source sync, 2=rename, 3=destination sync");
++		 "One-shot migration fault: 1=source sync, 2=rename, 3=destination sync, "
++		 "4=after a commit's renames, before its parent directory syncs");
+ 
+ static bool agentfs_policy_should_fault(enum agentfs_policy_fault_point point)
+ {
+@@ -843,10 +846,71 @@ static void agentfs_drop_write_pair(struct vfsmount *first,
+ 	mnt_drop_write(first);
+ }
+ 
++/*
++ * Durability of one POLICY_COMMIT's exact-file migrations, in three steps
++ * instead of three fsyncs per file: every regular source's data is written
++ * back together and each source is then fsynced, all before any rename (data
++ * and inode reach disk first, as before); the renames record the parent
++ * directories they touched; one fsync per distinct parent then makes the
++ * renames durable before the commit returns and applies the policy. A source
++ * that was not prepared, a directory, a merge and a full parent table keep
++ * the per-object syncs. An error from the parent syncs leaves every deferred
++ * rename indeterminate, as a failed destination sync leaves one today.
++ */
++#define AGENTFS_BATCH_PARENTS 32
++
++struct agentfs_move_batch {
++	struct path sources[OVL_AGENTFS_POLICY_MAX_ENTRIES];
++	unsigned int nr_sources;
++	struct path parents[AGENTFS_BATCH_PARENTS];
++	unsigned int nr_parents;
++	bool deferred;		/* the last move left its parent syncs here */
++};
++
++static bool agentfs_batch_prepared(const struct agentfs_move_batch *batch,
++				   struct vfsmount *mnt, struct dentry *source)
++{
++	unsigned int i;
++
++	for (i = 0; batch && i < batch->nr_sources; i++)
++		if (batch->sources[i].mnt == mnt &&
++		    batch->sources[i].dentry == source)
++			return true;
++	return false;
++}
++
++static bool agentfs_batch_defer(struct agentfs_move_batch *batch,
++				struct vfsmount *mnt, struct dentry *parent)
++{
++	unsigned int i;
++
++	for (i = 0; i < batch->nr_parents; i++)
++		if (batch->parents[i].mnt == mnt &&
++		    batch->parents[i].dentry == parent)
++			return true;
++	if (batch->nr_parents == AGENTFS_BATCH_PARENTS)
++		return false;
++	batch->parents[batch->nr_parents].mnt = mnt;
++	batch->parents[batch->nr_parents++].dentry = dget(parent);
++	return true;
++}
++
++static void agentfs_batch_release(struct agentfs_move_batch *batch)
++{
++	unsigned int i;
++
++	for (i = 0; i < batch->nr_sources; i++)
++		dput(batch->sources[i].dentry);
++	for (i = 0; i < batch->nr_parents; i++)
++		dput(batch->parents[i].dentry);
++	batch->nr_sources = batch->nr_parents = 0;
++}
++
+ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 			       const char *path, enum agentfs_owner from,
+ 			       enum agentfs_owner to,
+-			       bool *outcome_indeterminate, bool *migrated)
++			       bool *outcome_indeterminate, bool *migrated,
++			       struct agentfs_move_batch *batch)
+ {
+ 	struct dentry *source, *source_parent, *dest_parent, *dest;
+ 	struct dentry *replacement = NULL;
+@@ -854,11 +918,13 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 	struct dentry *trap;
+ 	struct vfsmount *from_mnt, *to_mnt;
+ 	const struct cred *old_cred;
+-	bool writable = false, renamed = false;
++	bool writable = false, renamed = false, prepared = false;
+ 	int err;
+ 
+ 	*outcome_indeterminate = false;
+ 	*migrated = false;
++	if (batch)
++		batch->deferred = false;
+ 	from_mnt = ovl_owner_mnt(ofs, from);
+ 	to_mnt = ovl_owner_mnt(ofs, to);
+ 	if (!from_mnt || !to_mnt || from_mnt->mnt_sb != to_mnt->mnt_sb ||
+@@ -952,9 +1018,13 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 			*outcome_indeterminate = true;
+ 		goto out_put_dest;
+ 	}
+-	err = agentfs_sync_backing_path(target->d_sb, from_mnt, source);
+-	if (err)
+-		goto out_put_dest;
++	/* A prepared source was made durable before this commit's first rename. */
++	prepared = agentfs_batch_prepared(batch, from_mnt, source);
++	if (!prepared) {
++		err = agentfs_sync_backing_path(target->d_sb, from_mnt, source);
++		if (err)
++			goto out_put_dest;
++	}
+ 	if (agentfs_policy_should_fault(AGENTFS_FAULT_AFTER_SOURCE_SYNC)) {
+ 		err = -EIO;
+ 		goto out_put_dest;
+@@ -999,7 +1069,11 @@ static int agentfs_move_object(struct ovl_fs *ofs, struct dentry *target,
+ 		err = -EIO;
+ 		*outcome_indeterminate = true;
+ 	}
+-	if (renamed && !err) {
++	if (renamed && !err && prepared &&
++	    agentfs_batch_defer(batch, from_mnt, source_parent) &&
++	    agentfs_batch_defer(batch, to_mnt, dest_parent)) {
++		batch->deferred = true;	/* durable at the commit's parent syncs */
++	} else if (renamed && !err) {
+ 		err = agentfs_sync_backing_path(target->d_sb, from_mnt, source_parent);
+ 		if (!err)
+ 			err = agentfs_sync_backing_path(target->d_sb, to_mnt, dest_parent);
+@@ -1285,7 +1359,8 @@ static bool agentfs_entry_is_pinned(struct ovl_fs *ofs,
+ static int agentfs_move_admission(struct ovl_fs *ofs, struct dentry *target,
+ 				  struct agentfs_dynamic_txn *txn,
+ 				  const char *path, struct mnt_idmap *idmap,
+-				  bool *indeterminate, bool *migrated)
++				  bool *indeterminate, bool *migrated,
++				  struct agentfs_move_batch *batch)
+ {
+ 	struct pin_reference {
+ 		struct dentry *dentry;
+@@ -1383,14 +1458,14 @@ static int agentfs_move_admission(struct ovl_fs *ofs, struct dentry *target,
+ 	}
+ 	err = agentfs_move_object(ofs, target, path, AGENTFS_OWNER_UPPER,
+ 				  AGENTFS_OWNER_SIDECAR, indeterminate,
+-				  migrated);
++				  migrated, nr ? NULL : batch);
+ 	if (err)
+ 		goto out;
+ 	for (i = 0; i < nr; i++) {
+ 		err = agentfs_move_object(ofs, pins[i].dentry, pins[i].path,
+ 					  AGENTFS_OWNER_SIDECAR,
+ 					  AGENTFS_OWNER_UPPER, &moved,
+-					  &pin_moved);
++					  &pin_moved, NULL);
+ 		if (err) {
+ 			*indeterminate = true;
+ 			break;
+@@ -1404,6 +1479,55 @@ static int agentfs_move_admission(struct ovl_fs *ofs, struct dentry *target,
+ 	return err;
+ }
+ 
++/* Before any rename: start writeback of every exact regular source together,
++ * then fsync each one (its data is already in flight, so the waits overlap and
++ * one journal commit covers the inodes). A source that cannot be prepared
++ * keeps its own sync in agentfs_move_object(). */
++static void agentfs_batch_prepare(struct super_block *sb,
++				  struct agentfs_dynamic_txn *txn,
++				  const bool *replayed,
++				  struct agentfs_move_batch *batch)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++	unsigned int i, ready = 0;
++
++	for (i = 0; i < txn->nr_entries; i++) {
++		struct ovl_ioc_policy_entry *entry = &txn->entries[i];
++		struct vfsmount *mnt;
++		struct dentry *source;
++
++		if (replayed[i] || entry->scope != OVL_AGENTFS_POLICY_EXACT_FILE ||
++		    (entry->op != OVL_AGENTFS_POLICY_ADD_SIDECAR &&
++		     entry->op != OVL_AGENTFS_POLICY_PIN_PERSISTENT))
++			continue;
++		mnt = ovl_owner_mnt(ofs, entry->op == OVL_AGENTFS_POLICY_ADD_SIDECAR ?
++				    AGENTFS_OWNER_UPPER : AGENTFS_OWNER_SIDECAR);
++		if (!mnt)
++			continue;
++		source = agentfs_lookup_backing(mnt, entry->path);
++		if (IS_ERR(source))
++			continue;
++		if (!d_is_reg(source) || d_inode(source)->i_nlink != 1 ||
++		    agentfs_batch_prepared(batch, mnt, source)) {
++			dput(source);
++			continue;
++		}
++		filemap_fdatawrite(d_inode(source)->i_mapping);
++		batch->sources[batch->nr_sources].mnt = mnt;
++		batch->sources[batch->nr_sources++].dentry = source;
++	}
++	for (i = 0; i < batch->nr_sources; i++) {
++		struct path *source = &batch->sources[i];
++
++		if (agentfs_sync_backing_path(sb, source->mnt, source->dentry)) {
++			dput(source->dentry);	/* its move syncs (and fails) alone */
++			continue;
++		}
++		batch->sources[ready++] = *source;
++	}
++	batch->nr_sources = ready;
++}
++
+ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 						  struct agentfs_dynamic_txn *txn,
+ 						  struct mnt_idmap *idmap,
+@@ -1415,15 +1539,22 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	struct dentry *targets[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
+ 	bool accepted[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
+ 	bool replayed[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	bool deferred[OVL_AGENTFS_POLICY_MAX_ENTRIES] = {};
++	struct agentfs_move_batch *batch;
+ 	unsigned int i, j, succeeded = 0;
+ 	int first_err = 0;
+ 	bool policy_changed = false;
+ 	bool complete_replay = true;
+ 
++	batch = kzalloc(sizeof(*batch), GFP_KERNEL);
++	if (!batch)
++		return -ENOMEM;
+ 	request_entries = kmemdup(txn->entries,
+ 				txn->nr_entries * sizeof(*request_entries), GFP_KERNEL);
+-	if (!request_entries)
++	if (!request_entries) {
++		kfree(batch);
+ 		return -ENOMEM;
++	}
+ 	first_err = agentfs_policy_check_request_ids(request_entries,
+ 						      txn->nr_entries);
+ 	if (first_err)
+@@ -1495,6 +1626,8 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			targets[i] = agentfs_lookup_overlay(sb, idmap,
+ 							 txn->entries[i].path);
+ 
++	agentfs_batch_prepare(sb, txn, replayed, batch);
++
+ 	/* Each root is an independent migration unit.  A failure leaves that
+ 	 * root in its current owner while other roots can still commit. */
+ 	for (i = 0; i < txn->nr_entries; i++) {
+@@ -1547,11 +1680,12 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			if (to == AGENTFS_OWNER_SIDECAR)
+ 				err = agentfs_move_admission(
+ 					ofs, target, txn, entry->path, idmap,
+-					&outcome_indeterminate, &moved_now);
++					&outcome_indeterminate, &moved_now, batch);
+ 			else
+ 				err = agentfs_move_object(
+ 					ofs, target, entry->path, from, to,
+-					&outcome_indeterminate, &moved_now);
++					&outcome_indeterminate, &moved_now, batch);
++			deferred[i] = batch->deferred;
+ 		}
+ 		if (outcome_indeterminate) {
+ 			agentfs_evidence_lock(&ofs->dynamic_policy);
+@@ -1559,6 +1693,14 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 			up_write(&ofs->dynamic_policy.lock);
+ 			results[i] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
+ 			(*rejected)++;
++			/* Earlier deferred renames never reached their parent syncs. */
++			for (j = 0; j < i; j++) {
++				if (!deferred[j])
++					continue;
++				accepted[j] = false;
++				results[j] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
++				(*rejected)++;
++			}
+ 			first_err = err ?: -EIO;
+ 			dput(target);
+ 			goto out_free_requests;
+@@ -1577,6 +1719,32 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 		}
+ 		dput(target);
+ 	}
++	/* One fsync per distinct parent makes the deferred renames durable. */
++	if (batch->nr_parents) {
++		int err = 0;
++
++		if (agentfs_policy_should_fault(AGENTFS_FAULT_BEFORE_BATCH_SYNC))
++			err = -EIO;
++		for (j = 0; !err && j < batch->nr_parents; j++)
++			err = agentfs_sync_backing_path(sb, batch->parents[j].mnt,
++							batch->parents[j].dentry);
++		if (!err && agentfs_policy_should_fault(AGENTFS_FAULT_AFTER_DEST_SYNC))
++			err = -EIO;
++		if (err) {
++			agentfs_evidence_lock(&ofs->dynamic_policy);
++			ofs->dynamic_policy.recovery_required = true;
++			up_write(&ofs->dynamic_policy.lock);
++			for (i = 0; i < txn->nr_entries; i++) {
++				if (!deferred[i])
++					continue;
++				accepted[i] = false;
++				results[i] = OVL_AGENTFS_POLICY_RESULT_REJECTED;
++				(*rejected)++;
++			}
++			first_err = err;
++			goto out_free_requests;
++		}
++	}
+ 	if (!succeeded) {
+ 		/* Every entry has a definite rejection and no migration occurred.
+ 		 * Return the outcome vector without inventing a committed epoch. */
+@@ -1669,6 +1837,8 @@ static int agentfs_dynamic_commit_entries(struct super_block *sb,
+ 	for (i = 0; i < txn->nr_entries; i++)
+ 		if (!IS_ERR_OR_NULL(targets[i]))
+ 			dput(targets[i]);
++	agentfs_batch_release(batch);
++	kfree(batch);
+ 	kfree(request_entries);
+ 	return first_err;
+ }
+diff --git a/fs/overlayfs/dir.c b/fs/overlayfs/dir.c
+index 31ee79c36..c522af8a8 100644
+--- a/fs/overlayfs/dir.c
++++ b/fs/overlayfs/dir.c
+@@ -525,6 +525,14 @@ static struct dentry *ovl_writable_parent(struct ovl_fs *ofs,
+ 				dput(cur);
+ 				return ERR_PTR(err);
+ 			}
++		} else if (!create && !d_is_dir(child)) {
++			/* No persistent directory here: a file, or the whiteout
++			 * with which restore masked an admitted directory that
++			 * was then rebuilt in the sidecar. */
++			dput(child);
++			inode_unlock(dir);
++			dput(cur);
++			return ERR_PTR(-ENOENT);
+ 		}
+ 		inode_unlock(dir);
+ 		dput(cur);
+@@ -593,6 +601,33 @@ static int ovl_create_in_sidecar(struct dentry *dentry, struct inode *inode,
+ 	goto out_unlock;
+ }
+ 
++/*
++ * Whether the whiteout of a sidecar-owned negative dentry is the sidecar's.
++ * Otherwise it is the persistent upper whiteout with which restore masks an
++ * admitted name's older lower version: a rebuild then creates in the sidecar
++ * and leaves that mask in place for later checkpoints and restores.
++ */
++static bool ovl_sidecar_has_whiteout(struct dentry *dentry)
++{
++	struct ovl_fs *ofs = OVL_FS(dentry->d_sb);
++	struct dentry *dir, *this;
++	bool whiteout = true;
++
++	dir = ovl_sidecar_parent(ofs, dentry->d_parent);
++	if (IS_ERR(dir))
++		return true;	/* the sidecar-whiteout path reports the error */
++	inode_lock_nested(d_inode(dir), I_MUTEX_PARENT);
++	this = ovl_lookup_sidecar(ofs, dentry->d_name.name, dir,
++				  dentry->d_name.len);
++	inode_unlock(d_inode(dir));
++	if (!IS_ERR(this)) {
++		whiteout = ovl_is_whiteout(this);
++		dput(this);
++	}
++	dput(dir);
++	return whiteout;
++}
++
+ static struct dentry *ovl_target_parent(struct dentry *child)
+ {
+ 	struct ovl_fs *ofs = OVL_FS(child->d_sb);
+@@ -1020,7 +1055,11 @@ static int ovl_create_or_link(struct dentry *dentry, struct inode *inode,
+ 		struct ovl_fs *ofs = OVL_FS(dentry->d_sb);
+ 
+ 		if (ovl_has_sidecar(ofs) &&
+-		    target_owner == AGENTFS_OWNER_SIDECAR)
++		    target_owner == AGENTFS_OWNER_SIDECAR &&
++		    !ovl_sidecar_has_whiteout(dentry))
++			err = ovl_create_in_sidecar(dentry, inode, attr, policy);
++		else if (ovl_has_sidecar(ofs) &&
++			 target_owner == AGENTFS_OWNER_SIDECAR)
+ 			err = ovl_create_over_sidecar_whiteout(dentry, inode, attr);
+ 		else
+ 			err = ovl_create_over_whiteout(dentry, inode, attr);
+diff --git a/fs/overlayfs/namei.c b/fs/overlayfs/namei.c
+index 1e2920a86..1a9564247 100644
+--- a/fs/overlayfs/namei.c
++++ b/fs/overlayfs/namei.c
+@@ -1125,8 +1125,13 @@ struct dentry *ovl_lookup(struct inode *dir, struct dentry *dentry,
+ 	 * Check sidecar layer if configured and file not found in upper.
+ 	 * Sidecar-owned files are treated like upper files (writable).
+ 	 * Also detect double-presence conflicts (non-dir in both upper + sidecar).
++	 * A whiteout in the upper does not end the search for a sidecar-owned
++	 * name: restore masks an admitted name's older lower version that way,
++	 * and the mask stays while a rebuilt version lives in the sidecar. The
++	 * stop still keeps every lower layer out.
+ 	 */
+-	if (!d.stop && ovl_has_sidecar(ofs) &&
++	if ((!d.stop || (upperdir && !upperdentry && d.opaque)) &&
++	    ovl_has_sidecar(ofs) &&
+ 	    ovl_dentry_owner(ofs, dentry) == AGENTFS_OWNER_SIDECAR) {
+ 		struct dentry *sidecar_root = ofs->sidecar_layer->mnt->mnt_root;
+ 		struct dentry *sidecar_parent;
+diff --git a/fs/overlayfs/readdir.c b/fs/overlayfs/readdir.c
+index 4fe8ac817..e67ccf174 100644
+--- a/fs/overlayfs/readdir.c
++++ b/fs/overlayfs/readdir.c
+@@ -27,6 +27,7 @@ struct ovl_cache_entry {
+ 	bool is_upper;
+ 	bool is_whiteout;
+ 	bool check_xwhiteout;
++	bool in_sidecar;	/* the sidecar has a non-whiteout entry */
+ 	char name[];
+ };
+ 
+@@ -50,6 +51,7 @@ struct ovl_readdir_data {
+ 	bool is_upper;
+ 	bool d_type_supported;
+ 	bool in_xwhiteouts_dir;
++	bool sidecar_pass;	/* reading the sidecar directory itself */
+ };
+ 
+ struct ovl_dir_file {
+@@ -167,6 +169,7 @@ static struct ovl_cache_entry *ovl_cache_entry_new(struct ovl_readdir_data *rdd,
+ 	p->is_whiteout = false;
+ 	/* Defer check for overlay.whiteout to ovl_iterate() */
+ 	p->check_xwhiteout = rdd->in_xwhiteouts_dir && d_type == DT_REG;
++	p->in_sidecar = false;
+ 
+ 	if (d_type == DT_CHR) {
+ 		p->next_maybe_whiteout = rdd->first_maybe_whiteout;
+@@ -322,7 +325,7 @@ static bool ovl_fill_sidecar(struct dir_context *ctx, const char *name,
+ 		p->real_ino = ino;
+ 		p->ino = ino;
+ 		p->is_upper = true;
+-		return true;
++		goto sidecar_entry;
+ 	}
+ 	list_for_each_entry(p, rdd->list, l_node) {
+ 		if (p->len == namelen && !strncmp(p->name, name, namelen)) {
+@@ -330,11 +333,44 @@ static bool ovl_fill_sidecar(struct dir_context *ctx, const char *name,
+ 			p->real_ino = ino;
+ 			p->ino = ino;
+ 			p->is_upper = true;
+-			return true;
++			goto sidecar_entry;
+ 		}
+ 	}
+ 
+-	return ovl_cache_entry_add_rb(rdd, name, namelen, ino, d_type);
++	if (!ovl_cache_entry_add_rb(rdd, name, namelen, ino, d_type))
++		return false;
++	if (!rdd->sidecar_pass)
++		return true;
++	p = ovl_cache_entry_find(rdd->root, name, namelen);
++sidecar_entry:
++	if (rdd->sidecar_pass && p)
++		p->in_sidecar = true;
++	return true;
++}
++
++/*
++ * A sidecar entry met an upper whiteout of the same name. As in lookup, for a
++ * name the sidecar owns that whiteout is the restore mask for an older lower
++ * version, and the sidecar entry is the rebuilt name. For any other name, such
++ * as stale sidecar bytes after a restore reset the routes and before userspace
++ * removed them, the whiteout still hides the name. Classify after the passes,
++ * holding no real directory lock, as lookup does.
++ */
++static void ovl_unmask_sidecar_owned(struct ovl_fs *ofs, struct dentry *dir,
++				     struct list_head *list)
++{
++	struct agentfs_policy_result res;
++	struct ovl_cache_entry *p;
++
++	list_for_each_entry(p, list, l_node) {
++		struct qstr name = QSTR_INIT(p->name, p->len);
++
++		if (!p->in_sidecar || !p->is_whiteout)
++			continue;
++		agentfs_classify_child(ofs, dir, &name, &res);
++		if (res.owner == AGENTFS_OWNER_SIDECAR)
++			p->is_whiteout = false;
++	}
+ }
+ 
+ static int ovl_check_whiteouts(const struct path *path, struct ovl_readdir_data *rdd)
+@@ -428,6 +464,7 @@ static int ovl_dir_read_merged(struct dentry *dentry, struct list_head *list,
+ 	};
+ 	int idx, next;
+ 	const struct ovl_layer *layer;
++	bool sidecar_read = false;
+ 
+ 	for (idx = 0; idx != -1; idx = next) {
+ 		next = ovl_path_next(idx, dentry, &realpath, &layer);
+@@ -498,7 +535,10 @@ static int ovl_dir_read_merged(struct dentry *dentry, struct list_head *list,
+ 			rdd.is_upper = true;
+ 			rdd.in_xwhiteouts_dir = false;
+ 			rdd.ctx.actor = ovl_fill_sidecar;
++			rdd.sidecar_pass = true;
+ 			err = ovl_dir_read(&realpath, &rdd);
++			rdd.sidecar_pass = false;
++			sidecar_read = true;
+ 			rdd.ctx.actor = ovl_fill_merge;
+ 			dput(sidecar_dir);
+ 		}
+@@ -524,6 +564,8 @@ static int ovl_dir_read_merged(struct dentry *dentry, struct list_head *list,
+ 			err = PTR_ERR(persistent);
+ 		}
+ 	}
++	if (!err && sidecar_read)
++		ovl_unmask_sidecar_owned(ofs, dentry, list);
+ 
+ 	return err;
+ }
+-- 
+2.43.0
+

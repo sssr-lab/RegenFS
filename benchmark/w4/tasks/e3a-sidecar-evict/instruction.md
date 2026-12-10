@@ -1,0 +1,1 @@
+W4 E3A task `e3a-sidecar-evict`: 140 cold objects fill the 128 routes, then four large objects rewritten every step displace four cold routes; restores to after and to before that eviction. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

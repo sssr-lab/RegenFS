@@ -1,0 +1,101 @@
+{
+ "branches": {
+  "1": {
+   "start": 6,
+   "steps": [
+    {
+     "arguments": {
+      "command": "python3 /app/gen.py present"
+     },
+     "tool": "bash"
+    },
+    {
+     "arguments": {
+      "command": "make -C /app -j2 && /app/build/prog"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  },
+  "2": {
+   "start": 5,
+   "steps": [
+    {
+     "arguments": {
+      "command": "python3 /app/gen.py present"
+     },
+     "tool": "bash"
+    },
+    {
+     "arguments": {
+      "command": "python3 /app/gen.py hot 1 && make -C /app -j2 && /app/build/prog"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "#!/usr/bin/env python3\n\"\"\"E3A eviction workload: cold objects fill the routes, then a few large ones are rewritten every step.\n\nEach object holds one array in section cold or hot; main.c walks both sections\nthrough the linker's __start_/__stop_ symbols, so main.o stays small and the\nprogram's line covers every linked object.\n\"\"\"\nimport hashlib\nimport json\nfrom pathlib import Path\nimport sys\n\nSRC, BUILD, COLD, HOT = Path('/app/src'), Path('/app/build'), 140, 4\nMAIN = '''#include <stdio.h>\nextern const char __start_cold[], __stop_cold[];\nextern const char __start_hot[] __attribute__((weak)), __stop_hot[] __attribute__((weak));\nint main(void) {\n    long count = 0, sum = 0;\n    for (const char *p = __start_cold; p < __stop_cold; p += 12288) count++, sum += *p;\n    for (const char *p = __start_hot; p < __stop_hot; p += 2097152) count++, sum += *p;\n    printf(\"OBJECTS=%ld SUM=%ld\\\\n\", count, sum);\n    return 0;\n}\n'''\n\n\ndef write(name, text):\n    SRC.mkdir(exist_ok=True)\n    (SRC / name).write_text(text)\n\n\nif sys.argv[1] == 'cold':\n    for i in range(COLD):\n        write('c%03d.c' % i, '__attribute__((section(\"cold\"))) const char cold_%03d[12288] = {%d};\\n' % (i, i % 127 + 1))\n    write('main.c', MAIN)\nelif sys.argv[1] == 'hot':\n    for i in range(HOT):\n        write('h%d.c' % i, '__attribute__((section(\"hot\"))) const char hot_%d[2097152] = {%d};\\n' % (i, int(sys.argv[2])))\nelif sys.argv[1] == 'present':\n    # Evidence after a restore: the objects present and their content.\n    found = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(BUILD.glob('*.o'))}\n    print('PRESENT_OBJECTS=' + json.dumps(dict(\n        cold=[name for name in found if name.startswith('c')], hot=[name for name in found if name.startswith('h')],\n        sha256=found), sort_keys=True))\n",
+    "path": "/app/gen.py"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "SRCS := $(sort $(wildcard src/*.c))\nOBJS := $(patsubst src/%.c,build/%.o,$(SRCS))\n.PHONY: all\nall: build/prog\nbuild:\n\tmkdir -p build\nbuild/%.o: src/%.c | build\n\tgcc -c $< -o $@\nbuild/prog: $(OBJS)\n\tgcc $(OBJS) -o $@\n",
+    "path": "/app/Makefile"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "command": "python3 /app/gen.py cold && make -C /app -j2 && /app/build/prog"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "/app/build/prog"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "/app/build/prog"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /app/gen.py hot 1 && make -C /app -j2 && /app/build/prog"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /app/gen.py hot 2 && make -C /app -j2 && /app/build/prog"
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "python3 /app/gen.py hot 3 && make -C /app -j2 && /app/build/prog"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

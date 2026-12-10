@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] perf(overlayfs): release a pivot's discarded layers after one expedited grace period, and drop a successful switch's path references
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/fs/overlayfs/checkpoint.c b/fs/overlayfs/checkpoint.c
+index 068800641..c06ffd494 100644
+--- a/fs/overlayfs/checkpoint.c
++++ b/fs/overlayfs/checkpoint.c
+@@ -184,8 +184,11 @@ static int ovl_checkpoint_hold(struct super_block *sb,
+ 	/* A path walk may hold a dying inode under RCU without a dentry
+ 	 * reference or an active stack reader. Drain it before replacing the
+ 	 * layer array: RCU callbacks fail their try-read and leave RCU.
++	 * Expedited: the same wait for every RCU reader already running, with
++	 * the readers prodded by IPI instead of a normal grace period (several
++	 * jiffies) with switch_lock and stack_lock held.
+ 	 */
+-	synchronize_rcu();
++	synchronize_rcu_expedited();
+ 	return 0;
+ }
+ 
+diff --git a/fs/overlayfs/hot_switch.c b/fs/overlayfs/hot_switch.c
+index d62a2d9be..29a13f73a 100644
+--- a/fs/overlayfs/hot_switch.c
++++ b/fs/overlayfs/hot_switch.c
+@@ -159,8 +159,10 @@ int ovl_check_quiescence_flags(struct super_block *sb, unsigned int flags)
+ 	/* A path walk may hold a dying inode under RCU without a dentry reference
+ 	 * or an active stack reader. Drain it before replacing the layer array:
+ 	 * RCU callbacks fail their try-read and leave RCU before retrying lookup.
++	 * Expedited, as in ovl_checkpoint_hold(): the same wait for every RCU
++	 * reader already running, without a normal grace period under the locks.
+ 	 */
+-	synchronize_rcu();
++	synchronize_rcu_expedited();
+ 
+ 	return 0;
+ }
+@@ -371,6 +373,47 @@ static void ovl_switch_root(struct super_block *sb,
+ 	root_oi->oe = new_oe;
+ }
+ 
++/*
++ * Release the traps and mounts of layers that no published stack references:
++ * the layers a restore pops, an old stack a switch replaces, or a new stack
++ * that was never published. Called with switch_lock and stack_lock held.
++ *
++ * Layer mounts are long-term private clones. kern_unmount() makes one
++ * short-term and waits for an RCU grace period before it drops the reference,
++ * so that a concurrent mntput() which still saw it long-term (and skipped the
++ * final-reference check) has finished. Called once per layer, a restore that
++ * popped N layers or a switch that replaced an N-layer stack slept N grace
++ * periods. kern_unmount_array() makes every mount short-term, waits for one
++ * (expedited) grace period and then drops the references, as ovl_free_fs()
++ * does at unmount: each mount still loses its last long-term reference only
++ * after a full grace period that began after it became short-term.
++ *
++ * Nothing else relied on those grace periods: the old layer array and root
++ * entry are read only under stack_lock, which the caller holds for writing,
++ * and RCU path walks that could still reach a dying inode were drained under
++ * it before the stack changed (ovl_check_quiescence()). A restore still frees
++ * the old array and root entry after this grace period, as before.
++ *
++ * The layer array is reused as the mount array (upstream ovl_free_fs() reuses
++ * config.lowerdirs the same way): slot i is written only after layer i has
++ * been read, and lies within layers 0..i. A layer without a mount has NULL,
++ * which kern_unmount_array() skips.
++ */
++void ovl_release_layers(struct ovl_layer *layers, unsigned int numlayer)
++{
++	struct vfsmount **mounts = (struct vfsmount **)layers;
++	unsigned int i;
++
++	BUILD_BUG_ON(sizeof(*mounts) > sizeof(*layers));
++	for (i = 0; i < numlayer; i++) {
++		struct vfsmount *mnt = layers[i].mnt;
++
++		iput(layers[i].trap);
++		mounts[i] = mnt;
++	}
++	kern_unmount_array(mounts, numlayer);
++}
++
+ /*
+  * Free old layer stack (mounts + traps + array).
+  * Called after switch completes.
+@@ -378,13 +421,7 @@ static void ovl_switch_root(struct super_block *sb,
+ static void ovl_free_old_stack(struct ovl_layer *old_layers,
+ 			       unsigned int old_numlayer)
+ {
+-	unsigned int i;
+-
+-	for (i = 0; i < old_numlayer; i++) {
+-		iput(old_layers[i].trap);
+-		if (old_layers[i].mnt)
+-			kern_unmount(old_layers[i].mnt);
+-	}
++	ovl_release_layers(old_layers, old_numlayer);
+ 	kvfree(old_layers);
+ }
+ 
+@@ -898,7 +935,8 @@ long ovl_hot_switch_ioctl(struct file *file, unsigned int cmd,
+ 	if (copy_to_user(uarg, &hdr, sizeof(hdr)))
+ 		err = -EFAULT;
+ 
+-	goto out_free_payload;
++	/* The new stack holds its own references; drop the resolved paths'. */
++	goto out_cleanup;
+ 
+ out_free_lowerdirs:
+ 	kfree(new_workdir_str);
+diff --git a/fs/overlayfs/overlayfs.h b/fs/overlayfs/overlayfs.h
+index c737cd77d..6e6219d34 100644
+--- a/fs/overlayfs/overlayfs.h
++++ b/fs/overlayfs/overlayfs.h
+@@ -1062,6 +1062,7 @@ long ovl_restore_ioctl(struct file *file, unsigned int cmd,
+ int ovl_check_quiescence(struct super_block *sb);
+ #define OVL_QUIESCE_SKIP_SIDECAR	(1 << 0)
+ int ovl_check_quiescence_flags(struct super_block *sb, unsigned int flags);
++void ovl_release_layers(struct ovl_layer *layers, unsigned int numlayer);
+ 
+ /* util.c — overlap validation */
+ int ovl_validate_layer_overlap(struct ovl_fs *ofs, struct dentry *new_upper,
+diff --git a/fs/overlayfs/restore.c b/fs/overlayfs/restore.c
+index 95be418a9..0b6a855a8 100644
+--- a/fs/overlayfs/restore.c
++++ b/fs/overlayfs/restore.c
+@@ -482,10 +482,7 @@ long ovl_restore_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+ 		hdr.generation = ofs->stack_gen;
+ 
+ 		/* Excluded-reader cleanup: release popped layers */
+-		for (i = 0; i < old_cut; i++) {
+-			iput(old_layers_ptr[i].trap);
+-			kern_unmount(old_layers_ptr[i].mnt);
+-		}
++		ovl_release_layers(old_layers_ptr, old_cut);
+ 		kvfree(old_layers_ptr);
+ 
+ 		dput(old_root_upper);
+-- 
+2.43.0
+

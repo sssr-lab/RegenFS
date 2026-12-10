@@ -1,0 +1,266 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(branchfs): propagate directory enumeration errors
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/branch.rs b/src/branch.rs
+index 4e6d6c4..721b44a 100644
+--- a/src/branch.rs
++++ b/src/branch.rs
+@@ -1115,16 +1115,19 @@ impl BranchManager {
+         let mut names = HashSet::new();
+ 
+         let delta_dir = branch.files_dir.join(rel_path.trim_start_matches('/'));
+-        if let Ok(dir) = fs::read_dir(&delta_dir) {
+-            for entry in dir.flatten() {
+-                names.insert(entry.file_name().to_string_lossy().to_string());
+-            }
+-        }
+-
+         let inherited_dir = self.inherited_source_path(branch, rel_path);
+-        if let Ok(dir) = fs::read_dir(&inherited_dir) {
+-            for entry in dir.flatten() {
+-                names.insert(entry.file_name().to_string_lossy().to_string());
++        let opaque = branch.namespace.read().opaque_dirs.iter()
++            .any(|directory| at_or_below(rel_path, directory));
++        for (directory, inherited) in [(delta_dir, false), (inherited_dir, true)] {
++            if inherited && opaque { continue; }
++            let entries = match fs::read_dir(directory) {
++                Ok(entries) => entries,
++                // An optional layer need not contain this visible directory.
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
++                Err(error) => return Err(error.into()),
++            };
++            for entry in entries {
++                names.insert(entry?.file_name().to_string_lossy().to_string());
+             }
+         }
+ 
+@@ -2226,3 +2229,51 @@ mod hardlink_publication_tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ }
++
++#[cfg(test)]
++mod opaque_directory_listing_tests {
++    use super::*;
++
++    struct Fixture { root: PathBuf, manager: BranchManager }
++    impl Fixture {
++        fn new() -> Self {
++            let root=std::env::temp_dir().join(format!("branchfs-opaque-listing-{}",uuid::Uuid::new_v4()));
++            let base=root.join("base");fs::create_dir_all(&base).unwrap();
++            fs::write(base.join("p"),b"inherited file").unwrap();
++            let manager=BranchManager::new(root.join("store"),base,root.join("work"),None).unwrap();
++            manager.remove_entry("main","/p",false).unwrap();
++            let uid=unsafe{libc::geteuid()};let gid=unsafe{libc::getegid()};
++            manager.create_entry("main","/p",EntryKind::Directory,0o750,uid,gid).unwrap();
++            manager.create_entry("main","/p/new",EntryKind::File,0o640,uid,gid).unwrap();
++            manager.create_entry("main","/p/deep",EntryKind::Directory,0o750,uid,gid).unwrap();
++            manager.create_entry("main","/p/deep/child",EntryKind::File,0o640,uid,gid).unwrap();
++            assert!(manager.with_branch("main",|branch|Ok(branch.namespace.read().opaque_dirs.contains("/p"))).unwrap());
++            Self { root, manager }
++        }
++    }
++    impl Drop for Fixture {fn drop(&mut self){let _=fs::remove_dir_all(&self.root);}}
++
++    #[test]
++    fn directory_errors_opaque_file_replacement_lists_root_and_descendants() {
++        let fixture=Fixture::new();
++        assert_eq!(fixture.manager.collect_dir_names("main","/p").unwrap(),
++            HashSet::from(["new".into(),"deep".into()]));
++        assert_eq!(fixture.manager.collect_dir_names("main","/p/deep").unwrap(),
++            HashSet::from(["child".into()]));
++        assert_eq!(fs::read(fixture.root.join("base/p")).unwrap(),b"inherited file");
++    }
++
++    #[test]
++    fn directory_errors_opaque_file_replacement_forks_visible_tree() {
++        let fixture=Fixture::new();
++        fixture.manager.create_branch("snapshot","main").unwrap();
++        assert_eq!(fixture.manager.collect_dir_names("snapshot","/p").unwrap(),
++            HashSet::from(["new".into(),"deep".into()]));
++        assert_eq!(fixture.manager.collect_dir_names("snapshot","/p/deep").unwrap(),
++            HashSet::from(["child".into()]));
++        let inherited=fixture.root.join("store/branches/snapshot/inherited/p");
++        assert!(inherited.is_dir());assert!(inherited.join("new").is_file());
++        assert!(inherited.join("deep/child").is_file());
++        assert_eq!(fs::read(fixture.root.join("base/p")).unwrap(),b"inherited file");
++    }
++}
+diff --git a/src/fs.rs b/src/fs.rs
+index 849df3a..3b1d35a 100644
+--- a/src/fs.rs
++++ b/src/fs.rs
+@@ -863,7 +863,10 @@ impl Filesystem for BranchFs {
+                 }
+ 
+                 let inode_prefix = format!("/@{}", branch);
+-                let mut entries = self.collect_readdir_entries(&branch, "/", ino, &inode_prefix);
++                let mut entries = match self.collect_readdir_entries(&branch, "/", ino, &inode_prefix) {
++                    Ok(entries) => entries,
++                    Err(error) => { reply.error(Self::namespace_errno(error)); return; }
++                };
+ 
+                 // Add .branchfs_ctl
+                 let ctl_ino = self.get_or_create_branch_ctl_ino(&branch);
+@@ -886,7 +889,10 @@ impl Filesystem for BranchFs {
+                 }
+ 
+                 let inode_prefix = format!("/@{}", branch);
+-                let entries = self.collect_readdir_entries(&branch, &rel_path, ino, &inode_prefix);
++                let entries = match self.collect_readdir_entries(&branch, &rel_path, ino, &inode_prefix) {
++                    Ok(entries) => entries,
++                    Err(error) => { reply.error(Self::namespace_errno(error)); return; }
++                };
+ 
+                 for (i, (e_ino, kind, name)) in
+                     entries.into_iter().enumerate().skip(offset as usize)
+@@ -905,7 +911,10 @@ impl Filesystem for BranchFs {
+                 }
+ 
+                 let branch_name = self.get_branch_name();
+-                let mut entries = self.collect_readdir_entries(&branch_name, "/", ino, "");
++                let mut entries = match self.collect_readdir_entries(&branch_name, "/", ino, "") {
++                    Ok(entries) => entries,
++                    Err(error) => { reply.error(Self::namespace_errno(error)); return; }
++                };
+ 
+                 // Add .branchfs_ctl
+                 entries.push((CTL_INO, FileType::RegularFile, CTL_FILE.to_string()));
+@@ -945,7 +954,10 @@ impl Filesystem for BranchFs {
+                 }
+ 
+                 let branch_name = self.get_branch_name();
+-                let entries = self.collect_readdir_entries(&branch_name, rp2, ino, "");
++                let entries = match self.collect_readdir_entries(&branch_name, rp2, ino, "") {
++                    Ok(entries) => entries,
++                    Err(error) => { reply.error(Self::namespace_errno(error)); return; }
++                };
+ 
+                 if self.is_stale() {
+                     reply.error(libc::ESTALE);
+diff --git a/src/fs_helpers.rs b/src/fs_helpers.rs
+index 05daf8a..acea2af 100644
+--- a/src/fs_helpers.rs
++++ b/src/fs_helpers.rs
+@@ -151,17 +151,15 @@ impl BranchFs {
+         rel_path: &str,
+         ino: u64,
+         inode_prefix: &str,
+-    ) -> Vec<(u64, FileType, String)> {
++    ) -> crate::error::Result<Vec<(u64, FileType, String)>> {
+         let mut entries = vec![
+             (ino, FileType::Directory, ".".to_string()),
+             (ino, FileType::Directory, "..".to_string()),
+         ];
+ 
+         // Collect all candidate names from the branch delta + inherited view.
+-        let mut candidates: Vec<String> = match self.manager.collect_dir_names(branch, rel_path) {
+-            Ok(names) => names.into_iter().collect(),
+-            Err(_) => return entries,
+-        };
++        let mut candidates: Vec<String> = self.manager.collect_dir_names(branch, rel_path)?
++            .into_iter().collect();
+         // Sort for deterministic readdir ordering across paged calls.
+         candidates.sort();
+ 
+@@ -198,6 +196,94 @@ impl BranchFs {
+             entries.push((child_ino, kind, name));
+         }
+ 
+-        entries
++        Ok(entries)
++    }
++}
++
++#[cfg(all(test, target_os = "linux"))]
++mod directory_error_tests {
++    use super::*;
++    use crate::branch::BranchManager;
++    use crate::error::BranchError;
++    use std::fs::{self, File};
++    use std::path::PathBuf;
++    use std::sync::Arc;
++
++    struct Fixture { root: PathBuf, manager: Arc<BranchManager>, fs: BranchFs }
++    impl Fixture {
++        fn new() -> Self {
++            let root=std::env::temp_dir().join(format!("branchfs-directory-errors-{}",uuid::Uuid::new_v4()));
++            let base=root.join("base");fs::create_dir_all(base.join("nested")).unwrap();
++            fs::write(base.join("nested/file"),b"fixed").unwrap();
++            let manager=Arc::new(BranchManager::new(root.join("store"),base,root.join("work"),None).unwrap());
++            let mount=root.join("mount");manager.set_mount_branch(&mount,"main");
++            let fs=BranchFs::new(manager.clone(),mount,false);
++            Self { root, manager, fs }
++        }
++    }
++    impl Drop for Fixture {fn drop(&mut self){let _=fs::remove_dir_all(&self.root);}}
++
++    fn isolated_child(name: &str) -> bool {
++        const KEY: &str="BRANCHFS_DIRECTORY_ERROR_CHILD";
++        if std::env::var(KEY).as_deref()==Ok(name) {return true;}
++        let output=std::process::Command::new(std::env::current_exe().unwrap())
++            .args(["--exact",name,"--nocapture"]).env(KEY,name).output().unwrap();
++        assert!(output.status.success(),"isolated child failed:\n{}\n{}",
++            String::from_utf8_lossy(&output.stdout),String::from_utf8_lossy(&output.stderr));
++        false
++    }
++    fn exhaust_descriptors() -> Vec<File> {
++        let mut limit=libc::rlimit {rlim_cur:0,rlim_max:0};
++        assert_eq!(unsafe{libc::getrlimit(libc::RLIMIT_NOFILE,&mut limit)},0);
++        limit.rlim_cur=64.min(limit.rlim_max);
++        assert_eq!(unsafe{libc::setrlimit(libc::RLIMIT_NOFILE,&limit)},0);
++        let mut files=Vec::new();
++        loop {match File::open("/dev/null") {
++            Ok(file)=>files.push(file),
++            Err(error)=>{assert_eq!(error.raw_os_error(),Some(libc::EMFILE));break;}
++        }}
++        files
++    }
++
++    #[test]
++    fn directory_errors_emfile_manager_does_not_return_empty_layer() {
++        if !isolated_child("fs_helpers::directory_error_tests::directory_errors_emfile_manager_does_not_return_empty_layer"){return;}
++        let fixture=Fixture::new();let _files=exhaust_descriptors();
++        let result=fixture.manager.collect_dir_names("main","/nested");
++        assert!(matches!(result,Err(BranchError::Io(ref e)) if e.raw_os_error()==Some(libc::EMFILE)),
++            "directory read must propagate EMFILE, got {result:?}");
++    }
++
++    #[test]
++    fn directory_errors_emfile_fuse_listing_does_not_return_dots() {
++        if !isolated_child("fs_helpers::directory_error_tests::directory_errors_emfile_fuse_listing_does_not_return_dots"){return;}
++        let fixture=Fixture::new();let _files=exhaust_descriptors();
++        let result=fixture.fs.collect_readdir_entries("main","/nested",7,"");
++        assert!(matches!(result,Err(BranchError::Io(ref e)) if e.raw_os_error()==Some(libc::EMFILE)),
++            "FUSE listing must propagate EMFILE, got {result:?}");
++    }
++
++    #[test]
++    fn directory_errors_missing_delta_layer_keeps_inherited_names() {
++        let fixture=Fixture::new();
++        let names=fixture.manager.collect_dir_names("main","/nested").unwrap();
++        assert_eq!(names,std::collections::HashSet::from(["file".into()]));
++        let entries=fixture.fs.collect_readdir_entries("main","/nested",7,"").unwrap();
++        assert_eq!(entries.into_iter().map(|(_,_,name)|name).collect::<Vec<_>>(),[".","..","file"]);
++        let delta=fixture.root.join("store/branches/main/files/newdir");
++        fs::create_dir(&delta).unwrap();fs::write(delta.join("newfile"),b"delta only").unwrap();
++        assert_eq!(fixture.manager.collect_dir_names("main","/newdir").unwrap(),
++            std::collections::HashSet::from(["newfile".into()]));
++        let entries=fixture.fs.collect_readdir_entries("main","/newdir",8,"").unwrap();
++        assert_eq!(entries.into_iter().map(|(_,_,name)|name).collect::<Vec<_>>(),[".","..","newfile"]);
++    }
++
++    #[test]
++    fn directory_errors_non_directory_layer_is_not_absent() {
++        let fixture=Fixture::new();
++        fs::write(fixture.root.join("store/branches/main/files/nested"),b"obstruction").unwrap();
++        let result=fixture.manager.collect_dir_names("main","/nested");
++        assert!(matches!(result,Err(BranchError::Io(ref e)) if e.raw_os_error()==Some(libc::ENOTDIR)),
++            "wrong-type directory layer must fail, got {result:?}");
+     }
+ }

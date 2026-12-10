@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "identity": "swe-marathon:rust-c-compiler",
+  "id": "rust-original-verifier-bootstrap-v1",
+  "entrypoint_sha256": "633025d61592f133958fd2efbe40d9a6cfdedcae3804623814dd4838420e47e5",
+  "hook": "rust-c-compiler.sh",
+  "function": "agentfs_task_verifier_bootstrap",
+  "required_network": "bridge",
+  "phases": [
+    "apt_sources",
+    "apt_update",
+    "network_dependencies"
+  ],
+  "parameters": {
+    "apt_mirror": ""
+  },
+  "scope": "private original verifier preparation only; 120s strict apt preflight and original GitHub/Cargo prerequisites share the verifier deadline",
+  "score_receipt": {
+    "artifact": "metrics.json",
+    "field": "reward",
+    "combine": "minimum"
+  },
+  "hook_sha256": "ad2e1e47abdbc28747a66ea71345ecb2502af8cfcd0ec5419dbd03316d87d409"
+}

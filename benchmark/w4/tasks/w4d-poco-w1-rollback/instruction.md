@@ -1,0 +1,1 @@
+W4 W4D task `w4d-poco-w1-rollback`: the commit replay of `w4d-poco-w1` to step 10, then a restore to the point after step 5 and that step's build and third call again (testsuite runners built, not run). A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

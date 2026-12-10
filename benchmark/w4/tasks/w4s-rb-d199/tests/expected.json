@@ -1,0 +1,23 @@
+{
+ "operations": [
+  {
+   "active": 0,
+   "file_bytes": 4096,
+   "files": 200,
+   "op": "setup-files"
+  },
+  {
+   "file_bytes": 4096,
+   "index": 0,
+   "op": "touch-file",
+   "step": 1
+  },
+  {
+   "file_bytes": 4096,
+   "index": 1,
+   "op": "touch-file",
+   "step": 2
+  }
+ ],
+ "seed": 20261028
+}

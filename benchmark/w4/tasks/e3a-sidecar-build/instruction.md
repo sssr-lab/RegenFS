@@ -1,0 +1,1 @@
+W4 E3A task `e3a-sidecar-build`: sources return to the first build and the build runs again (sidecar artifacts may be rebuilt). A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

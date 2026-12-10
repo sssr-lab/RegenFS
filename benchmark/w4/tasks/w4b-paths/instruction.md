@@ -1,0 +1,1 @@
+W4 W4B task `w4b-paths`: fio over block sizes, small files over counts, traversal, git status, and the full build and tests of git and ripgrep, five times each in one tool call. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

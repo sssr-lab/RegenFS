@@ -1,0 +1,1385 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] fix(contextfs): record and restore POSIX timestamps on Linux
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/cas/bootstrap.cpp b/src/cas/bootstrap.cpp
+index c478289..d4c021b 100644
+--- a/src/cas/bootstrap.cpp
++++ b/src/cas/bootstrap.cpp
+@@ -12,6 +12,21 @@ namespace cas {
+ 
+ namespace fs = std::filesystem;
+ 
++FileTimes source_times(const std::string& path) {
++    FileTimes times;
++#ifdef __linux__
++    struct stat st{};
++    if (::lstat(path.c_str(), &st) == 0) {
++        times.atime_ns = timespec_to_ns(st.st_atim.tv_sec, st.st_atim.tv_nsec);
++        times.mtime_ns = timespec_to_ns(st.st_mtim.tv_sec, st.st_mtim.tv_nsec);
++        times.ctime_ns = timespec_to_ns(st.st_ctim.tv_sec, st.st_ctim.tv_nsec);
++    }
++#else
++    (void)path;
++#endif
++    return times;
++}
++
+ static bool is_reserved_root_name(const std::string& name) {
+     return name == ".agentvfs-store" || name == ".agentvfs-control";
+ }
+@@ -141,13 +156,15 @@ Bootstrap::IngestResult Bootstrap::ingest_entry(
+             return IngestResult::Missing;
+ 
+         uint32_t mode = encode_mode(st.type(), st.permissions());
++        // Read before the content below, which may advance the source atime.
++        const FileTimes times = source_times(source_abspath);
+         // NOTE: no inode_map_.set() here. Source-side (dev, ino) keys are never
+         // consulted: the BPF probe reads dev/ino from the FUSE-delivered inode
+         // (mount-side), and policy.install populates inode_map_ via a mount-path
+         // lstat. Inserting source-side keys would be dead state.
+ 
+         if (st.type() == fs::file_type::directory) {
+-            wt_.insert_source(vpath, {EntryKind::Tree, ZERO_HASH, mode});
++            wt_.insert_source(vpath, {EntryKind::Tree, ZERO_HASH, mode, 0, times});
+             return IngestResult::Inserted;
+         }
+ 
+@@ -166,7 +183,7 @@ Bootstrap::IngestResult Bootstrap::ingest_entry(
+                 if (error.empty()) error = "write symlink blob returned zero hash";
+                 return IngestResult::Failed;
+             }
+-            wt_.insert_source(vpath, {EntryKind::Symlink, h, mode});
++            wt_.insert_source(vpath, {EntryKind::Symlink, h, mode, 0, times});
+             return IngestResult::Inserted;
+         }
+ 
+@@ -207,11 +224,11 @@ Bootstrap::IngestResult Bootstrap::ingest_entry(
+             uint64_t id = source_ids_.count(vpath) ? source_ids_.at(vpath) : allocate_object_id();
+             auto group = source_groups_.find(id);
+             if (group == source_groups_.end()) {
+-                wt_.insert_source(vpath, {EntryKind::Blob, h, mode, id});
++                wt_.insert_source(vpath, {EntryKind::Blob, h, mode, id, times});
+             } else {
+                 for (const auto& alias : group->second) {
+                     if (!source_blocked(alias) && !wt_.lookup_raw(alias))
+-                        wt_.insert_source(alias, {EntryKind::Blob, h, mode, id});
++                        wt_.insert_source(alias, {EntryKind::Blob, h, mode, id, times});
+                 }
+             }
+             return IngestResult::Inserted;
+diff --git a/src/cas/bootstrap.h b/src/cas/bootstrap.h
+index c95910d..b4ba043 100644
+--- a/src/cas/bootstrap.h
++++ b/src/cas/bootstrap.h
+@@ -10,6 +10,10 @@
+ 
+ namespace cas {
+ 
++// The lstat times of a source path, so an imported entry keeps the timestamps
++// it has in the source tree. Zero when unavailable (and off Linux, as before).
++FileTimes source_times(const std::string& path);
++
+ class Bootstrap {
+ public:
+     Bootstrap(std::string source_root,
+diff --git a/src/cas/branch_merge.cpp b/src/cas/branch_merge.cpp
+index 7ad7921..1f9548a 100644
+--- a/src/cas/branch_merge.cpp
++++ b/src/cas/branch_merge.cpp
+@@ -226,6 +226,8 @@ MergeResult merge_trees(
+             selected->object_id = allocate_object_id();
+         apply_state(result.merged, path, selected);
+     }
++    // The merge publishes onto the target, whose root directory it keeps.
++    result.merged.set_root_times(target.root_times());
+     return result;
+ }
+ 
+diff --git a/src/cas/daemon.cpp b/src/cas/daemon.cpp
+index e2119b2..e803eed 100644
+--- a/src/cas/daemon.cpp
++++ b/src/cas/daemon.cpp
+@@ -171,6 +171,7 @@ bool Daemon::initialize() {
+     Hash current;
+     bool fresh_mount = !refs_.read_main(current);
+     if (fresh_mount) {
++        main_branch_->wt.set_root_times(source_times(source_root_));
+         std::vector<Hash> written;
+         Hash empty_tree = serialize_working_tree(main_branch_->wt, store_, written);
+         if (empty_tree == ZERO_HASH) return false;
+@@ -340,7 +341,7 @@ bool Daemon::flush_live_file(LiveFileState& file, WorkingTree& wt) {
+     Hash blob = store_.write_blob(data);
+     if (blob == ZERO_HASH) return false;
+     auto next = std::make_unique<WriteBuffer>(blob, data.size());
+-    wt.update_file(file.object_id, blob, file.mode);
++    wt.update_file(file.object_id, blob, file.mode, file.times);
+     file.base_blob = blob;
+     file.base_size = data.size();
+     file.base_cache = std::move(data);
+diff --git a/src/cas/daemon.h b/src/cas/daemon.h
+index 994009e..b1274df 100644
+--- a/src/cas/daemon.h
++++ b/src/cas/daemon.h
+@@ -53,6 +53,8 @@ struct LiveFileState {
+     std::vector<uint8_t> base_cache;
+     bool base_cache_loaded = false;
+     std::unique_ptr<WriteBuffer> write_buf;
++    // Authoritative while open, like mode; written back to the WT with content.
++    FileTimes times;
+ };
+ 
+ struct FhState {
+diff --git a/src/cas/object_store.cpp b/src/cas/object_store.cpp
+index 464443e..27e4476 100644
+--- a/src/cas/object_store.cpp
++++ b/src/cas/object_store.cpp
+@@ -92,7 +92,7 @@ void ObjectStore::set_last_error(std::string error) const {
+ }
+ 
+ bool ObjectStore::init_layout() {
+-    constexpr char version[] = "contextfs-hardlink-v1\n";
++    constexpr char version[] = "contextfs-times-v1\n";
+     const std::string version_path = store_root_ + "/version";
+     std::error_code ec;
+     if (fs::exists(store_root_, ec)) {
+@@ -102,7 +102,7 @@ bool ObjectStore::init_layout() {
+             std::string actual((std::istreambuf_iterator<char>(in)), {});
+             if (!in.eof() && in.fail()) return false;
+             if (actual != version) {
+-                set_last_error("incompatible store: expected contextfs-hardlink-v1");
++                set_last_error("incompatible store: expected contextfs-times-v1");
+                 return false;
+             }
+         } else {
+@@ -488,11 +488,11 @@ int ObjectStore::blob_payload_size(const Hash& hash, uint64_t& size_out) const {
+ }
+ 
+ Hash ObjectStore::write_tree(const std::vector<uint8_t>& serialized) {
+-    return write_object("hlnk", serialized.data(), serialized.size());
++    return write_object("tims", serialized.data(), serialized.size());
+ }
+ 
+ bool ObjectStore::read_tree(const Hash& hash, std::vector<uint8_t>& out) {
+-    return read_object(hash, "hlnk", out);
++    return read_object(hash, "tims", out);
+ }
+ 
+ Hash ObjectStore::write_commit(const std::vector<uint8_t>& serialized) {
+diff --git a/src/cas/platform/linux/fuse_adapter.cpp b/src/cas/platform/linux/fuse_adapter.cpp
+index 2f12e79..2d4e627 100644
+--- a/src/cas/platform/linux/fuse_adapter.cpp
++++ b/src/cas/platform/linux/fuse_adapter.cpp
+@@ -125,6 +125,52 @@ static void fill_fast_control_attr(struct stat* st) {
+     st->st_size = 0;
+ }
+ 
++static int64_t realtime_ns() {
++    struct timespec now{};
++    clock_gettime(CLOCK_REALTIME, &now);
++    return timespec_to_ns(now.tv_sec, now.tv_nsec);
++}
++
++static void fill_times(struct stat* st, const FileTimes& times) {
++    st->st_atim = ns_to_timespec(times.atime_ns);
++    st->st_mtim = ns_to_timespec(times.mtime_ns);
++    st->st_ctim = ns_to_timespec(times.ctime_ns);
++}
++
++// Callers below hold the branch checkpoint lock. A directory records each
++// change to its entries like a POSIX directory: its mtime and ctime advance.
++static void touch_directory(BranchContext& br, const std::string& path, int64_t now) {
++    if (path == "/") {
++        auto times = br.wt.root_times();
++        times.mtime_ns = times.ctime_ns = now;
++        br.wt.set_root_times(times);
++        return;
++    }
++    auto entry = br.wt.lookup(path);
++    if (!entry || entry->kind != EntryKind::Tree) return;
++    entry->times.mtime_ns = entry->times.ctime_ns = now;
++    br.wt.insert(path, *entry);
++}
++
++static void touch_parent(BranchContext& br, const std::string& path, int64_t now) {
++    auto slash = path.rfind('/');
++    touch_directory(br, slash == 0 || slash == std::string::npos ? "/" : path.substr(0, slash), now);
++}
++
++// A regular file's times belong to its object, like an inode's: the shared
++// live state (authoritative while open) and every alias change together.
++static FileTimes object_times(Daemon* d, BranchContext& br, const WorkingTreeEntry& entry) {
++    auto file = d->live_file_for_object(entry.object_id, br.branch_id);
++    return file ? file->times : entry.times;
++}
++
++static void set_object_times(Daemon* d, BranchContext& br, uint64_t id, const FileTimes& times) {
++    if (auto file = d->live_file_for_object(id, br.branch_id)) file->times = times;
++    auto names = br.wt.aliases(id);
++    if (names.empty()) return;
++    if (auto entry = br.wt.lookup(names.front())) br.wt.update_file(id, entry->hash, entry->mode, times);
++}
++
+ static size_t bounded_strlen(const char* s, size_t max) {
+     size_t n = 0;
+     while (n < max && s[n] != '\0') n++;
+@@ -144,6 +190,7 @@ static int cas_getattr(const char* path, struct stat* st, struct fuse_file_info*
+         st->st_ino = 1;
+         st->st_mode = S_IFDIR | 0755;
+         st->st_nlink = 2;
++        fill_times(st, resolve_branch(d)->wt.root_times());
+         return 0;
+     }
+     auto handle = fi ? d->get_fh(fi->fh) : nullptr;
+@@ -157,11 +204,13 @@ static int cas_getattr(const char* path, struct stat* st, struct fuse_file_info*
+         st->st_mode = file.mode;
+         st->st_nlink = br->wt.link_count(file.object_id);
+         st->st_size = static_cast<off_t>(file.write_buf->effective_size(file.base_size));
++        fill_times(st, file.times);
+         return 0;
+     }
+     if (!path) return -ENOENT;
+     auto entry = br->wt.lookup(path);
+     if (!entry) return -ENOENT;
++    fill_times(st, entry->times);
+     if (entry->kind == EntryKind::Blob) {
+         st->st_ino = entry->object_id;
+         st->st_mode = S_IFREG | (entry->mode & 07777);
+@@ -169,6 +218,7 @@ static int cas_getattr(const char* path, struct stat* st, struct fuse_file_info*
+         if (auto file = d->live_file_for_object(entry->object_id, br->branch_id)) {
+             st->st_mode = file->mode;
+             st->st_size = static_cast<off_t>(file->write_buf->effective_size(file->base_size));
++            fill_times(st, file->times);
+             return 0;
+         }
+     } else {
+@@ -241,6 +291,7 @@ static int cas_open(const char* path, struct fuse_file_info* fi) {
+         file->object_id = entry->object_id;
+         file->mode = entry->mode;
+         file->base_blob = entry->hash;
++        file->times = entry->times;
+         if (entry->hash != ZERO_HASH) {
+             int error = d->store().blob_payload_size(entry->hash, file->base_size);
+             if (error) return -error;
+@@ -250,6 +301,7 @@ static int cas_open(const char* path, struct fuse_file_info* fi) {
+     if (fi->flags & O_TRUNC) {
+         file->write_buf->truncate(0);
+         ++file->version;
++        file->times.mtime_ns = file->times.ctime_ns = realtime_ns();
+     }
+     return allocate_live_handle(d, br, file, fi);
+ }
+@@ -264,6 +316,7 @@ static int cas_create(const char* path, mode_t mode, struct fuse_file_info* fi)
+     if (br->wt.lookup(path)) return -EEXIST;
+     Hash empty = d->store().write_blob(nullptr, 0);
+     if (empty == ZERO_HASH) return -EIO;
++    const int64_t now = realtime_ns();
+     auto file = std::make_shared<LiveFileState>();
+     file->path = path;
+     file->object_id = allocate_object_id();
+@@ -271,7 +324,9 @@ static int cas_create(const char* path, mode_t mode, struct fuse_file_info* fi)
+     file->base_blob = empty;
+     file->base_cache_loaded = true;
+     file->write_buf = std::make_unique<WriteBuffer>(empty, 0);
+-    br->wt.insert(path, {EntryKind::Blob, empty, file->mode, file->object_id});
++    file->times = {now, now, now};
++    touch_parent(*br, path, now);
++    br->wt.insert(path, {EntryKind::Blob, empty, file->mode, file->object_id, file->times});
+     return allocate_live_handle(d, br, file, fi);
+ }
+ 
+@@ -300,7 +355,10 @@ static int cas_write(const char*, const char* buf, size_t size, off_t offset,
+     auto& file = *s->live;
+     if (s->open_flags & O_APPEND) offset = static_cast<off_t>(file.write_buf->effective_size(file.base_size));
+     file.write_buf->write(offset, reinterpret_cast<const uint8_t*>(buf), size);
+-    if (size) ++file.version;
++    if (size) {
++        ++file.version;
++        file.times.mtime_ns = file.times.ctime_ns = realtime_ns();
++    }
+     return static_cast<int>(size);
+ }
+ 
+@@ -368,17 +426,23 @@ static int cas_truncate(const char* path, off_t length, struct fuse_file_info* f
+     if (!s && !entry) return -ENOENT;
+     if (!s && entry->kind != EntryKind::Blob) return -EISDIR;
+     auto file = s ? s->live : d->live_file_for_object(entry->object_id, br->branch_id);
++    const int64_t now = realtime_ns();
+     if (file) {
++        // ftruncate (and O_TRUNC) always marks the file; truncate(2) only a size change.
++        if (s || file->write_buf->effective_size(file->base_size) != static_cast<uint64_t>(length))
++            file->times.mtime_ns = file->times.ctime_ns = now;
+         file->write_buf->truncate(length);
+         ++file->version;
+         return !s && !d->flush_live_file(*file, br->wt) ? -EIO : 0;
+     }
+     std::vector<uint8_t> data;
+     if (entry->hash != ZERO_HASH && !d->store().read_blob(entry->hash, data)) return -EIO;
++    FileTimes times = entry->times;
++    if (data.size() != static_cast<uint64_t>(length)) times.mtime_ns = times.ctime_ns = now;
+     data.resize(static_cast<size_t>(length), 0);
+     Hash blob = d->store().write_blob(data);
+     if (blob == ZERO_HASH) return -EIO;
+-    br->wt.update_file(entry->object_id, blob, entry->mode);
++    br->wt.update_file(entry->object_id, blob, entry->mode, times);
+     return 0;
+ }
+ 
+@@ -426,6 +490,14 @@ static int cas_unlink(const char* path) {
+     auto e = br->wt.lookup(path);
+     if (!e) return -ENOENT;
+     if (e->kind == EntryKind::Tree) return -EISDIR;
++    const int64_t now = realtime_ns();
++    if (e->kind == EntryKind::Blob) {
++        // The link count changes: seen through other names or open handles.
++        auto times = object_times(d, *br, *e);
++        times.ctime_ns = now;
++        set_object_times(d, *br, e->object_id, times);
++    }
++    touch_parent(*br, path, now);
+     br->wt.remove(path);
+     if (e->kind == EntryKind::Blob) d->refresh_live_file(e->object_id, br->branch_id, br->wt);
+     return 0;
+@@ -444,6 +516,7 @@ static int cas_rmdir(const char* path) {
+     if (e->kind != EntryKind::Tree) return -ENOTDIR;
+     auto children = br->wt.list_dir(path);
+     if (!children.empty()) return -ENOTEMPTY;
++    touch_parent(*br, path, realtime_ns());
+     br->wt.remove(path);
+     return 0;
+ }
+@@ -457,7 +530,9 @@ static int cas_mkdir(const char* path, mode_t mode) {
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+     if (br->retired) return -ESTALE;
+     if (br->wt.lookup(path)) return -EEXIST;
+-    br->wt.insert(path, {EntryKind::Tree, ZERO_HASH, (uint32_t)(mode & 07777) | 040000});
++    const int64_t now = realtime_ns();
++    touch_parent(*br, path, now);
++    br->wt.insert(path, {EntryKind::Tree, ZERO_HASH, (uint32_t)(mode & 07777) | 040000, 0, {now, now, now}});
+     return 0;
+ }
+ 
+@@ -515,6 +590,10 @@ static int cas_rename_impl(const char* from, const char* to, unsigned int flags,
+         }
+         live_updates.push_back(std::move(update));
+     }
++    // Both parent directories change; the moved entry keeps its own times.
++    const int64_t now = realtime_ns();
++    touch_parent(*br, from, now);
++    touch_parent(*br, to, now);
+     if (e->kind == EntryKind::Tree) br->wt.rename_dir(from, to);
+     else br->wt.rename_entry(from, to);
+     // All remaining live-object updates are nonallocating. A refused rename
+@@ -548,7 +627,13 @@ static int cas_link_impl(const char* from, const char* to, bool policy_held) {
+     if (source->kind != EntryKind::Blob) return -EPERM;
+     if (br->wt.lookup(to)) return -EEXIST;
+     if (!d->alias_policy_allows_link(br->wt, source->object_id, to)) return -EOPNOTSUPP;
+-    br->wt.insert(to, *source);
++    const int64_t now = realtime_ns();
++    auto linked = *source;
++    linked.times = object_times(d, *br, *source);
++    linked.times.ctime_ns = now;
++    set_object_times(d, *br, source->object_id, linked.times);
++    touch_parent(*br, to, now);
++    br->wt.insert(to, linked);
+     d->inode_map().mark_unknown_alias(source->object_id);
+     d->refresh_live_file(source->object_id, br->branch_id, br->wt);
+     return 0;
+@@ -569,7 +654,9 @@ static int cas_symlink(const char* target, const char* linkpath) {
+     if (br->wt.lookup(linkpath)) return -EEXIST;
+     size_t tlen = std::strlen(target);
+     Hash link_blob = d->store().write_blob((const uint8_t*)target, tlen);
+-    br->wt.insert(linkpath, {EntryKind::Symlink, link_blob, 0120777});
++    const int64_t now = realtime_ns();
++    touch_parent(*br, linkpath, now);
++    br->wt.insert(linkpath, {EntryKind::Symlink, link_blob, 0120777, 0, {now, now, now}});
+     return 0;
+ }
+ 
+@@ -591,21 +678,51 @@ static int cas_readlink(const char* path, char* buf, size_t size) {
+     return 0;
+ }
+ 
++// utimensat semantics: UTIME_NOW and UTIME_OMIT per time; ctime becomes now.
++static FileTimes requested_times(const struct timespec tv[2], FileTimes times, int64_t now) {
++    auto requested = [now](const struct timespec& ts, int64_t current) {
++        if (ts.tv_nsec == UTIME_OMIT) return current;
++        if (ts.tv_nsec == UTIME_NOW) return now;
++        return timespec_to_ns(ts.tv_sec, ts.tv_nsec);
++    };
++    times.atime_ns = requested(tv[0], times.atime_ns);
++    times.mtime_ns = requested(tv[1], times.mtime_ns);
++    times.ctime_ns = now;
++    return times;
++}
++
+ static int cas_utimens(const char* path, const struct timespec tv[2],
+                         struct fuse_file_info* fi) {
+-    (void)tv;
+-    (void)fi;
+     if (touches_fast_control_path(path)) return fast_control_mutation_error(path);
+     Daemon* d = get_daemon();
++    const int64_t now = realtime_ns();
+     if (!path && fi) {
+         auto handle = d->get_fh(fi->fh);
+-        return !handle ? -EBADF : (handle->stale ? -ESTALE : 0);
++        if (!handle) return -EBADF;
++        auto br = branch_for_fh(d, handle);
++        std::lock_guard<std::mutex> lk(br->checkpoint_mu);
++        if (br->retired || handle->stale) return -ESTALE;
++        if (!handle->live) return -EBADF;
++        set_object_times(d, *br, handle->live->object_id, requested_times(tv, handle->live->times, now));
++        return 0;
+     }
+     if (!path || Daemon::is_hidden(path)) return -ENOENT;
+     if (auto* bs = d->bootstrap()) bs->ensure_path(path);
+     auto br = resolve_branch(d);
++    std::lock_guard<std::mutex> lk(br->checkpoint_mu);
++    if (br->retired) return -ESTALE;
++    if (std::strcmp(path, "/") == 0) {
++        br->wt.set_root_times(requested_times(tv, br->wt.root_times(), now));
++        return 0;
++    }
+     auto entry = br->wt.lookup(path);
+     if (!entry) return -ENOENT;
++    if (entry->kind == EntryKind::Blob) {
++        set_object_times(d, *br, entry->object_id, requested_times(tv, object_times(d, *br, *entry), now));
++    } else {
++        entry->times = requested_times(tv, entry->times, now);
++        br->wt.insert(path, *entry);
++    }
+     return 0;
+ }
+ 
+@@ -619,10 +736,12 @@ static int cas_chmod(const char* path, mode_t mode, struct fuse_file_info* fi) {
+     auto br = s ? branch_for_fh(d, s) : resolve_branch(d);
+     std::lock_guard<std::mutex> lk(br->checkpoint_mu);
+     if (br->retired || (s && s->stale)) return -ESTALE;
++    const int64_t now = realtime_ns();
+     if (s) {
+         auto& file = *s->live;
+         const uint32_t next_mode = (file.mode & S_IFMT) | (mode & 07777);
+-        br->wt.update_file(file.object_id, file.base_blob, next_mode);
++        file.times.ctime_ns = now;
++        br->wt.update_file(file.object_id, file.base_blob, next_mode, file.times);
+         file.mode = next_mode;
+         return 0;
+     }
+@@ -630,9 +749,17 @@ static int cas_chmod(const char* path, mode_t mode, struct fuse_file_info* fi) {
+     if (!entry) return -ENOENT;
+     entry->mode = (entry->mode & S_IFMT) | (mode & 07777);
+     if (entry->kind == EntryKind::Blob) {
+-        br->wt.update_file(entry->object_id, entry->hash, entry->mode);
+-        if (auto file = d->live_file_for_object(entry->object_id, br->branch_id)) file->mode = entry->mode;
+-    } else br->wt.insert(path, *entry);
++        auto times = object_times(d, *br, *entry);
++        times.ctime_ns = now;
++        br->wt.update_file(entry->object_id, entry->hash, entry->mode, times);
++        if (auto file = d->live_file_for_object(entry->object_id, br->branch_id)) {
++            file->mode = entry->mode;
++            file->times = times;
++        }
++    } else {
++        entry->times.ctime_ns = now;
++        br->wt.insert(path, *entry);
++    }
+     return 0;
+ }
+ 
+@@ -945,6 +1072,7 @@ struct LinuxMount {
+         if (live) {
+             st.st_mode = live->mode;
+             st.st_size = static_cast<off_t>(live->write_buf->effective_size(live->base_size));
++            fill_times(&st, live->times);
+             return 0;
+         }
+         auto entry = n->branch->wt.lookup(n->path);
+@@ -955,6 +1083,7 @@ struct LinuxMount {
+         }
+         if (!entry) return -ESTALE;
+         st.st_mode = entry->mode;
++        fill_times(&st, entry->times);
+         uint64_t size = 0;
+         int error = entry->hash == ZERO_HASH ? 0 : daemon.store().blob_payload_size(entry->hash, size);
+         st.st_size = static_cast<off_t>(size);
+@@ -1218,7 +1347,13 @@ static void ll_setattr(fuse_req_t req, fuse_ino_t ino, struct stat* attr,
+             error = cas_chown(name, attr->st_uid, attr->st_gid, fi);
+         if (!error && (valid & FUSE_SET_ATTR_SIZE)) error = cas_truncate(name, attr->st_size, fi);
+         if (!error && (valid & (FUSE_SET_ATTR_ATIME | FUSE_SET_ATTR_MTIME | FUSE_SET_ATTR_ATIME_NOW | FUSE_SET_ATTR_MTIME_NOW))) {
++            // The high-level utimens convention: an unset time is UTIME_OMIT,
++            // a *_NOW bit is UTIME_NOW.
+             struct timespec times[2]{attr->st_atim, attr->st_mtim};
++            if (valid & FUSE_SET_ATTR_ATIME_NOW) times[0].tv_nsec = UTIME_NOW;
++            else if (!(valid & FUSE_SET_ATTR_ATIME)) times[0].tv_nsec = UTIME_OMIT;
++            if (valid & FUSE_SET_ATTR_MTIME_NOW) times[1].tv_nsec = UTIME_NOW;
++            else if (!(valid & FUSE_SET_ATTR_MTIME)) times[1].tv_nsec = UTIME_OMIT;
+             error = cas_utimens(name, times, fi);
+         }
+         if (!error) error = mount.stat_node(node, st, fi);
+diff --git a/src/cas/tree_serialize.cpp b/src/cas/tree_serialize.cpp
+index 23f2c6e..47046c8 100644
+--- a/src/cas/tree_serialize.cpp
++++ b/src/cas/tree_serialize.cpp
+@@ -18,6 +18,20 @@ bool take_le(const std::vector<uint8_t>& in, size_t& pos, size_t width, uint64_t
+     for (size_t i = 0; i < width; ++i) value |= static_cast<uint64_t>(in[pos++]) << (8*i);
+     return true;
+ }
++void append_times(std::vector<uint8_t>& out, const FileTimes& times) {
++    append_le(out, static_cast<uint64_t>(times.atime_ns), 8);
++    append_le(out, static_cast<uint64_t>(times.mtime_ns), 8);
++    append_le(out, static_cast<uint64_t>(times.ctime_ns), 8);
++}
++bool take_times(const std::vector<uint8_t>& in, size_t& pos, FileTimes& times) {
++    uint64_t atime, mtime, ctime;
++    if (!take_le(in, pos, 8, atime) || !take_le(in, pos, 8, mtime) || !take_le(in, pos, 8, ctime)) return false;
++    times = {static_cast<int64_t>(atime), static_cast<int64_t>(mtime), static_cast<int64_t>(ctime)};
++    return true;
++}
++bool carries_times(EntryKind kind) {
++    return kind == EntryKind::Blob || kind == EntryKind::Symlink;
++}
+ bool valid_name(const std::string& name) {
+     return !name.empty() && name != "." && name != ".." &&
+            name.find('/') == std::string::npos && name.find('\0') == std::string::npos &&
+@@ -26,12 +40,14 @@ bool valid_name(const std::string& name) {
+ }
+ 
+ std::vector<uint8_t> serialize_tree_entries(
+-    const std::vector<std::pair<std::string, WorkingTreeEntry>>& children) {
++    const std::vector<std::pair<std::string, WorkingTreeEntry>>& children,
++    const FileTimes& directory_times) {
+     auto sorted = children;
+     std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+     std::vector<uint8_t> buf;
+     if (sorted.size() > UINT32_MAX) return {};
+     append_le(buf, sorted.size(), 4);
++    append_times(buf, directory_times);
+     std::string previous;
+     for (auto [name, entry] : sorted) {
+         if (!valid_name(name) || name == previous || static_cast<uint8_t>(entry.kind) > 3) return {};
+@@ -44,6 +60,7 @@ std::vector<uint8_t> serialize_tree_entries(
+         buf.push_back(static_cast<uint8_t>(entry.kind));
+         buf.insert(buf.end(), entry.hash.begin(), entry.hash.end());
+         append_le(buf, entry.object_id, 8);
++        append_times(buf, carries_times(entry.kind) ? entry.times : FileTimes{});
+     }
+     return buf;
+ }
+@@ -51,12 +68,17 @@ std::vector<uint8_t> serialize_tree_entries(
+ bool deserialize_tree_entries(
+     const std::vector<uint8_t>& body,
+     std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>>& out,
+-    std::vector<uint64_t>* object_ids) {
++    std::vector<uint64_t>* object_ids,
++    std::vector<FileTimes>* times,
++    FileTimes* directory_times) {
+     size_t pos = 0;
+     uint64_t count;
+-    if (!take_le(body, pos, 4, count) || count > (body.size()-pos)/47) return false;
++    FileTimes own;
++    if (!take_le(body, pos, 4, count) || !take_times(body, pos, own) ||
++        count > (body.size()-pos)/71) return false;
+     std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>> scratch;
+     std::vector<uint64_t> ids;
++    std::vector<FileTimes> entry_times;
+     std::string previous;
+     for (uint64_t i = 0; i < count; ++i) {
+         uint64_t len, mode, kind, id;
+@@ -72,12 +94,18 @@ bool deserialize_tree_entries(
+         pos += 32;
+         if (!take_le(body, pos, 8, id)) return false;
+         if ((kind == 0 && (id < 2 || id >= static_cast<uint64_t>(INT64_MAX))) || (kind != 0 && id)) return false;
++        FileTimes entry;
++        if (!take_times(body, pos, entry) ||
++            (!carries_times(static_cast<EntryKind>(kind)) && entry != FileTimes{})) return false;
+         scratch.emplace_back(std::move(name), static_cast<uint32_t>(mode), static_cast<EntryKind>(kind), hash);
+         ids.push_back(id);
++        entry_times.push_back(entry);
+     }
+     if (pos != body.size()) return false;
+     out = std::move(scratch);
+     if (object_ids) *object_ids = std::move(ids);
++    if (times) *times = std::move(entry_times);
++    if (directory_times) *directory_times = own;
+     return true;
+ }
+ 
+@@ -118,11 +146,13 @@ Hash serialize_working_tree(
+     });
+ 
+     std::map<std::string, Hash> dir_hashes;
++    std::map<std::string, FileTimes> dir_times{{"/", wt.root_times()}};
+ 
+     std::vector<std::string> dir_paths;
+     for (auto& [d, _] : dirs) dir_paths.push_back(d);
+     wt.for_each([&](const std::string& path, const WorkingTreeEntry& entry) {
+         if (entry.kind == EntryKind::Tree) {
++            dir_times[path] = entry.times;
+             if (dirs.find(path) == dirs.end()) {
+                 dirs[path] = {};
+                 dir_paths.push_back(path);
+@@ -143,7 +173,7 @@ Hash serialize_working_tree(
+                 }
+             }
+         }
+-        auto body = serialize_tree_entries(children);
++        auto body = serialize_tree_entries(children, dir_times[dir]);
+         if (body.empty()) { if (error) *error = "invalid tree entries"; return ZERO_HASH; }
+         Hash h = store.write_tree(body);
+         if (h == ZERO_HASH) {
+@@ -163,7 +193,7 @@ Hash serialize_working_tree(
+ 
+     auto it = dir_hashes.find("/");
+     if (it != dir_hashes.end()) return it->second;
+-    auto body = serialize_tree_entries({});
++    auto body = serialize_tree_entries({}, dir_times["/"]);
+     Hash h = store.write_tree(body);
+     if (h == ZERO_HASH) {
+         if (error) {
+@@ -185,6 +215,7 @@ bool rebuild_working_tree(
+     std::string* error) {
+ 
+     WorkingTree::EntryMap scratch;
++    FileTimes root_times;
+ 
+     struct DirWork {
+         Hash hash;
+@@ -221,15 +252,21 @@ bool rebuild_working_tree(
+ 
+         std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>> entries;
+         std::vector<uint64_t> ids;
+-        if (!deserialize_tree_entries(body, entries, &ids)) {
++        std::vector<FileTimes> times;
++        FileTimes own;
++        if (!deserialize_tree_entries(body, entries, &ids, &times, &own)) {
+             if (error) *error = "corrupt tree object: " + hash_to_hex(hash);
+             return false;
+         }
++        // The parent's entry for this directory was recorded before its tree.
++        if (prefix == "/") root_times = own;
++        else if (auto self = scratch.find(prefix); self != scratch.end()) self->second.times = own;
+ 
+         size_t index = 0;
+         for (auto& [name, mode, kind, h] : entries) {
+             std::string path = (prefix == "/") ? ("/" + name) : (prefix + "/" + name);
+-            scratch[path] = {kind, h, mode, ids[index++]};
++            scratch[path] = {kind, h, mode, ids[index], times[index]};
++            ++index;
+             if (kind == EntryKind::Tree) {
+                 stack.push_back({h, path});
+             }
+@@ -239,12 +276,13 @@ bool rebuild_working_tree(
+     std::map<uint64_t, WorkingTreeEntry> groups;
+     for (const auto& [path, e] : scratch) if (e.kind == EntryKind::Blob) {
+         auto [it, inserted] = groups.emplace(e.object_id, e);
+-        if (!inserted && (it->second.hash != e.hash || it->second.mode != e.mode)) {
+-            if (error) *error = "corrupt hardlink group: conflicting content/mode";
++        if (!inserted && (it->second.hash != e.hash || it->second.mode != e.mode ||
++                          it->second.times != e.times)) {
++            if (error) *error = "corrupt hardlink group: conflicting content/mode/times";
+             return false;
+         }
+     }
+-    wt.set_base(std::move(scratch));
++    wt.set_base(std::move(scratch), root_times);
+     return true;
+ }
+ 
+diff --git a/src/cas/tree_serialize.h b/src/cas/tree_serialize.h
+index 4461799..a1b845c 100644
+--- a/src/cas/tree_serialize.h
++++ b/src/cas/tree_serialize.h
+@@ -7,13 +7,19 @@
+ 
+ namespace cas {
+ 
++// A tree object records its own directory's times, then each entry's.
++// Blob and symlink entries carry their times; a subdirectory's times are in
++// its own tree object, so tree and whiteout entries carry zero.
+ std::vector<uint8_t> serialize_tree_entries(
+-    const std::vector<std::pair<std::string, WorkingTreeEntry>>& children);
++    const std::vector<std::pair<std::string, WorkingTreeEntry>>& children,
++    const FileTimes& directory_times = {});
+ 
+ bool deserialize_tree_entries(
+     const std::vector<uint8_t>& body,
+     std::vector<std::tuple<std::string, uint32_t, EntryKind, Hash>>& out,
+-    std::vector<uint64_t>* object_ids = nullptr);
++    std::vector<uint64_t>* object_ids = nullptr,
++    std::vector<FileTimes>* times = nullptr,
++    FileTimes* directory_times = nullptr);
+ 
+ Hash serialize_working_tree(
+     const WorkingTree& wt,
+diff --git a/src/cas/working_tree.cpp b/src/cas/working_tree.cpp
+index d02bf7b..8d7daa2 100644
+--- a/src/cas/working_tree.cpp
++++ b/src/cas/working_tree.cpp
+@@ -80,11 +80,11 @@ size_t WorkingTree::link_count(uint64_t id) const {
+     return names ? names->size() : 0;
+ }
+ 
+-void WorkingTree::update_file(uint64_t id, const Hash& hash, uint32_t mode) {
++void WorkingTree::update_file(uint64_t id, const Hash& hash, uint32_t mode, const FileTimes& times) {
+     std::lock_guard<std::mutex> lk(mu_);
+     const auto* names = names_locked(id);
+     if (!names) return;
+-    const WorkingTreeEntry next{EntryKind::Blob, hash, mode, id};
++    const WorkingTreeEntry next{EntryKind::Blob, hash, mode, id, times};
+     // Prepare only this group's missing overlay nodes. A failed allocation
+     // leaves delta_ untouched; merge transfers nodes without allocating and
+     // the remaining entry assignments are trivial and cannot fail.
+@@ -95,6 +95,16 @@ void WorkingTree::update_file(uint64_t id, const Hash& hash, uint32_t mode) {
+     for (const auto& path : *names) delta_.find(path)->second = next;
+ }
+ 
++FileTimes WorkingTree::root_times() const {
++    std::lock_guard<std::mutex> lk(mu_);
++    return root_times_;
++}
++
++void WorkingTree::set_root_times(const FileTimes& times) {
++    std::lock_guard<std::mutex> lk(mu_);
++    root_times_ = times;
++}
++
+ bool WorkingTree::has_hardlinks() const {
+     std::lock_guard<std::mutex> lk(mu_);
+     for (const auto& [id, names] : group_delta_)
+@@ -112,9 +122,10 @@ bool WorkingTree::validate_groups(std::string* error) const {
+         if (e.kind != EntryKind::Blob) return;
+         if (e.object_id < 2 || e.object_id >= static_cast<uint64_t>(INT64_MAX)) { valid = false; return; }
+         auto [it, inserted] = first.emplace(e.object_id, e);
+-        if (!inserted && (it->second.hash != e.hash || it->second.mode != e.mode)) valid = false;
++        if (!inserted && (it->second.hash != e.hash || it->second.mode != e.mode ||
++                          it->second.times != e.times)) valid = false;
+     });
+-    if (!valid && error) *error = "invalid hardlink group identity or conflicting content/mode";
++    if (!valid && error) *error = "invalid hardlink group identity or conflicting content/mode/times";
+     return valid;
+ }
+ 
+@@ -360,6 +371,7 @@ void WorkingTree::clear() {
+     group_delta_.clear();
+     source_origin_paths_.clear();
+     base_authoritative_ = false;
++    root_times_ = {};
+ }
+ 
+ void WorkingTree::for_each(const std::function<void(const std::string&, const WorkingTreeEntry&)>& fn) const {
+@@ -392,6 +404,7 @@ WorkingTree::WorkingTree(WorkingTree&& other) noexcept {
+     group_delta_ = std::move(other.group_delta_);
+     source_origin_paths_ = std::move(other.source_origin_paths_);
+     base_authoritative_ = other.base_authoritative_;
++    root_times_ = other.root_times_;
+ }
+ 
+ WorkingTree& WorkingTree::operator=(WorkingTree&& other) noexcept {
+@@ -405,6 +418,7 @@ WorkingTree& WorkingTree::operator=(WorkingTree&& other) noexcept {
+     group_delta_ = std::move(other.group_delta_);
+     source_origin_paths_ = std::move(other.source_origin_paths_);
+     base_authoritative_ = other.base_authoritative_;
++    root_times_ = other.root_times_;
+     return *this;
+ }
+ 
+@@ -417,10 +431,11 @@ WorkingTree WorkingTree::clone() const {
+     copy.group_delta_ = group_delta_;
+     copy.source_origin_paths_ = source_origin_paths_;
+     copy.base_authoritative_ = base_authoritative_;
++    copy.root_times_ = root_times_;
+     return copy;
+ }
+ 
+-void WorkingTree::set_base(EntryMap&& entries) {
++void WorkingTree::set_base(EntryMap&& entries, const FileTimes& root_times) {
+     std::lock_guard<std::mutex> lk(mu_);
+     for (auto& [path, e] : entries) if (e.kind == EntryKind::Blob) {
+         if (!e.object_id) e.object_id = allocate_object_id();
+@@ -431,6 +446,7 @@ void WorkingTree::set_base(EntryMap&& entries) {
+     delta_.clear();
+     source_origin_paths_.clear();
+     base_authoritative_ = true;
++    root_times_ = root_times;
+ }
+ 
+ void WorkingTree::fold_into_base() {
+diff --git a/src/cas/working_tree.h b/src/cas/working_tree.h
+index b183ade..aca419f 100644
+--- a/src/cas/working_tree.h
++++ b/src/cas/working_tree.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include "hash.h"
+ #include <cstdint>
++#include <ctime>
+ #include <functional>
+ #include <map>
+ #include <memory>
+@@ -14,11 +15,44 @@ namespace cas {
+ 
+ enum class EntryKind : uint8_t { Blob = 0, Tree = 1, Symlink = 2, Deleted = 3 };
+ 
++// POSIX timestamps, nanoseconds since the epoch. A regular file's times belong
++// to its object (every alias shares them, like an inode's); directories and
++// symlinks own theirs. The root directory has no entry: WorkingTree keeps it.
++struct FileTimes {
++    int64_t atime_ns = 0;
++    int64_t mtime_ns = 0;
++    int64_t ctime_ns = 0;
++    bool operator==(const FileTimes& other) const {
++        return atime_ns == other.atime_ns && mtime_ns == other.mtime_ns && ctime_ns == other.ctime_ns;
++    }
++    bool operator!=(const FileTimes& other) const { return !(*this == other); }
++};
++
++// Times outside int64 nanoseconds (years 1677-2262) saturate, as the kernel
++// clamps a timestamp to the range its filesystem stores.
++inline int64_t timespec_to_ns(int64_t sec, int64_t nsec) {
++    constexpr int64_t kNs = 1000000000;
++    if (sec > INT64_MAX / kNs - 1) return INT64_MAX;
++    if (sec < INT64_MIN / kNs + 1) return INT64_MIN;
++    return sec * kNs + nsec;
++}
++
++inline struct timespec ns_to_timespec(int64_t ns) {
++    constexpr int64_t kNs = 1000000000;
++    int64_t sec = ns / kNs, rem = ns % kNs;
++    if (rem < 0) { rem += kNs; --sec; }
++    struct timespec ts{};
++    ts.tv_sec = static_cast<time_t>(sec);
++    ts.tv_nsec = static_cast<long>(rem);
++    return ts;
++}
++
+ struct WorkingTreeEntry {
+     EntryKind kind;
+     Hash hash;
+     uint32_t mode;
+     uint64_t object_id = 0; // regular-file identity, independent of CAS content
++    FileTimes times{};
+ };
+ 
+ struct WorkingTreeMemoryStats {
+@@ -71,7 +105,9 @@ public:
+                     std::set<uint64_t>* changed_ids = nullptr);
+     std::vector<std::string> aliases(uint64_t object_id) const;
+     size_t link_count(uint64_t object_id) const;
+-    void update_file(uint64_t object_id, const Hash& hash, uint32_t mode);
++    void update_file(uint64_t object_id, const Hash& hash, uint32_t mode, const FileTimes& times);
++    FileTimes root_times() const;
++    void set_root_times(const FileTimes& times);
+     bool has_hardlinks() const;
+     bool validate_groups(std::string* error = nullptr) const;
+ 
+@@ -88,13 +124,13 @@ public:
+         const std::function<void(const std::string&, const WorkingTreeEntry&)>& fn) const;
+     size_t size() const;
+ 
+-    // Shares base_, copies delta_, source-origin markers, and authority.
++    // Shares base_, copies delta_, source-origin markers, authority and root times.
+     WorkingTree clone() const;
+ 
+-    // Publishes `entries` as the new immutable authoritative base; the
+-    // delta is cleared. Used by rebuild_working_tree
+-    // (rollback / startup-from-ref) and tests.
+-    void set_base(EntryMap&& entries);
++    // Publishes `entries` as the new immutable authoritative base, with the
++    // root directory's times; the delta is cleared. Used by
++    // rebuild_working_tree (rollback / startup-from-ref) and tests.
++    void set_base(EntryMap&& entries, const FileTimes& root_times = {});
+ 
+     // Folds delta_ into the base and publishes the result as the new
+     // authoritative base. O(1) move when the base is empty (fresh mount);
+@@ -144,6 +180,7 @@ private:
+     // base_. Markers are folded away once their entries become base content.
+     std::set<std::string> source_origin_paths_;
+     bool base_authoritative_ = false;
++    FileTimes root_times_{};
+ };
+ 
+ } // namespace cas
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index e59e65d..3e04473 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -311,6 +311,17 @@ if(AGENTVFS_EBPF)
+     target_link_libraries(cas_test_linux_live_files PRIVATE ${LIBBPF_LIBRARIES} elf z)
+ endif()
+ 
++add_executable(cas_test_linux_times
++    unit/test_linux_times.cpp
++    support/ebpf_loader_stub.cpp
++    ../src/cas/platform/linux/fuse_read_buffer.cpp)
++target_include_directories(cas_test_linux_times PRIVATE ${FUSE3_INCLUDE_DIRS})
++target_compile_options(cas_test_linux_times PRIVATE ${FUSE3_CFLAGS_OTHER})
++target_link_libraries(cas_test_linux_times PRIVATE cas_core ${FUSE3_LIBRARIES} Threads::Threads)
++if(AGENTVFS_EBPF)
++    target_link_libraries(cas_test_linux_times PRIVATE ${LIBBPF_LIBRARIES} elf z)
++endif()
++
+ add_executable(cas_test_fuse_read_buffer
+     unit/test_fuse_read_buffer.cpp
+     ../src/cas/platform/linux/fuse_read_buffer.cpp)
+@@ -370,7 +381,8 @@ set(AGENTVFS_STANDALONE_TEST_TARGETS
+     cas_test_ldpreload_preload
+     cas_test_fuse_read_buffer
+     cas_test_linux_live_files
+-    cas_test_linux_hardlinks)
++    cas_test_linux_hardlinks
++    cas_test_linux_times)
+ 
+ foreach(test_target IN LISTS AGENTVFS_STANDALONE_TEST_TARGETS)
+     if(TARGET ${test_target})
+diff --git a/tests/system/test_cas_times.sh b/tests/system/test_cas_times.sh
+new file mode 100755
+index 0000000..16961d4
+--- /dev/null
++++ b/tests/system/test_cas_times.sh
+@@ -0,0 +1,109 @@
++#!/bin/bash
++# Timestamps on a real Linux mount: source times survive import, writes and
++# utimensat behave like a POSIX filesystem, make sees edited sources as stale,
++# and rollback restores every time to the checkpoint's value.
++set -uo pipefail
++
++ROOT="${1:-/tmp/agentvfs-times}"
++SRC="$ROOT/src"
++MNT="$ROOT/mnt"
++STORE="$ROOT/store"
++SOCK="$ROOT/control.sock"
++BIN="${AGENTVFS_BIN:-$(pwd)/build/agentvfs}"
++
++PASS=0
++FAIL=0
++pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
++fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
++check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
++
++cleanup() {
++    fusermount3 -u "$MNT" 2>/dev/null || umount "$MNT" 2>/dev/null || true
++    kill %1 2>/dev/null || true
++    wait 2>/dev/null || true
++    rm -rf "$ROOT"
++}
++trap cleanup EXIT
++
++# atime mtime ctime in nanoseconds
++times() { python3 -c 'import os,sys; s=os.lstat(sys.argv[1]); print(s.st_atime_ns, s.st_mtime_ns, s.st_ctime_ns)' "$1"; }
++mtime() { python3 -c 'import os,sys; print(os.lstat(sys.argv[1]).st_mtime_ns)' "$1"; }
++
++rm -rf "$ROOT"
++mkdir -p "$SRC/proj" "$MNT"
++# A prebuilt project, like a task image: the program is newer than its source.
++cat > "$SRC/proj/Makefile" <<'MK'
++prog: main.c
++	cc -o prog main.c
++MK
++printf '#include <stdio.h>\nint main(void){puts("v0");return 0;}\n' > "$SRC/proj/main.c"
++(cd "$SRC/proj" && cc -o prog main.c)
++touch -d '2020-01-01 00:00:00' "$SRC/proj/main.c" "$SRC/proj/Makefile"
++touch -d '2020-01-02 00:00:00' "$SRC/proj/prog"
++echo data > "$SRC/plain"
++touch -d '2001-02-03 04:05:06.123456789' "$SRC/plain"
++SOURCE_PLAIN="$(times "$SRC/plain")"
++SOURCE_PROG="$(mtime "$SRC/proj/prog")"
++
++"$BIN" --source "$SRC" --mountpoint "$MNT" --store "$STORE" --control-sock "$SOCK" -f &
++for _ in $(seq 1 100); do
++    if [[ -S "$SOCK" ]] && mountpoint -q "$MNT"; then break; fi
++    sleep 0.1
++done
++mountpoint -q "$MNT" || { echo "FAIL: mount not ready"; exit 1; }
++control() { printf '%s\n' "$1" | nc -U -w 5 "$SOCK"; }
++
++echo "=== Import keeps source times ==="
++check "plain atime/mtime/ctime equal the source" '[[ "$(times "$MNT/plain")" == "$SOURCE_PLAIN" ]]'
++check "prebuilt program keeps its mtime" '[[ "$(mtime "$MNT/proj/prog")" == "$SOURCE_PROG" ]]'
++check "make: prebuilt program is up to date" 'make -C "$MNT/proj" -q prog'
++
++echo "=== Writes and utimensat ==="
++before="$(mtime "$MNT/plain")"
++echo more >> "$MNT/plain"
++check "append advances mtime" '(( $(mtime "$MNT/plain") > before ))'
++read -r a m c <<<"$(times "$MNT/plain")"
++cat "$MNT/plain" > /dev/null
++check "read leaves all times" '[[ "$(times "$MNT/plain")" == "$a $m $c" ]]'
++touch -d '1999-12-31 23:59:58.987654321' "$MNT/plain"
++check "touch -d sets exact nanoseconds" '[[ "$(mtime "$MNT/plain")" == 946684798987654321 ]]'
++python3 -c 'import os; os.utime("'"$MNT/plain"'", ns=(111222333444, 555666777888))'
++check "os.utime round-trips atime and mtime" '[[ "$(times "$MNT/plain" | cut -d" " -f1-2)" == "111222333444 555666777888" ]]'
++touch -m -d '2002-01-01' "$MNT/plain"
++check "touch -m keeps atime" '[[ "$(times "$MNT/plain" | cut -d" " -f1)" == 111222333444 ]]'
++mkdir "$MNT/dir"; touch -d '2000-01-01' "$MNT/dir"; dir_before="$(mtime "$MNT/dir")"
++: > "$MNT/dir/new"
++check "creating a name advances the directory mtime" '(( $(mtime "$MNT/dir") > dir_before ))'
++touch -d '2000-01-01' "$MNT"
++check "mount root accepts utimensat" '[[ "$(mtime "$MNT")" == 946684800000000000 ]]'
++
++echo "=== make sees an edited source ==="
++printf '#include <stdio.h>\nint main(void){puts("v1");return 0;}\n' > "$MNT/proj/main.c"
++check "make: edited source makes the program stale" '! make -C "$MNT/proj" -q prog'
++make -s -C "$MNT/proj" prog >/dev/null 2>&1
++check "make rebuilt the program" '[[ "$("$MNT/proj/prog")" == v1 ]]'
++check "make: up to date after the build" 'make -C "$MNT/proj" -q prog'
++
++echo "=== Rollback restores the checkpoint's times ==="
++PATHS=("$MNT" "$MNT/plain" "$MNT/dir" "$MNT/dir/new" "$MNT/proj" "$MNT/proj/main.c" "$MNT/proj/prog")
++snapshot() { for p in "${PATHS[@]}"; do echo "$p $(times "$p")"; done; }
++RESP="$(control "checkpoint times-a")"
++grep -q '"ok":true' <<<"$RESP" && pass "checkpoint times-a" || fail "checkpoint times-a: $RESP"
++TARGET="$(snapshot)"
++sleep 0.01
++printf '#include <stdio.h>\nint main(void){puts("v2");return 0;}\n' > "$MNT/proj/main.c"
++make -s -C "$MNT/proj" prog >/dev/null 2>&1
++touch "$MNT/plain" "$MNT/dir/new"; mkdir "$MNT/dir/later"; touch -d '2010-01-01' "$MNT"
++check "times changed after the checkpoint" '[[ "$(snapshot)" != "$TARGET" ]]'
++RESP="$(control "rollback times-a")"
++grep -q '"ok":true' <<<"$RESP" && pass "rollback times-a" || fail "rollback times-a: $RESP"
++check "every time equals the checkpoint's value" '[[ "$(snapshot)" == "$TARGET" ]]'
++check "make: restored program is up to date" 'make -C "$MNT/proj" -q prog'
++check "restored program is the checkpoint's" '[[ "$("$MNT/proj/prog")" == v1 ]]'
++printf '#include <stdio.h>\nint main(void){puts("v3");return 0;}\n' > "$MNT/proj/main.c"
++make -s -C "$MNT/proj" prog >/dev/null 2>&1
++check "make rebuilds after rollback and an edit" '[[ "$("$MNT/proj/prog")" == v3 ]]'
++
++echo
++echo "times: $PASS passed, $FAIL failed"
++[[ $FAIL -eq 0 ]]
+diff --git a/tests/unit/test_branch_persistence.cpp b/tests/unit/test_branch_persistence.cpp
+index 25292d5..f1ec10a 100644
+--- a/tests/unit/test_branch_persistence.cpp
++++ b/tests/unit/test_branch_persistence.cpp
+@@ -49,11 +49,13 @@ static Hash tagged_hash(uint8_t tag) {
+ 
+ static void remove_dir_recursive(const std::string& path);
+ 
+-static Hash empty_tree_hash_for_test() {
++// The initial commit's empty root tree records the source root's times.
++static Hash empty_tree_hash_for_test(const std::string& source) {
+     std::string root = make_tmp_dir("empty-tree-hash");
+     ObjectStore store(root);
+     REQUIRE(store.init_layout());
+     WorkingTree wt;
++    wt.set_root_times(source_times(source));
+     std::vector<Hash> written;
+     Hash h = serialize_working_tree(wt, store, written);
+     REQUIRE(h != ZERO_HASH);
+@@ -179,7 +181,7 @@ static void test_daemon_init_does_not_write_main_ref_when_empty_tree_write_fails
+     REQUIRE(mkdir(source.c_str(), 0755) == 0);
+     REQUIRE(mkdir(mount.c_str(), 0755) == 0);
+ 
+-    Hash empty_tree = empty_tree_hash_for_test();
++    Hash empty_tree = empty_tree_hash_for_test(source);
+ 
+     ObjectStore store(store_root);
+     REQUIRE(store.init_layout());
+diff --git a/tests/unit/test_hardlinks.cpp b/tests/unit/test_hardlinks.cpp
+index 08cacdd..0fa0f46 100644
+--- a/tests/unit/test_hardlinks.cpp
++++ b/tests/unit/test_hardlinks.cpp
+@@ -39,7 +39,7 @@ static void allocation_failure_keeps_the_whole_group() {
+     for (int budget=0; budget<16 && !succeeded; ++budget) {
+         auto candidate=base.clone();
+         allocations_before_failure=budget;
+-        try { candidate.update_file(entry.object_id,after,0100600); succeeded=true; }
++        try { candidate.update_file(entry.object_id,after,0100600,{}); succeeded=true; }
+         catch (const std::bad_alloc&) { failed=true; }
+         allocations_before_failure=-1;
+         auto a=candidate.lookup("/a"), b=candidate.lookup("/b");
+@@ -192,7 +192,7 @@ static void deep_subtree_visits_and_outside_alias(int depth) {
+     REQUIRE(wt.lookup(moved_leaf)->object_id==shared.object_id);
+     REQUIRE(wt.lookup("/moved/alias")->object_id==shared.object_id);
+     REQUIRE(wt.link_count(shared.object_id)==3 && wt.lookup("/outside-alias")->hash==outside.hash);
+-    Hash changed{}; changed[0]=0x22; wt.update_file(shared.object_id,changed,0100600);
++    Hash changed{}; changed[0]=0x22; wt.update_file(shared.object_id,changed,0100600,{});
+     REQUIRE(wt.lookup("/outside-alias")->hash==changed && wt.lookup(moved_leaf)->hash==changed);
+     REQUIRE(wt.lookup("/unrelated-0")->hash==content && wt.lookup("/moved/new")->hash==content);
+     std::printf("PASS deep subtree depth=%d callback_visits=%zu expected=%zu\n",depth,count,expected.size());
+@@ -211,7 +211,7 @@ static void groups_and_cow() {
+     parent.fold_into_base();
+     WorkingTree child=parent.clone();
+     Hash changed{}; changed[0]=8;
+-    child.update_file(original.object_id,changed,0100600);
++    child.update_file(original.object_id,changed,0100600,{});
+     REQUIRE(child.lookup("/a")->hash==changed && child.lookup("/dir/b")->mode==0100600);
+     REQUIRE(parent.lookup("/a")->hash==content && parent.lookup("/dir/b")->mode==0100644);
+     child.rename_entry("/a","/dir/b");
+@@ -223,7 +223,7 @@ static void groups_and_cow() {
+     REQUIRE(child.link_count(original.object_id)==0 && parent.link_count(original.object_id)==2);
+     child.insert("/a",{EntryKind::Blob,content,0100644});
+     REQUIRE(child.lookup("/a")->object_id!=original.object_id);
+-    child.update_file(original.object_id,changed,0100600);
++    child.update_file(original.object_id,changed,0100600,{});
+     REQUIRE(child.lookup("/a")->hash==content);
+ }
+ 
+@@ -240,7 +240,7 @@ static void persistence_and_bad_groups() {
+     REQUIRE(restored.lookup("/equal")->object_id!=entry.object_id);
+     REQUIRE(restored.link_count(entry.object_id)==2);
+     std::ifstream object(store.object_path(root),std::ios::binary); char tag[4]; object.read(tag,4);
+-    REQUIRE(std::string(tag,4)=="hlnk");
++    REQUIRE(std::string(tag,4)=="tims");
+     auto corrupt=entry; corrupt.mode=0100600; wt.insert("/d/b",corrupt);
+     REQUIRE(serialize_working_tree(wt,store,written)==ZERO_HASH);
+     // Construct a cross-directory conflicting group without going through WT's
+@@ -253,8 +253,10 @@ static void persistence_and_bad_groups() {
+     auto body=serialize_tree_entries({{"a",entry}});
+     std::vector<std::tuple<std::string,uint32_t,EntryKind,Hash>> decoded;
+     body.push_back(0); REQUIRE(!deserialize_tree_entries(body,decoded)); body.pop_back();
+-    body.back()=0; // force the high ID byte low, then explicitly zero all ID bytes
+-    std::fill(body.end()-8,body.end(),0); REQUIRE(!deserialize_tree_entries(body,decoded));
++    // The ID precedes the entry's 24 bytes of times: force its high byte low,
++    // then explicitly zero all ID bytes.
++    *(body.end()-25)=0;
++    std::fill(body.end()-32,body.end()-24,0); REQUIRE(!deserialize_tree_entries(body,decoded));
+     std::ofstream(tmp.root+"/version",std::ios::trunc)<<"1\n";
+     REQUIRE(!store.init_layout());
+ }
+@@ -291,7 +293,7 @@ static void merge_stays_singleton_and_group_rejection() {
+     auto left=merged.merged.lookup("/source-name")->object_id;
+     auto right=merged.merged.lookup("/target-name")->object_id;
+     REQUIRE(left!=right && !merged.merged.has_hardlinks());
+-    Hash changed{}; changed[0]=9; merged.merged.update_file(left,changed,0100600);
++    Hash changed{}; changed[0]=9; merged.merged.update_file(left,changed,0100600,{});
+     REQUIRE(merged.merged.lookup("/target-name")->hash==blob);
+     target.insert("/alias",*target.lookup("/target-name"));
+     REQUIRE(!merge_trees(base,source,target).ok);
+diff --git a/tests/unit/test_linux_hardlinks.cpp b/tests/unit/test_linux_hardlinks.cpp
+index 62588f6..6af8072 100644
+--- a/tests/unit/test_linux_hardlinks.cpp
++++ b/tests/unit/test_linux_hardlinks.cpp
+@@ -160,7 +160,7 @@ static void retained_directory_uses_current_caller_route() {
+     auto id=f.daemon->create_branch("side","main"); auto side=f.daemon->branch(id); REQUIRE(side);
+     auto changed=f.daemon->store().write_blob(std::vector<uint8_t>{'s','i','d','e'});
+     auto entry=side->wt.lookup("/dir/read"); REQUIRE(entry);
+-    side->wt.update_file(entry->object_id,changed,entry->mode);
++    side->wt.update_file(entry->object_id,changed,entry->mode,entry->times);
+     bool routed=false;
+     auto& router=f.daemon->router(); router.~BranchRouter();
+     new (&router) BranchRouter(BranchRouter::Hooks{
+@@ -271,7 +271,7 @@ static void dirty_fork_and_group_merge() {
+     std::vector<uint8_t> bytes; REQUIRE(f.daemon->store().read_blob(current.hash,bytes));
+     REQUIRE(std::string(bytes.begin(),bytes.end())=="DIRTY!");
+     auto changed=f.daemon->store().write_blob(std::vector<uint8_t>{'s','i','d','e'});
+-    side->wt.update_file(current.object_id,changed,0100600);
++    side->wt.update_file(current.object_id,changed,0100600,current.times);
+     REQUIRE(side->wt.lookup("/b")->hash==changed && read_file(parent)=="DIRTY!");
+     auto side_cp=f.daemon->checkpoint_branch(side,"side-group"); REQUIRE(side_cp.ok);
+     Hash main_ref, side_ref; REQUIRE(f.daemon->refs().read_ref("main",main_ref)); REQUIRE(f.daemon->refs().read_ref("side",side_ref));
+diff --git a/tests/unit/test_linux_times.cpp b/tests/unit/test_linux_times.cpp
+new file mode 100644
+index 0000000..94ba9bc
+--- /dev/null
++++ b/tests/unit/test_linux_times.cpp
+@@ -0,0 +1,206 @@
++#define FUSE_USE_VERSION 31
++#include <fuse3/fuse.h>
++static struct fuse_context test_context {};
++extern "C" struct fuse_context* fuse_get_context(void) { return &test_context; }
++#include "../../src/cas/platform/linux/fuse_adapter.cpp"
++#include <filesystem>
++#include <fstream>
++#include <functional>
++#include <iostream>
++#include <unistd.h>
++
++// POSIX timestamps through the Linux adapter callbacks: recorded, reported,
++// set, and restored by rollback (0004). Old explicit times make every
++// "advanced to now" check independent of clock resolution.
++using namespace cas;
++#define REQUIRE(x) do { if (!(x)) { std::cerr << "FAILED " << #x << " at " << __LINE__ << '\n'; std::abort(); } } while (0)
++static constexpr int64_t kNs = 1000000000;
++struct Fixture {
++    std::string root;
++    std::unique_ptr<Daemon> daemon;
++    explicit Fixture(const std::function<void(const std::string&)>& seed = {}) {
++        char name[]="/tmp/ctx-times-unit-XXXXXX"; REQUIRE(mkdtemp(name)); root=name;
++        std::filesystem::create_directory(root+"/source"); std::filesystem::create_directory(root+"/mount");
++        if (seed) seed(root+"/source");
++        start();
++    }
++    void start() {
++        daemon.reset();
++        daemon=std::make_unique<Daemon>(root+"/source",root+"/mount",root+"/store"); REQUIRE(daemon->initialize());
++        auto bs=std::make_unique<Bootstrap>(root+"/source",daemon->store(),daemon->working_tree(),daemon->inode_map(),daemon->checkpoint_mutex());
++        REQUIRE(bs->topology_ready()); daemon->set_bootstrap(std::move(bs));
++        test_context.private_data=daemon.get(); test_context.uid=geteuid(); test_context.gid=getegid(); test_context.pid=getpid();
++    }
++    ~Fixture() { daemon.reset(); std::filesystem::remove_all(root); }
++};
++static int64_t now() { return realtime_ns(); }
++static int64_t ns(const struct timespec& ts) { return timespec_to_ns(ts.tv_sec, ts.tv_nsec); }
++struct Times { int64_t a, m, c; };
++static Times times_of(const char* path, fuse_file_info* fi=nullptr) {
++    struct stat st{}; REQUIRE(cas_getattr(fi ? nullptr : path, &st, fi) == 0);
++    return {ns(st.st_atim), ns(st.st_mtim), ns(st.st_ctim)};
++}
++static bool same(const Times& x, const Times& y) { return x.a==y.a && x.m==y.m && x.c==y.c; }
++static int set_times(const char* path, int64_t atime, int64_t mtime, fuse_file_info* fi=nullptr) {
++    struct timespec tv[2]{ns_to_timespec(atime), ns_to_timespec(mtime)};
++    return cas_utimens(fi ? nullptr : path, tv, fi);
++}
++static fuse_file_info create(const char* path, const std::string& text) {
++    fuse_file_info f{}; f.flags=O_RDWR; REQUIRE(cas_create(path,0644,&f)==0);
++    if (!text.empty()) REQUIRE(cas_write(path,text.data(),text.size(),0,&f)==(int)text.size());
++    return f;
++}
++static fuse_file_info open_file(const char* path, int flags=O_RDONLY) {
++    fuse_file_info f{}; f.flags=flags; REQUIRE(cas_open(path,&f)==0); return f;
++}
++
++static void write_advances_read_does_not() {
++    Fixture f; const int64_t start=now();
++    auto w=create("/x","abc"); auto created=times_of("/x");
++    REQUIRE(created.m>=start && created.c>=start && created.a>=start && created.m<=now());
++    REQUIRE(times_of("/").m>=start);  // the parent directory records the new name
++    REQUIRE(set_times("/x",1*kNs+5,2*kNs+7)==0);
++    auto set=times_of("/x"); REQUIRE(set.a==1*kNs+5 && set.m==2*kNs+7 && set.c>=start);
++    char buf[8]; REQUIRE(cas_read("/x",buf,sizeof(buf),0,&w)==3); REQUIRE(same(times_of("/x"),set));
++    const int64_t before=now(); REQUIRE(cas_write("/x","Z",1,0,&w)==1);
++    auto written=times_of("/x"); REQUIRE(written.a==set.a && written.m>=before && written.c>=before);
++    REQUIRE(same(times_of(nullptr,&w),written));        // fstat and stat agree
++    REQUIRE(cas_write("/x","",0,0,&w)==0); REQUIRE(same(times_of("/x"),written));
++    REQUIRE(cas_release("/x",&w)==0);
++    auto entry=f.daemon->working_tree().lookup("/x"); REQUIRE(entry);
++    REQUIRE(entry->times.mtime_ns==written.m && entry->times.ctime_ns==written.c && entry->times.atime_ns==written.a);
++    auto r=open_file("/x"); REQUIRE(cas_read("/x",buf,sizeof(buf),0,&r)==3); REQUIRE(cas_release("/x",&r)==0);
++    REQUIRE(same(times_of("/x"),written));
++}
++
++static void utimens_now_omit_and_kinds() {
++    Fixture f; auto w=create("/x","abc"); REQUIRE(cas_release("/x",&w)==0);
++    REQUIRE(cas_mkdir("/d",0755)==0); REQUIRE(cas_symlink("x","/l")==0);
++    for (const char* path : {"/x","/d","/l","/"}) {
++        REQUIRE(set_times(path,3*kNs,4*kNs)==0);
++        auto t=times_of(path); REQUIRE(t.a==3*kNs && t.m==4*kNs);
++        struct timespec tv[2]{{0,UTIME_OMIT},{5,6}};
++        const int64_t before=now(); REQUIRE(cas_utimens(path,tv,nullptr)==0);
++        t=times_of(path); REQUIRE(t.a==3*kNs && t.m==5*kNs+6 && t.c>=before);
++        tv[0]={0,UTIME_NOW}; tv[1]={0,UTIME_OMIT}; const int64_t now_before=now();
++        REQUIRE(cas_utimens(path,tv,nullptr)==0);
++        t=times_of(path); REQUIRE(t.a>=now_before && t.m==5*kNs+6);
++    }
++    // Times before 1970 and the int64 nanosecond limits round-trip or saturate.
++    REQUIRE(set_times("/x",-1*kNs-1,-5)==0); auto t=times_of("/x"); REQUIRE(t.a==-1*kNs-1 && t.m==-5);
++    struct timespec far[2]{{INT64_MAX/2,0},{-(INT64_MAX/2),0}}; REQUIRE(cas_utimens("/x",far,nullptr)==0);
++    t=times_of("/x"); REQUIRE(t.a==INT64_MAX && t.m==INT64_MIN);
++    // Through an open handle; every alias of the object agrees.
++    REQUIRE(cas_link("/x","/y")==0); auto h=open_file("/y",O_RDWR);
++    REQUIRE(set_times(nullptr,7*kNs,8*kNs,&h)==0);
++    REQUIRE(times_of("/x").m==8*kNs && times_of("/y").a==7*kNs && times_of(nullptr,&h).m==8*kNs);
++    REQUIRE(cas_release("/y",&h)==0); REQUIRE(times_of("/x").m==8*kNs);
++    REQUIRE(set_times("/missing",1,1)==-ENOENT);
++}
++
++static void size_and_mode_changes() {
++    Fixture f; auto w=create("/x","abcdef"); REQUIRE(cas_release("/x",&w)==0);
++    auto reset=[](){ REQUIRE(set_times("/x",1*kNs,2*kNs)==0); };
++    reset(); REQUIRE(cas_truncate("/x",6,nullptr)==0); REQUIRE(times_of("/x").m==2*kNs);  // truncate(2), same size
++    reset(); int64_t before=now(); REQUIRE(cas_truncate("/x",3,nullptr)==0);
++    auto t=times_of("/x"); REQUIRE(t.m>=before && t.c>=before && t.a==1*kNs);
++    auto h=open_file("/x",O_RDWR); reset(); before=now();
++    REQUIRE(cas_truncate(nullptr,3,&h)==0); REQUIRE(times_of("/x").m>=before);           // ftruncate, same size
++    REQUIRE(cas_release("/x",&h)==0);
++    reset(); before=now(); auto trunc=open_file("/x",O_WRONLY|O_TRUNC);
++    REQUIRE(times_of("/x").m>=before); REQUIRE(cas_release("/x",&trunc)==0);
++    REQUIRE(times_of("/x").m>=before);
++    reset(); before=now(); REQUIRE(cas_chmod("/x",0600,nullptr)==0);
++    t=times_of("/x"); REQUIRE(t.m==2*kNs && t.a==1*kNs && t.c>=before);
++    REQUIRE(cas_mkdir("/d",0755)==0); REQUIRE(set_times("/d",1*kNs,2*kNs)==0);
++    before=now(); REQUIRE(cas_chmod("/d",0700,nullptr)==0);
++    t=times_of("/d"); REQUIRE(t.m==2*kNs && t.c>=before);
++}
++
++static void directories_record_namespace_changes() {
++    Fixture f; REQUIRE(cas_mkdir("/a",0755)==0); REQUIRE(cas_mkdir("/b",0755)==0);
++    auto old=[](const char* path){ REQUIRE(set_times(path,1*kNs,2*kNs)==0); };
++    old("/"); old("/a"); int64_t before=now(); auto w=create("/a/f","x"); REQUIRE(cas_release("/a/f",&w)==0);
++    REQUIRE(times_of("/a").m>=before && times_of("/a").c>=before && times_of("/a").a==1*kNs);
++    REQUIRE(times_of("/").m==2*kNs);                     // only the direct parent changes
++    old("/a/f"); old("/a"); old("/b"); before=now();
++    REQUIRE(cas_rename("/a/f","/b/g",0)==0);
++    REQUIRE(times_of("/a").m>=before && times_of("/b").m>=before);
++    REQUIRE(times_of("/b/g").m==2*kNs);                  // the moved file keeps its times
++    old("/b"); before=now(); REQUIRE(cas_link("/b/g","/a/h")==0);
++    auto g=times_of("/b/g"), h=times_of("/a/h"); REQUIRE(same(g,h) && g.m==2*kNs && g.c>=before);
++    REQUIRE(times_of("/a").m>=before && times_of("/b").m==2*kNs);
++    old("/b/g"); old("/b"); auto open=open_file("/a/h"); before=now();
++    REQUIRE(cas_unlink("/b/g")==0); REQUIRE(times_of("/b").m>=before);
++    REQUIRE(times_of("/a/h").c>=before && times_of(nullptr,&open).c>=before); REQUIRE(cas_release("/a/h",&open)==0);
++    old("/"); before=now(); REQUIRE(cas_rename("/b","/c",0)==0); REQUIRE(times_of("/").m>=before);
++    old("/"); before=now(); REQUIRE(cas_rmdir("/c")==0); REQUIRE(times_of("/").m>=before);
++    old("/a"); before=now(); REQUIRE(cas_symlink("h","/a/s")==0); REQUIRE(times_of("/a").m>=before);
++    auto s=times_of("/a/s"); REQUIRE(s.m>=before && s.a==s.m && s.c==s.m);
++}
++
++static void rollback_restores_target_times() {
++    Fixture f; auto w=create("/x","before"); REQUIRE(cas_release("/x",&w)==0);
++    REQUIRE(cas_mkdir("/d",0755)==0); REQUIRE(cas_symlink("x","/d/l")==0);
++    auto live=create("/d/live","dirty");                 // written, not closed: times are live
++    REQUIRE(set_times("/x",11*kNs,12*kNs)==0); REQUIRE(set_times("/d/l",13*kNs,14*kNs)==0);
++    REQUIRE(set_times("/d",15*kNs,16*kNs)==0); REQUIRE(set_times("/",17*kNs,18*kNs)==0);
++    const char* paths[]={"/x","/d","/d/l","/d/live","/"};
++    Times target[5]; for (int i=0;i<5;++i) target[i]=times_of(paths[i]);
++    auto cp=f.daemon->checkpoint_branch(f.daemon->main_branch(),"times"); REQUIRE(cp.ok);
++    REQUIRE(cas_write("/d/live","!",1,0,&live)==1); REQUIRE(cas_release("/d/live",&live)==0);
++    auto x=open_file("/x",O_RDWR); REQUIRE(cas_write("/x","after!",6,0,&x)==6); REQUIRE(cas_release("/x",&x)==0);
++    for (const char* path : paths) REQUIRE(set_times(path,21*kNs,22*kNs)==0);
++    REQUIRE(cas_mkdir("/d/new",0755)==0); REQUIRE(times_of("/x").m!=target[0].m);
++    auto rollback=f.daemon->rollback_branch_to_commit("main",cp.commit_hash); REQUIRE(rollback.ok);
++    for (int i=0;i<5;++i) REQUIRE(same(times_of(paths[i]),target[i]));
++    // A fresh open starts from the restored object times; restart keeps them too.
++    auto fresh=open_file("/x"); REQUIRE(times_of(nullptr,&fresh).m==12*kNs); REQUIRE(cas_release("/x",&fresh)==0);
++    f.start();
++    for (int i=0;i<5;++i) REQUIRE(same(times_of(paths[i]),target[i]));
++}
++
++static void source_import_keeps_source_times() {
++    Fixture f([](const std::string& source) {
++        std::filesystem::create_directory(source+"/dir");
++        { std::ofstream(source+"/dir/file")<<"source"; }
++        std::filesystem::create_symlink("file",source+"/dir/link");
++        struct timespec tv[2]{{100,1},{200,2}};
++        REQUIRE(utimensat(AT_FDCWD,(source+"/dir/file").c_str(),tv,0)==0);
++        tv[1]={300,3}; REQUIRE(utimensat(AT_FDCWD,(source+"/dir/link").c_str(),tv,AT_SYMLINK_NOFOLLOW)==0);
++        tv[1]={400,4}; REQUIRE(utimensat(AT_FDCWD,(source+"/dir").c_str(),tv,0)==0);
++        tv[1]={500,5}; REQUIRE(utimensat(AT_FDCWD,source.c_str(),tv,0)==0);
++    });
++    auto file=times_of("/dir/file"); REQUIRE(file.a==100*kNs+1 && file.m==200*kNs+2 && file.c>0);
++    REQUIRE(times_of("/dir/link").m==300*kNs+3); REQUIRE(times_of("/dir").m==400*kNs+4);
++    REQUIRE(times_of("/").m==500*kNs+5);
++    struct stat source{}; REQUIRE(lstat((f.root+"/source/dir/file").c_str(),&source)==0);
++    REQUIRE(file.c==ns(source.st_ctim));
++}
++
++static void tree_format_carries_times() {
++    char name[]="/tmp/ctx-times-tree-XXXXXX"; REQUIRE(mkdtemp(name)); std::string root=name;
++    ObjectStore store(root); REQUIRE(store.init_layout());
++    Hash blob=store.write_blob(std::vector<uint8_t>{'x'}); REQUIRE(blob!=ZERO_HASH);
++    WorkingTreeEntry file{EntryKind::Blob,blob,0100644,2,{1,-2,3}};
++    WorkingTreeEntry dir{EntryKind::Tree,ZERO_HASH,0040755,0,{4,5,6}};
++    auto body=serialize_tree_entries({{"f",file},{"d",dir}},{7,8,9});
++    std::vector<std::tuple<std::string,uint32_t,EntryKind,Hash>> decoded; std::vector<uint64_t> ids;
++    std::vector<FileTimes> times; FileTimes own;
++    REQUIRE(deserialize_tree_entries(body,decoded,&ids,&times,&own));
++    REQUIRE(own==(FileTimes{7,8,9}) && std::get<0>(decoded[0])=="d" && times[0]==FileTimes{} && times[1]==(FileTimes{1,-2,3}));
++    // A subdirectory's times live in its own tree: a nonzero tree entry is corrupt.
++    auto tampered=body; tampered[4+24+2+1+4+1+32+8]=1; REQUIRE(!deserialize_tree_entries(tampered,decoded));
++    body.pop_back(); REQUIRE(!deserialize_tree_entries(body,decoded));
++    std::filesystem::remove_all(root);
++}
++
++int main(int argc,char** argv) {
++    const std::pair<const char*,std::function<void()>> cases[]={{"write-read",write_advances_read_does_not},
++        {"utimens",utimens_now_omit_and_kinds},{"size-mode",size_and_mode_changes},
++        {"directories",directories_record_namespace_changes},{"rollback",rollback_restores_target_times},
++        {"source-import",source_import_keeps_source_times},{"tree-format",tree_format_carries_times}};
++    bool ran=false;
++    for (const auto& item:cases) if(argc==1 || item.first==std::string(argv[1])) {ran=true;item.second();std::cout<<"PASS "<<item.first<<'\n';}
++    return ran ? 0 : 2;
++}

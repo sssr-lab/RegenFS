@@ -1,0 +1,17 @@
+{
+ "files": {
+  "Makefile": {
+   "sha256": "746b8a2fecd5af7d994f6c9a55b4acb8eb38cf5275a9ec6587e1eb58ae6cc125"
+  },
+  "main.c": {
+   "sha256": "2d0ebdf44e5b1ff03a921727d88213e28e05b53cf061794d8f70a2cfdd191f96"
+  },
+  "x.c": {
+   "sha256": "d74678abbfea8689d61677ccf85d20b5a8f76dd183adcb9e096f202ec1a64393"
+  }
+ },
+ "present": [
+  "build/prog",
+  "build/x.o"
+ ]
+}

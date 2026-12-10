@@ -1,0 +1,40 @@
+{
+ "branches": {
+  "1": {
+   "start": 1,
+   "steps": [
+    {
+     "arguments": {
+      "content": "C\n",
+      "path": "/app/c.txt"
+     },
+     "tool": "write"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "content": "A\n",
+    "path": "/app/a.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "arguments": {
+    "content": "B\n",
+    "path": "/app/b.txt"
+   },
+   "tool": "write"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}

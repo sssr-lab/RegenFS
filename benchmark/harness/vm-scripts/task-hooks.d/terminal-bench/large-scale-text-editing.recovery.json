@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "identity": "terminal-bench:large-scale-text-editing",
+  "hook": "large-scale-text-editing.recovery.py",
+  "fault_paths": ["apply_macros.vim"],
+  "approved_regenerable_paths": []
+}

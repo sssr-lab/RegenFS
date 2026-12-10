@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "identity": "swe-bench-verified:pytest-dev__pytest-6197",
+  "hook": "pytest-dev__pytest-6197.recovery.py",
+  "fault_paths": ["src/_pytest/main.py", "src/_pytest/python.py"],
+  "approved_regenerable_paths": [],
+  "sandbox_validation": "pytest-dev__pytest-6197.recovery-validation.sh"
+}

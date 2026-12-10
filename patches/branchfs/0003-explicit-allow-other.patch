@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anonymous Authors <anonymous@example.invalid>
+Date: Mon, 1 Jan 2001 00:00:00 +0000
+Subject: [PATCH] feat(branchfs): add an explicit --allow-other mount option
+
+Signed-off-by: Anonymous Authors <anonymous@example.invalid>
+---
+
+diff --git a/src/daemon.rs b/src/daemon.rs
+index f816e52..0ed0dec 100644
+--- a/src/daemon.rs
++++ b/src/daemon.rs
+@@ -24,6 +24,8 @@ pub enum Request {
+         mountpoint: String,
+         #[serde(default)]
+         passthrough: bool,
++        #[serde(default)]
++        allow_other: bool,
+     },
+     Unmount {
+         mountpoint: String,
+@@ -87,6 +89,15 @@ pub struct Daemon {
+     shutdown: AtomicBool,
+ }
+ 
++fn mount_options(allow_other: bool) -> Vec<MountOption> {
++    let mut options = vec![MountOption::FSName("branchfs".to_string())];
++    options.extend(crate::platform::get_mount_options());
++    if allow_other {
++        options.push(MountOption::AllowOther);
++    }
++    options
++}
++
+ impl Daemon {
+     pub fn new(
+         base_path: PathBuf,
+@@ -142,13 +153,13 @@ impl Daemon {
+         branch_name: &str,
+         mountpoint: &Path,
+         passthrough: bool,
++        allow_other: bool,
+     ) -> Result<()> {
+         // Register the mount branch *before* creating BranchFs so get_branch_name() works
+         self.manager.set_mount_branch(mountpoint, branch_name);
+ 
+         let fs = BranchFs::new(self.manager.clone(), mountpoint.to_path_buf(), passthrough);
+-        let mut options = vec![MountOption::FSName("branchfs".to_string())];
+-        options.extend(crate::platform::get_mount_options());
++        let options = mount_options(allow_other);
+ 
+         log::info!(
+             "Spawning mount for branch '{}' at {:?}",
+@@ -306,12 +317,13 @@ impl Daemon {
+                 branch,
+                 mountpoint,
+                 passthrough,
++                allow_other,
+             } => {
+                 let path = PathBuf::from(&mountpoint);
+                 if let Err(e) = fs::create_dir_all(&path) {
+                     return Response::error(&format!("Failed to create mountpoint: {}", e));
+                 }
+-                match self.spawn_mount(&branch, &path, passthrough) {
++                match self.spawn_mount(&branch, &path, passthrough, allow_other) {
+                     Ok(()) => Response::success(),
+                     Err(e) => Response::error(&format!("{}", e)),
+                 }
+@@ -453,3 +465,39 @@ pub fn ensure_daemon(
+ 
+     start_daemon_background(&base_path, storage_path, max_storage)
+ }
++
++#[cfg(test)]
++mod allow_other_tests {
++    use super::{mount_options, Request};
++    use fuser::MountOption;
++
++    #[test]
++    fn allow_other_request_defaults_to_false() {
++        let request: Request = serde_json::from_str(
++            r#"{"cmd":"mount","branch":"main","mountpoint":"/unused"}"#,
++        ).unwrap();
++        assert!(matches!(request, Request::Mount { allow_other: false, .. }));
++    }
++
++    #[test]
++    fn allow_other_request_is_explicit_and_boolean() {
++        let request: Request = serde_json::from_str(
++            r#"{"cmd":"mount","branch":"main","mountpoint":"/unused","allow_other":true}"#,
++        ).unwrap();
++        assert!(matches!(request, Request::Mount { allow_other: true, .. }));
++        assert!(serde_json::from_str::<Request>(
++            r#"{"cmd":"mount","branch":"main","mountpoint":"/unused","allow_other":"true"}"#,
++        ).is_err());
++    }
++
++    #[test]
++    fn allow_other_mount_options_preserve_default_permissions() {
++        for enabled in [false, true] {
++            let options = mount_options(enabled);
++            assert_eq!(options.iter().filter(|option| matches!(option, MountOption::AllowOther)).count(),
++                       if enabled { 1 } else { 0 });
++            #[cfg(target_os = "linux")]
++            assert!(options.iter().any(|option| matches!(option, MountOption::DefaultPermissions)));
++        }
++    }
++}
+diff --git a/src/main.rs b/src/main.rs
+index cd36e94..381b796 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -31,6 +31,10 @@ enum Commands {
+         #[arg(long)]
+         passthrough: bool,
+ 
++        /// Allow other users to access the mount, subject to filesystem permissions
++        #[arg(long)]
++        allow_other: bool,
++
+         /// Maximum storage size for all branch deltas (e.g. "500M", "2G", bytes)
+         #[arg(long, value_parser = parse_size)]
+         max_storage: Option<u64>,
+@@ -162,6 +166,7 @@ fn main() -> Result<()> {
+             base,
+             storage,
+             passthrough,
++            allow_other,
+             max_storage,
+             mountpoint,
+         } => {
+@@ -191,6 +196,7 @@ fn main() -> Result<()> {
+                     branch: "main".to_string(),
+                     mountpoint: mountpoint.to_string_lossy().to_string(),
+                     passthrough,
++                    allow_other,
+                 },
+             )?;
+ 
+@@ -367,3 +373,21 @@ fn main() -> Result<()> {
+ 
+     Ok(())
+ }
++
++#[cfg(test)]
++mod allow_other_tests {
++    use super::{Cli, Commands};
++    use clap::Parser;
++
++    #[test]
++    fn allow_other_cli_defaults_to_false() {
++        let cli = Cli::try_parse_from(["branchfs", "mount", "/unused"]).unwrap();
++        assert!(matches!(cli.command, Commands::Mount { allow_other: false, .. }));
++    }
++
++    #[test]
++    fn allow_other_cli_requires_explicit_flag() {
++        let cli = Cli::try_parse_from(["branchfs", "mount", "/unused", "--allow-other"]).unwrap();
++        assert!(matches!(cli.command, Commands::Mount { allow_other: true, .. }));
++    }
++}

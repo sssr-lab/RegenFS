@@ -1,0 +1,10 @@
+{
+ "operations": [
+  {
+   "bytes": 4096,
+   "name": "d000",
+   "op": "write"
+  }
+ ],
+ "seed": 20261028
+}

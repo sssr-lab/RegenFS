@@ -1,0 +1,1 @@
+W4 E3A task `e3a-chain`: two restores in a row on the current branch: A, B, back to A, C, D, back to C, E; the discarded B and D never return. A fixed open-loop script stands in for the model (benchmark/w4); every tool runs for real.

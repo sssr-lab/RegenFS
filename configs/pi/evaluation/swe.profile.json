@@ -1,0 +1,9 @@
+{
+  "basis": "our_explicit_experiment_profile_not_official_task_requirement",
+  "cpus": null,
+  "memory_mb": null,
+  "storage_mb": null,
+  "agent_timeout_sec": null,
+  "network": "bridge",
+  "notes": "SWE-bench Verified declares no resources and no agent time limit, so none are set. The scorer keeps the official 1800 s and Docker's default network, as the official harness does."
+}

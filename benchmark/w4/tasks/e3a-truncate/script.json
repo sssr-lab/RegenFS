@@ -1,0 +1,37 @@
+{
+ "branches": {
+  "1": {
+   "start": 1,
+   "steps": [
+    {
+     "arguments": {
+      "command": "wc -c /app/f.bin"
+     },
+     "tool": "bash"
+    },
+    {
+     "text": "The scripted W4 sequence is complete."
+    }
+   ]
+  }
+ },
+ "delay_seconds": 1.97,
+ "schema": "agentsfs-w4-script-v1",
+ "steps": [
+  {
+   "arguments": {
+    "command": "python3 -c \"open('/app/f.bin','wb').write(bytes(range(256))*256)\""
+   },
+   "tool": "bash"
+  },
+  {
+   "arguments": {
+    "command": "truncate -s 100 /app/f.bin"
+   },
+   "tool": "bash"
+  },
+  {
+   "text": "The scripted W4 sequence is complete."
+  }
+ ]
+}
